@@ -1,0 +1,480 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.PriceTrendPoint
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.RateDownRed
+import com.example.ui.theme.RateUpGreen
+
+/**
+ * High-end interactive Recharts-style Area & Spline Price Chart for Compose.
+ * Features:
+ * - Smooth Cubic Bézier curve interpolations
+ * - Dual-tone gradient area under-fill
+ * - Cartesian grid lines with price thresholds
+ * - Touch scrubber cursor with active tooltip
+ * - Peak & Trough markers
+ */
+@Composable
+fun RechartsPriceChart(
+    points: List<PriceTrendPoint>,
+    unit: String,
+    modifier: Modifier = Modifier,
+    lineColor: Color = MaterialTheme.colorScheme.primary,
+    fillGradientColors: List<Color> = listOf(
+        lineColor.copy(alpha = 0.30f),
+        lineColor.copy(alpha = 0.04f),
+        Color.Transparent
+    )
+) {
+    if (points.isEmpty()) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(240.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No trend data available", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    var selectedIndex by remember(points) { mutableStateOf<Int?>(points.lastIndex) }
+    val activePoint = selectedIndex?.let { points.getOrNull(it) } ?: points.last()
+
+    val prices = points.map { it.pricePkr }
+    val rawMin = prices.minOrNull() ?: 0.0
+    val rawMax = prices.maxOrNull() ?: 100.0
+    val paddingSpan = ((rawMax - rawMin) * 0.12).coerceAtLeast(10.0)
+    val chartMin = (rawMin - paddingSpan).coerceAtLeast(0.0)
+    val chartMax = rawMax + paddingSpan
+    val priceRange = (chartMax - chartMin).coerceAtLeast(1.0)
+
+    val gridLevels = listOf(
+        chartMax,
+        chartMin + priceRange * 0.75,
+        chartMin + priceRange * 0.50,
+        chartMin + priceRange * 0.25,
+        chartMin
+    )
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .testTag("recharts_trend_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            // Interactive Scrubber Header / Tooltip HUD
+            ActivePointTooltipHud(
+                activePoint = activePoint,
+                unit = unit,
+                lineColor = lineColor
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Main Canvas with Cartesian Grid & Bézier Curves
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+            ) {
+                // Y-Axis Price Scale Labels (Left side)
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(end = 4.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    gridLevels.forEach { priceVal ->
+                        Text(
+                            text = "Rs.${"%,.0f".format(priceVal)}",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    }
+                }
+
+                // Smooth Compose Canvas
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 58.dp, end = 12.dp, top = 8.dp, bottom = 20.dp)
+                        .testTag("recharts_canvas")
+                        .pointerInput(points) {
+                            detectTapGestures { offset ->
+                                val count = points.size
+                                if (count > 1) {
+                                    val stepX = size.width / (count - 1).toFloat()
+                                    val idx = (offset.x / stepX).toInt().coerceIn(0, count - 1)
+                                    selectedIndex = idx
+                                }
+                            }
+                        }
+                        .pointerInput(points) {
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    val count = points.size
+                                    if (count > 1) {
+                                        val stepX = size.width / (count - 1).toFloat()
+                                        val idx = (offset.x / stepX).toInt().coerceIn(0, count - 1)
+                                        selectedIndex = idx
+                                    }
+                                },
+                                onDrag = { change, _ ->
+                                    val count = points.size
+                                    if (count > 1) {
+                                        val stepX = size.width / (count - 1).toFloat()
+                                        val idx = (change.position.x / stepX).toInt().coerceIn(0, count - 1)
+                                        selectedIndex = idx
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    val width = size.width
+                    val height = size.height
+                    val count = points.size
+                    if (count < 2) return@Canvas
+
+                    val stepX = width / (count - 1).toFloat()
+
+                    // 1. Draw Cartesian Grid Lines (horizontal dashed)
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                    val gridColor = Color.Gray.copy(alpha = 0.20f)
+                    for (i in 0..4) {
+                        val y = height * (i / 4f)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(width, y),
+                            strokeWidth = 1f,
+                            pathEffect = dashEffect
+                        )
+                    }
+
+                    // Compute (x, y) coordinates for all points
+                    val coords = points.mapIndexed { i, pt ->
+                        val x = i * stepX
+                        val normalizedY = ((pt.pricePkr - chartMin) / priceRange).toFloat().coerceIn(0f, 1f)
+                        val y = height - (normalizedY * height)
+                        Offset(x, y)
+                    }
+
+                    // 2. Build Smooth Cubic Bézier Curve Path
+                    val splinePath = Path()
+                    val fillPath = Path()
+
+                    splinePath.moveTo(coords[0].x, coords[0].y)
+                    fillPath.moveTo(coords[0].x, height)
+                    fillPath.lineTo(coords[0].x, coords[0].y)
+
+                    for (i in 0 until coords.size - 1) {
+                        val p0 = coords[i]
+                        val p1 = coords[i + 1]
+                        val controlX = (p0.x + p1.x) / 2f
+                        splinePath.cubicTo(
+                            x1 = controlX, y1 = p0.y,
+                            x2 = controlX, y2 = p1.y,
+                            x3 = p1.x, y3 = p1.y
+                        )
+                        fillPath.cubicTo(
+                            x1 = controlX, y1 = p0.y,
+                            x2 = controlX, y2 = p1.y,
+                            x3 = p1.x, y3 = p1.y
+                        )
+                    }
+
+                    fillPath.lineTo(coords.last().x, height)
+                    fillPath.close()
+
+                    // 3. Draw Area Fill (Recharts gradient fill)
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = fillGradientColors,
+                            startY = 0f,
+                            endY = height
+                        )
+                    )
+
+                    // 4. Draw Smooth Spline Stroke
+                    drawPath(
+                        path = splinePath,
+                        color = lineColor,
+                        style = Stroke(
+                            width = 3.5.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    )
+
+                    // 5. Draw Baseline/Peak markers on min and max
+                    val maxIdx = points.indexOfFirst { it.pricePkr == rawMax }
+                    val minIdx = points.indexOfFirst { it.pricePkr == rawMin }
+                    if (maxIdx in coords.indices) {
+                        drawCircle(
+                            color = lineColor,
+                            radius = 4.5.dp.toPx(),
+                            center = coords[maxIdx]
+                        )
+                        drawCircle(
+                            color = Color.Black,
+                            radius = 2.dp.toPx(),
+                            center = coords[maxIdx]
+                        )
+                    }
+                    if (minIdx in coords.indices && minIdx != maxIdx) {
+                        drawCircle(
+                            color = lineColor.copy(alpha = 0.5f),
+                            radius = 4.dp.toPx(),
+                            center = coords[minIdx],
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
+
+                    // 6. Draw Active Touch Scrubber Cursor & Target Dot
+                    selectedIndex?.let { idx ->
+                        if (idx in coords.indices) {
+                            val activeCoord = coords[idx]
+
+                            // Vertical Scrubber Dashed Line
+                            drawLine(
+                                color = lineColor.copy(alpha = 0.85f),
+                                start = Offset(activeCoord.x, 0f),
+                                end = Offset(activeCoord.x, height),
+                                strokeWidth = 1.5.dp.toPx(),
+                                pathEffect = dashEffect
+                            )
+
+                            // Outer Pulse Halo
+                            drawCircle(
+                                color = lineColor.copy(alpha = 0.22f),
+                                radius = 10.dp.toPx(),
+                                center = activeCoord
+                            )
+
+                            // Inner Glow Ring
+                            drawCircle(
+                                color = lineColor,
+                                radius = 5.5.dp.toPx(),
+                                center = activeCoord
+                            )
+
+                            // Center Black Core
+                            drawCircle(
+                                color = Color.Black,
+                                radius = 2.5.dp.toPx(),
+                                center = activeCoord
+                            )
+                        }
+                    }
+                }
+            }
+
+            // X-Axis Timeline Dates (Bottom)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 58.dp, end = 12.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (points.isNotEmpty()) {
+                    Text(
+                        text = points.first().dateStr,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (points.size >= 10) {
+                        val midIdx = points.size / 2
+                        Text(
+                            text = points[midIdx].dateStr,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = points.last().dateStr,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = lineColor
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Chart Interaction Hint Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.TouchApp,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = lineColor
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Slide finger across chart to scrub daily rates & mandi trends",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivePointTooltipHud(
+    activePoint: PriceTrendPoint,
+    unit: String,
+    lineColor: Color
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline,
+                shape = RoundedCornerShape(12.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(lineColor)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${activePoint.dateStr} (Day ${activePoint.day} of 30)",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Rs. ${"%,.0f".format(activePoint.pricePkr)}",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                // Daily Delta Badge (Solid White for up, Outlined for down/neutral)
+                val isPositive = activePoint.changeFromPrevPkr > 0
+                val deltaSign = if (activePoint.changeFromPrevPkr > 0) "+" else ""
+
+                Surface(
+                    color = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Text(
+                        text = "$deltaSign${"%,.0f".format(activePoint.changeFromPrevPkr)} PKR",
+                        color = if (isPositive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "/ $unit",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}

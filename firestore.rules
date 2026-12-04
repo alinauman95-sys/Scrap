@@ -1,0 +1,650 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'aminashan052@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampField(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidAdminUser(data, adminUid) {
+      return data.uid is string && data.uid == adminUid && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('label' in data) || data.label == null || (data.label is string && data.label.size() <= 120)) &&
+             data.role is string && data.role in ['owner', 'partner_admin'] &&
+             data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('shopName' in data) || data.shopName == null || (data.shopName is string && data.shopName.size() <= 160)) &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('preferredCity' in data) || data.preferredCity == null || (data.preferredCity is string && data.preferredCity.size() <= 40)) &&
+             (!('preferredLanguage' in data) || data.preferredLanguage == null || (data.preferredLanguage is string && data.preferredLanguage.size() <= 16)) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCustomer(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+             (!('shopName' in data) || data.shopName == null || (data.shopName is string && data.shopName.size() <= 160)) &&
+             isNonNegativeNumber(data.totalPurchasedPkr) &&
+             isNonNegativeNumber(data.balanceDuePkr) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 600)) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidInvoice(data) {
+      return data.invoiceId is string && data.invoiceId.size() >= 1 && data.invoiceId.size() <= 80 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+             data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 40 &&
+             data.customerCity is string && data.customerCity.size() >= 1 && data.customerCity.size() <= 80 &&
+             data.transactionType is string && data.transactionType.size() >= 1 && data.transactionType.size() <= 80 &&
+             data.paymentStatus is string && data.paymentStatus.size() >= 1 && data.paymentStatus.size() <= 80 &&
+             data.timestamp is int && data.timestamp >= 0 &&
+             isNonNegativeNumber(data.grossTotalPkr) &&
+             isNonNegativeNumber(data.totalDeductionPkr) &&
+             isNonNegativeNumber(data.netPayablePkr) &&
+             isNonNegativeNumber(data.amountPaidPkr) &&
+             isNonNegativeNumber(data.balanceDuePkr) &&
+             (!('itemsSummary' in data) || data.itemsSummary == null || (data.itemsSummary is string && data.itemsSummary.size() <= 800)) &&
+             data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 1000 &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidIcHistory(data) {
+      return data.partNumber is string && data.partNumber.size() >= 1 && data.partNumber.size() <= 80 &&
+             data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 100 &&
+             data.chipType is string && data.chipType.size() >= 1 && data.chipType.size() <= 120 &&
+             isNonNegativeNumber(data.scrapValuePkr) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidDispatch(data) {
+      return data.lotCode is string && data.lotCode.size() >= 1 && data.lotCode.size() <= 80 &&
+             data.biltyNumber is string && data.biltyNumber.size() <= 80 &&
+             data.transportAdda is string && data.transportAdda.size() <= 120 &&
+             data.destinationCity is string && data.destinationCity.size() >= 1 && data.destinationCity.size() <= 80 &&
+             data.recipientName is string && data.recipientName.size() <= 120 &&
+             data.recipientPhone is string && data.recipientPhone.size() <= 40 &&
+             data.bagCount is int && data.bagCount >= 0 && data.bagCount <= 10000 &&
+             isNonNegativeNumber(data.weightKg) &&
+             isNonNegativeNumber(data.declaredValuePkr) &&
+             data.status is string && data.status in ['PACKED', 'IN_TRANSIT', 'DELIVERED', 'SETTLED'] &&
+             data.timestamp is int && data.timestamp >= 0 &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 600)) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidProfitEntry(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.entryType is string && data.entryType in ['RESALE', 'EXPENSE'] &&
+             isNonNegativeNumber(data.amountPkr) &&
+             data.timestamp is int && data.timestamp >= 0 &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 600)) &&
+             isValidTimestampField(data.createdAt) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidScrapRate(data) {
+      return data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             (!('urduName' in data) || data.urduName == null || (data.urduName is string && data.urduName.size() <= 250)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             isNonNegativeNumber(data.pricePkr) &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+             (data.changePkr is int || data.changePkr is float) &&
+             isNonNegativeNumber(data.lowRangePkr) &&
+             isNonNegativeNumber(data.highRangePkr) &&
+             (!('purityOrGrade' in data) || data.purityOrGrade == null || (data.purityOrGrade is string && data.purityOrGrade.size() <= 140)) &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 1000)) &&
+             data.isHotDemand is bool &&
+             data.isFeatured is bool &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidDealerProfile(data) {
+      return data.dealerName is string && data.dealerName.size() >= 1 && data.dealerName.size() <= 160 &&
+             data.dealerOwner1 is string && data.dealerOwner1.size() <= 100 &&
+             data.dealerPhone1 is string && data.dealerPhone1.size() <= 40 &&
+             (!('dealerPhone1Wa' in data) || data.dealerPhone1Wa == null || (data.dealerPhone1Wa is string && data.dealerPhone1Wa.size() <= 40)) &&
+             data.dealerOwner2 is string && data.dealerOwner2.size() <= 100 &&
+             data.dealerPhone2 is string && data.dealerPhone2.size() <= 40 &&
+             (!('dealerPhone2Wa' in data) || data.dealerPhone2Wa == null || (data.dealerPhone2Wa is string && data.dealerPhone2Wa.size() <= 40)) &&
+             (!('dealerOwner3' in data) || data.dealerOwner3 == null || (data.dealerOwner3 is string && data.dealerOwner3.size() <= 100)) &&
+             (!('dealerPhone3' in data) || data.dealerPhone3 == null || (data.dealerPhone3 is string && data.dealerPhone3.size() <= 40)) &&
+             (!('dealerPhone3Wa' in data) || data.dealerPhone3Wa == null || (data.dealerPhone3Wa is string && data.dealerPhone3Wa.size() <= 40)) &&
+             data.dealerLocation is string && data.dealerLocation.size() >= 1 && data.dealerLocation.size() <= 240 &&
+             (!('dealerSpecialty' in data) || data.dealerSpecialty == null || (data.dealerSpecialty is string && data.dealerSpecialty.size() <= 240)) &&
+             (!('announcementText' in data) || data.announcementText == null || (data.announcementText is string && data.announcementText.size() <= 600)) &&
+             data.isAnnouncementEnabled is bool &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCityMultiplier(val) {
+      return (val is int || val is float) && val >= 0.1 && val <= 10.0;
+    }
+
+    function isValidCityMultipliers(data) {
+      return (!('PAKPATTAN' in data) || isValidCityMultiplier(data.PAKPATTAN)) &&
+             (!('LAHORE' in data) || isValidCityMultiplier(data.LAHORE)) &&
+             (!('KARACHI' in data) || isValidCityMultiplier(data.KARACHI)) &&
+             (!('GUJRANWALA' in data) || isValidCityMultiplier(data.GUJRANWALA)) &&
+             (!('RAWALPINDI' in data) || isValidCityMultiplier(data.RAWALPINDI)) &&
+             (!('FAISALABAD' in data) || isValidCityMultiplier(data.FAISALABAD)) &&
+             (!('MULTAN' in data) || isValidCityMultiplier(data.MULTAN)) &&
+             (!('PESHAWAR' in data) || isValidCityMultiplier(data.PESHAWAR)) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidIcSpec(data) {
+      return data.partNumber is string && data.partNumber.size() >= 1 && data.partNumber.size() <= 80 &&
+             data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 100 &&
+             data.chipType is string && data.chipType.size() >= 1 && data.chipType.size() <= 140 &&
+             data.romCapacity is string && data.romCapacity.size() >= 1 && data.romCapacity.size() <= 80 &&
+             (!('ramCapacity' in data) || data.ramCapacity == null || (data.ramCapacity is string && data.ramCapacity.size() <= 80)) &&
+             data.bgaPackage is string && data.bgaPackage.size() >= 1 && data.bgaPackage.size() <= 80 &&
+             isNonNegativeNumber(data.scrapValuePkr) &&
+             (!('scrapRangePkr' in data) || data.scrapRangePkr == null || (data.scrapRangePkr is string && data.scrapRangePkr.size() <= 100)) &&
+             (!('scrapGrade' in data) || data.scrapGrade == null || (data.scrapGrade is string && data.scrapGrade.size() <= 100)) &&
+             (!('typicalPhones' in data) || data.typicalPhones == null || (data.typicalPhones is string && data.typicalPhones.size() <= 300)) &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 1000)) &&
+             data.pinCount is int && data.pinCount >= 0 && data.pinCount <= 5000 &&
+             (!('deviceCategory' in data) || data.deviceCategory == null || (data.deviceCategory is string && data.deviceCategory.size() <= 80)) &&
+             (!('generationEra' in data) || data.generationEra == null || (data.generationEra is string && data.generationEra.size() <= 80)) &&
+             (!('busSpeed' in data) || data.busSpeed == null || (data.busSpeed is string && data.busSpeed.size() <= 100)) &&
+             (!('operatingVoltage' in data) || data.operatingVoltage == null || (data.operatingVoltage is string && data.operatingVoltage.size() <= 100)) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidInstallation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128 &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 120 &&
+             (!('appVersion' in data) || data.appVersion == null || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+             (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 60)) &&
+             (!('language' in data) || data.language == null || (data.language is string && data.language.size() <= 20)) &&
+             (!('networkInfo' in data) || data.networkInfo == null || (data.networkInfo is string && data.networkInfo.size() <= 100)) &&
+             (!('customerPhone' in data) || data.customerPhone == null || (data.customerPhone is string && data.customerPhone.size() <= 40)) &&
+             (!('customerName' in data) || data.customerName == null || (data.customerName is string && data.customerName.size() <= 120)) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('notificationPermissionGranted' in data) || data.notificationPermissionGranted is bool) &&
+             (!('alertsSwitchEnabled' in data) || data.alertsSwitchEnabled is bool) &&
+             (!('lastNotificationAt' in data) || (data.lastNotificationAt is int && data.lastNotificationAt >= 0)) &&
+             data.lastActiveAt is int && data.lastActiveAt >= 0 &&
+             (!('lastActiveDate' in data) || data.lastActiveDate == null || (data.lastActiveDate is string && data.lastActiveDate.size() <= 32)) &&
+             (!('platform' in data) || data.platform == null || (data.platform is string && data.platform.size() <= 32)) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidAppReleaseConfig(data) {
+      return data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 100000 &&
+             data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 32 &&
+             (!('updateMessage' in data) || data.updateMessage == null || (data.updateMessage is string && data.updateMessage.size() <= 600)) &&
+             (!('updateDownloadUrl' in data) || data.updateDownloadUrl == null || (data.updateDownloadUrl is string && data.updateDownloadUrl.size() <= 500 && (data.updateDownloadUrl.size() == 0 || data.updateDownloadUrl.matches('^https://.*')))) &&
+             data.isForceUpdate is bool &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    // --- ADMIN REGISTRY (GOOGLE AUTH ADMIN ROLE ALLOWLIST) ---
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().addedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'role', 'addedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'email', 'label', 'role', 'addedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAdminUser(incoming(), adminUid);
+
+      allow update: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().uid == existing().uid &&
+                       incoming().addedBy == existing().addedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidAdminUser(incoming(), adminUid) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'label', 'role', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // --- USER-OWNED PRIVATE COLLECTIONS ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'shopName', 'phone',
+                         'preferredCity', 'preferredLanguage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'shopName', 'phone',
+                         'preferredCity', 'preferredLanguage', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(customerId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'name', 'phone', 'city', 'totalPurchasedPkr', 'balanceDuePkr',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'name', 'phone', 'city', 'shopName', 'totalPurchasedPkr',
+                           'balanceDuePkr', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCustomer(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         request.auth.uid == userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidCustomer(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'phone', 'city', 'shopName', 'totalPurchasedPkr',
+                           'balanceDuePkr', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(customerId) && request.auth.uid == userId;
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isSignedIn() && isValidId(invoiceId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(invoiceId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'invoiceId', 'customerName', 'customerPhone', 'customerCity',
+                           'transactionType', 'paymentStatus', 'timestamp', 'grossTotalPkr',
+                           'totalDeductionPkr', 'netPayablePkr', 'amountPaidPkr', 'balanceDuePkr',
+                           'itemCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'invoiceId', 'customerName', 'customerPhone', 'customerCity',
+                           'transactionType', 'paymentStatus', 'timestamp', 'grossTotalPkr',
+                           'totalDeductionPkr', 'netPayablePkr', 'amountPaidPkr', 'balanceDuePkr',
+                           'itemsSummary', 'itemCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidInvoice(incoming());
+
+        allow update, delete: if false;
+      }
+
+      match /ic_history/{historyId} {
+        allow get: if isSignedIn() && isValidId(historyId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(historyId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'partNumber', 'manufacturer', 'chipType', 'scrapValuePkr',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'partNumber', 'manufacturer', 'chipType', 'scrapValuePkr',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidIcHistory(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(historyId) &&
+                         request.auth.uid == userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().partNumber == existing().partNumber &&
+                         isValidIcHistory(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'manufacturer', 'chipType', 'scrapValuePkr', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(historyId) && request.auth.uid == userId;
+      }
+
+      match /dispatches/{dispatchId} {
+        allow get: if isSignedIn() && isValidId(dispatchId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(dispatchId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'lotCode', 'biltyNumber', 'transportAdda', 'destinationCity',
+                           'recipientName', 'recipientPhone', 'bagCount', 'weightKg',
+                           'declaredValuePkr', 'status', 'timestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'lotCode', 'biltyNumber', 'transportAdda', 'destinationCity',
+                           'recipientName', 'recipientPhone', 'bagCount', 'weightKg',
+                           'declaredValuePkr', 'status', 'notes', 'timestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDispatch(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(dispatchId) &&
+                         request.auth.uid == userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidDispatch(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'lotCode', 'biltyNumber', 'transportAdda', 'destinationCity',
+                           'recipientName', 'recipientPhone', 'bagCount', 'weightKg',
+                           'declaredValuePkr', 'status', 'notes', 'timestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(dispatchId) && request.auth.uid == userId;
+      }
+
+      match /profit_entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(entryId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(entryId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'title', 'category', 'entryType', 'amountPkr',
+                           'timestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'title', 'category', 'entryType', 'amountPkr', 'notes',
+                           'timestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProfitEntry(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(entryId) &&
+                         request.auth.uid == userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidProfitEntry(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'entryType', 'amountPkr', 'notes',
+                           'timestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(entryId) && request.auth.uid == userId;
+      }
+    }
+
+    // --- PUBLIC READ CATALOG & ADMIN-ONLY WRITE CONFIG ---
+
+    match /scrap_rates/{rateId} {
+      allow get: if isValidId(rateId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(rateId) &&
+                       incoming().keys().hasAll([
+                         'id', 'name', 'category', 'pricePkr', 'unit',
+                         'changePkr', 'lowRangePkr', 'highRangePkr',
+                         'isHotDemand', 'isFeatured', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'id', 'name', 'urduName', 'category', 'pricePkr', 'unit',
+                         'changePkr', 'lowRangePkr', 'highRangePkr', 'purityOrGrade',
+                         'description', 'isHotDemand', 'isFeatured', 'updatedAt'
+                       ]) &&
+                       isValidScrapRate(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(rateId) &&
+                       incoming().id == existing().id &&
+                       isValidScrapRate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'urduName', 'category', 'pricePkr', 'unit',
+                         'changePkr', 'lowRangePkr', 'highRangePkr', 'purityOrGrade',
+                         'description', 'isHotDemand', 'isFeatured', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(rateId);
+    }
+
+    match /dealer_profile/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(docId) &&
+                       incoming().keys().hasAll([
+                         'dealerName', 'dealerOwner1', 'dealerPhone1',
+                         'dealerOwner2', 'dealerPhone2', 'dealerLocation',
+                         'isAnnouncementEnabled', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'dealerName', 'dealerOwner1', 'dealerPhone1', 'dealerPhone1Wa',
+                         'dealerOwner2', 'dealerPhone2', 'dealerPhone2Wa',
+                         'dealerOwner3', 'dealerPhone3', 'dealerPhone3Wa',
+                         'dealerLocation', 'dealerSpecialty', 'announcementText',
+                         'isAnnouncementEnabled', 'updatedAt'
+                       ]) &&
+                       isValidDealerProfile(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(docId) &&
+                       isValidDealerProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'dealerName', 'dealerOwner1', 'dealerPhone1', 'dealerPhone1Wa',
+                         'dealerOwner2', 'dealerPhone2', 'dealerPhone2Wa',
+                         'dealerOwner3', 'dealerPhone3', 'dealerPhone3Wa',
+                         'dealerLocation', 'dealerSpecialty', 'announcementText',
+                         'isAnnouncementEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    match /city_multipliers/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(docId) &&
+                       incoming().keys().hasAll(['updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'PAKPATTAN', 'LAHORE', 'KARACHI', 'GUJRANWALA',
+                         'RAWALPINDI', 'FAISALABAD', 'MULTAN', 'PESHAWAR', 'updatedAt'
+                       ]) &&
+                       isValidCityMultipliers(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(docId) &&
+                       isValidCityMultipliers(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'PAKPATTAN', 'LAHORE', 'KARACHI', 'GUJRANWALA',
+                         'RAWALPINDI', 'FAISALABAD', 'MULTAN', 'PESHAWAR', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    match /ic_specifications/{icId} {
+      allow get: if isValidId(icId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(icId) &&
+                       incoming().keys().hasAll([
+                         'partNumber', 'manufacturer', 'chipType', 'romCapacity',
+                         'bgaPackage', 'scrapValuePkr', 'pinCount', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'partNumber', 'manufacturer', 'chipType', 'romCapacity',
+                         'ramCapacity', 'bgaPackage', 'scrapValuePkr', 'scrapRangePkr',
+                         'scrapGrade', 'typicalPhones', 'description', 'pinCount',
+                         'deviceCategory', 'generationEra', 'busSpeed', 'operatingVoltage',
+                         'updatedAt'
+                       ]) &&
+                       isValidIcSpec(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(icId) &&
+                       incoming().partNumber == existing().partNumber &&
+                       isValidIcSpec(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'manufacturer', 'chipType', 'romCapacity', 'ramCapacity',
+                         'bgaPackage', 'scrapValuePkr', 'scrapRangePkr', 'scrapGrade',
+                         'typicalPhones', 'description', 'pinCount', 'deviceCategory',
+                         'generationEra', 'busSpeed', 'operatingVoltage', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    // --- USER-OWNED DEVICE INSTALLATIONS / PRESENCE (PII PROTECTED) ---
+
+    match /app_installations/{deviceId} {
+      allow get: if isSignedIn() && isValidId(deviceId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(deviceId) &&
+                       (
+                         (isSignedIn() && incoming().userId == request.auth.uid) ||
+                         (!isSignedIn() &&
+                          deviceId.size() >= 12 &&
+                          incoming().deviceId == deviceId &&
+                          incoming().userId == ('guest_' + deviceId))
+                       ) &&
+                       incoming().keys().hasAll([
+                         'userId', 'deviceId', 'deviceModel', 'lastActiveAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'deviceId', 'deviceModel', 'appVersion', 'city',
+                         'language', 'networkInfo', 'customerPhone', 'customerName',
+                         'notificationsEnabled', 'notificationPermissionGranted',
+                         'alertsSwitchEnabled', 'lastNotificationAt',
+                         'lastActiveAt', 'lastActiveDate', 'platform', 'updatedAt'
+                       ]) &&
+                       isValidInstallation(incoming());
+
+      allow update: if isValidId(deviceId) &&
+                       incoming().deviceId == existing().deviceId &&
+                       (
+                         (isSignedIn() &&
+                          (existing().userId == request.auth.uid || existing().userId == ('guest_' + deviceId)) &&
+                          (incoming().userId == request.auth.uid ||
+                           (existing().userId == request.auth.uid &&
+                            deviceId.size() >= 12 &&
+                            incoming().deviceId == deviceId &&
+                            incoming().userId == ('guest_' + deviceId)))) ||
+                         (!isSignedIn() &&
+                          deviceId.size() >= 12 &&
+                          existing().userId == ('guest_' + deviceId) &&
+                          incoming().userId == existing().userId)
+                       ) &&
+                       isValidInstallation(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'userId', 'deviceModel', 'appVersion', 'city', 'language', 'networkInfo',
+                         'customerPhone', 'customerName', 'notificationsEnabled',
+                         'notificationPermissionGranted', 'alertsSwitchEnabled', 'lastNotificationAt',
+                         'lastActiveAt', 'lastActiveDate', 'platform', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(deviceId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().keys().hasAll([
+                         'latestVersionCode', 'latestVersionName', 'isForceUpdate', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'latestVersionCode', 'latestVersionName', 'updateMessage',
+                         'updateDownloadUrl', 'isForceUpdate', 'updatedAt'
+                       ]) &&
+                       isValidAppReleaseConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppReleaseConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'latestVersionCode', 'latestVersionName', 'updateMessage',
+                         'updateDownloadUrl', 'isForceUpdate', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

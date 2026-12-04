@@ -1,0 +1,163 @@
+package com.example.data.model
+
+import com.example.BuildConfig
+
+data class AppChangelogRelease(
+    val versionCode: Int,
+    val versionName: String,
+    val releaseDate: String,
+    val titleEn: String,
+    val titleUr: String,
+    val highlightsEn: List<String>,
+    val highlightsUr: List<String>
+)
+
+data class RemoteAppReleaseConfig(
+    val latestVersionCode: Int = BuildConfig.VERSION_CODE,
+    val latestVersionName: String = BuildConfig.VERSION_NAME,
+    val updateMessage: String = "",
+    val updateDownloadUrl: String = "",
+    val isForceUpdate: Boolean = false
+) {
+    fun isUpdateAvailable(currentVersionCode: Int = BuildConfig.VERSION_CODE): Boolean =
+        latestVersionCode > currentVersionCode
+}
+
+object AppReleaseCatalog {
+
+    val releases: List<AppChangelogRelease> = listOf(
+        AppChangelogRelease(
+            versionCode = 6,
+            versionName = "2.8",
+            releaseDate = "Nov 2026",
+            titleEn = "Seller Photo Quote, Live Mandi Bulletin, VIP Loyalty Card & Smaller APK",
+            titleUr = "بورڈ تصویر و ریٹ کوٹ، لائیو منڈی بلیٹن، VIP کارڈ اور ہلکا APK",
+            highlightsEn = listOf(
+                "Seller Photo + Instant Quote: Pick a board/IC photo with zero storage permission & share calculated estimate on WhatsApp",
+                "Persistent Live Mandi Bulletin Strip on Rates Board + 1-Tap Admin Buying Notice Presets",
+                "Customer VIP Loyalty Card (Standard / Silver +1.5% / Gold VIP +3.0%) visible right on Malik IC & Lot Calculator",
+                "Store-ready Privacy Policy in Settings & R8 Shrinking enabled for faster downloads on mobile data"
+            ),
+            highlightsUr = listOf(
+                "بورڈ تصویر + فوری ریٹ کوٹ: بغیر اسٹوریج پرمیشن تصویر منتخب کریں اور تخمینے کے ساتھ واٹس ایپ کریں",
+                "ریٹس بورڈ پر مستقل لائیو منڈی بلیٹن پٹی اور ایڈمن کے لیے 1-ٹیپ فوری خریداری پیغامات",
+                "کسٹمر VIP لائلٹی کارڈ (سلور +1.5% اور گولڈ +3.0% بونس) ملک آئی سی اور کیلکولیٹر میں دستیاب",
+                "اسٹور اپ لوڈ کے لیے پرائیویسی پالیسی اور چھوٹا APK سائز (R8)"
+            )
+        ),
+        AppChangelogRelease(
+            versionCode = 5,
+            versionName = "2.7",
+            releaseDate = "Nov 2026",
+            titleEn = "WhatsApp Status QR Posters, Auto Background Rate Sync & Gallery Save",
+            titleUr = "واٹس ایپ سٹیٹس QR پوسٹر، بیک گراؤنڈ آٹو ریٹ چیک اور گیلری سیو",
+            highlightsEn = listOf(
+                "9:16 WhatsApp Status Rate Posters with scannable App QR Code & 1-tap Notice Presets",
+                "Zero-permission 'Save to Gallery' + Share App QR Invite card for rapid shopkeeper reach",
+                "WorkManager Background Rate Check (auto-checks rates, broadcasts, updates & target alerts even when closed)",
+                "Instant 'Run Background Check Now' trigger & live sync timestamp in Settings",
+                "Full security, accessibility (48dp touch targets), and data-bounds hardening"
+            ),
+            highlightsUr = listOf(
+                "واٹس ایپ سٹیٹس (9:16) ریٹ پوسٹر مع سکین ایبل QR کوڈ اور فوری نوٹس پری سیٹس",
+                "بغیر اضافی پرمیشن کے پوسٹر گیلری میں سیو کریں اور ایپ QR لنک شیئر کریں",
+                "ایپ بند ہونے پر بھی بیک گراؤنڈ آٹو ریٹ، اعلان اور ٹارگٹ الرٹ چیک",
+                "سیٹنگز میں فوری بیک گراؤنڈ چیک بٹن اور لائیو سنک وقت کی تفصیل",
+                "بہتر سیکیورٹی، 48dp ٹچ بٹنز اور محفوظ کلاؤڈ ڈیٹا ویلیڈیشن"
+            )
+        ),
+        AppChangelogRelease(
+            versionCode = 4,
+            versionName = "2.6",
+            releaseDate = "Nov 2026",
+            titleEn = "Pro Typography, Market Pulse, Pull-to-Refresh & Batch IC Valuator",
+            titleUr = "پرو فونٹس، مارکیٹ پلس، پل ٹو ریفریش اور بیچ آئی سی ریٹ",
+            highlightsEn = listOf(
+                "Bundled Plus Jakarta Sans & JetBrains Mono typography with crisp tabular price alignment",
+                "Live Mandi Market Pulse strip & Swipe Pull-to-Refresh on Rates Board",
+                "Storage Capacity filter pills (16GB to 512GB+) and Batch IC List Valuator in IC Decoder",
+                "Adaptive 2-column Rate Grid & Navigation Rail for tablets and foldables",
+                "Snappy 120–170ms EaseOut & GPU-accelerated animations across all screens"
+            ),
+            highlightsUr = listOf(
+                "نیا پروفیشنل فونٹ (Plus Jakarta Sans و JetBrains Mono) اور صاف قیمتوں کی ترتیب",
+                "لائیو منڈی مارکیٹ پلس اور نیچے کھینچ کر ریٹس ریفریش کرنے کی سہولت",
+                "آئی سی چیکر میں 16GB سے 512GB+ فلٹر اور بیچ آئی سی لسٹ کیلکولیٹر",
+                "بڑی اسکرینز اور ٹیبلٹس کے لیے 2 کالم ریٹ گرڈ اور سائیڈ نیویگیشن",
+                "تمام اسکرینز پر انتہائی تیز 120–170ms رسپانسیو اینیمیشنز"
+            )
+        ),
+        AppChangelogRelease(
+            versionCode = 3,
+            versionName = "2.5",
+            releaseDate = "Nov 2026",
+            titleEn = "WhatsApp Posters, Board Grader, Voice Billing & Pro Ledger",
+            titleUr = "واٹس ایپ پوسٹر، بورڈ گریڈر، وائس بل اور پرافٹ لیجر",
+            highlightsEn = listOf(
+                "1080p WhatsApp Rate Card Poster Generator for Status & buyer groups",
+                "Dead Board Lot Grader (Fresh 100%, Stripped/Missing-IC & Water-Burnt cuts)",
+                "Hands-Free Voice-to-Bill supporting English & Roman-Urdu lot quantities",
+                "Target Rate Watchlist Alerts with instant WhatsApp deal lock",
+                "Admin Parcel Bilty Tracker, Purchase-vs-Resale Profit Ledger & VIP Gold/Silver Tiers",
+                "App Version card & What's New Changelog notes in Settings"
+            ),
+            highlightsUr = listOf(
+                "واٹس ایپ سٹیٹس اور گروپس کے لیے 1080p ریٹ کارڈ پوسٹر",
+                "ڈیڈ بورڈ گریڈر (فریش، نکلا آئی سی اور واٹر ڈیمیج کٹوتی حساب)",
+                "اردو و انگلش آواز سے فوری پی او ایس بل (Voice-to-Bill)",
+                "مطلوبہ منڈی ریٹ الرٹس اور فوری واٹس ایپ سودا لاک",
+                "ایڈمن بلٹی پارسل ٹریکر، خالص منافع کھاتہ اور VIP گولڈ/سلور بونس",
+                "سیٹنگز میں ایپ ورژن اور نئی اپڈیٹس کی مکمل تفصیل"
+            )
+        ),
+        AppChangelogRelease(
+            versionCode = 2,
+            versionName = "2.4",
+            releaseDate = "Oct 2026",
+            titleEn = "Multi-Chip Board Valuation & Phone Model IC Lookup",
+            titleUr = "ملٹی چپ بورڈ ریٹ اور موبائل ماڈل آئی سی سرچ",
+            highlightsEn = listOf(
+                "Multi-Chip Board Scan summing Storage IC value only (RAM & CPU excluded per Mandi rule)",
+                "Phone Model → Inside Storage IC Lookup across 40+ Infinix, Tecno, Redmi, Vivo & Samsung models",
+                "82-item official Pakpattan Mandi catalog with 30-day market trend charts"
+            ),
+            highlightsUr = listOf(
+                "مکمل بورڈ سکین میں صرف میموری (Storage) کا ریٹ، ریم اور سی پی یو صفر",
+                "40 سے زائد موبائل ماڈلز کے اندر موجود آئی سی اور ریٹ کی تلاش",
+                "پاکپتن منڈی کے 82 سرکاری ریٹس اور 30 دن کے مارکیٹ ٹرینڈز"
+            )
+        ),
+        AppChangelogRelease(
+            versionCode = 1,
+            versionName = "2.3",
+            releaseDate = "Sep 2026",
+            titleEn = "Core Offline IC Decoder, Cloud Sync & POS Billing",
+            titleUr = "آف لائن آئی سی ڈیکوڈر، کلاؤڈ ریٹس اور پی او ایس بلنگ",
+            highlightsEn = listOf(
+                "Offline Datasheet Decoder covering 1,400+ eMCP, uMCP, UFS & eMMC chips",
+                "Verified Google Admin Login with encrypted Khata, 58mm Thermal & PDF receipts",
+                "Live 5-city Mandi rates & bilingual Urdu / English support"
+            ),
+            highlightsUr = listOf(
+                "1,400 سے زائد میموری آئی سی نمبرز کا آف لائن ڈیٹاشیٹ ڈیکوڈر",
+                "تصدیق شدہ ایڈمن کھاتہ، 58mm تھرمل پرنٹ اور پی ڈی ایف رسید",
+                "5 شہروں کے لائیو منڈی ریٹس اور مکمل اردو و انگلش انٹرفیس"
+            )
+        )
+    )
+
+    fun latestRelease(): AppChangelogRelease {
+        return releases.firstOrNull { it.versionCode == BuildConfig.VERSION_CODE }
+            ?: releases.first()
+    }
+
+    fun hasUnseenUpdate(
+        lastSeenVersionCode: Int,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE
+    ): Boolean = lastSeenVersionCode < currentVersionCode
+
+    fun sanitizeHttpsUpdateUrl(raw: String): String {
+        val trimmed = raw.trim().take(500)
+        return if (trimmed.startsWith("https://", ignoreCase = true)) trimmed else ""
+    }
+}

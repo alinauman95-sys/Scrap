@@ -1,0 +1,8 @@
+{
+  "name": "Malik Mobile IC",
+  "description": "Malik Mobile IC Scrap Dealers - Live mobile scrap rates, EMMC/eMCP/UFS IC checker, and scrap purchasing desk in Pakpattan by Ali Malik \u0026 Ali Shan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

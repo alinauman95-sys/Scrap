@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Exclude customer registration PII, cached Khata ledgers/invoices,
+   generated invoice files, and internal Firebase/AppCheck secrets from Auto Backup.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="malik_mobile_ic_prefs.xml" />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="." />
+</full-backup-content>
