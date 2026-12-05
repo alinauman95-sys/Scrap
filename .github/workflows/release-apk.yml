@@ -51,26 +51,34 @@ jobs:
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Detected Malik Mobile IC v${VERSION_NAME} (Build ${VERSION_CODE})"
 
-      - name: Check release signing secrets
+      - name: Check release signing & Firebase config secrets
         id: secrets_check
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          MISSING=0
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Missing KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD GitHub Secrets."
+            MISSING=1
+          fi
+          if [ ! -f "app/google-services.json" ] && [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON GitHub Secret (paste contents of app/google-services.json from your project ZIP)."
+            MISSING=1
+          fi
+          if [ "$MISSING" -ne 0 ]; then
             {
-              echo "### Signing Secrets Required"
-              echo "Add these 3 Repository Secrets in **Settings -> Secrets and variables -> Actions**:"
-              echo "- \`KEYSTORE_BASE64\` (base64 of your \`my-upload-key.jks\` with alias \`upload\`)"
+              echo "### Required GitHub Secrets"
+              echo "Add missing secrets in **Settings -> Secrets and variables -> Actions**:"
+              echo "- \`KEYSTORE_BASE64\`"
               echo "- \`STORE_PASSWORD\`"
               echo "- \`KEY_PASSWORD\`"
+              echo "- \`GOOGLE_SERVICES_JSON\` (contents of \`app/google-services.json\` from your exported project ZIP)"
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Missing KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD GitHub Secrets."
             exit 1
           fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Decode release upload keystore
         env:
@@ -78,6 +86,23 @@ jobs:
         run: |
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n\t ' | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
           test -s "${{ github.workspace }}/my-upload-key.jks"
+
+      - name: Prepare Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f "app/google-services.json" ]; then
+            TRIMMED=$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed -e 's/^[[:space:]]*//')
+            case "$TRIMMED" in
+              "{"*)
+                printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+                ;;
+              *)
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n\t ' | base64 -d > app/google-services.json
+                ;;
+            esac
+          fi
+          test -s app/google-services.json
 
       - name: Build signed Release APK & App Bundle (R8 enabled)
         env:
@@ -122,6 +147,10 @@ jobs:
               --notes "$NOTES"
           fi
 
-      - name: Clean up temporary keystore
+      - name: Clean up temporary keystore & config
         if: always()
-        run: rm -f "${{ github.workspace }}/my-upload-key.jks"
+        run: |
+          rm -f "${{ github.workspace }}/my-upload-key.jks"
+          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
+            rm -f app/google-services.json
+          fi
