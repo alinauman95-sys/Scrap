@@ -131,7 +131,7 @@ fun AdminCustomizationScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val isAdminMode by viewModel.isAdminMode.collectAsState()
     var selectedSection by remember { mutableStateOf(AdminSection.PROFILE) }
 
@@ -1210,7 +1210,7 @@ private fun AdminCityMarginsSection(viewModel: ScrapViewModel) {
 private fun AdminSecuritySection(viewModel: ScrapViewModel) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val partnerAdmins by viewModel.partnerAdmins.collectAsState()
     val currentUser = remember { runCatching { Firebase.auth.currentUser }.getOrNull() }
 

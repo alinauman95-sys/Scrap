@@ -24,13 +24,14 @@ object StartupCrashGuard {
         if (isInstalled) return
         synchronized(this) {
             if (isInstalled) return
-            val appContext = context.applicationContext ?: context
+            val baseContext = context.applicationContext ?: context
             val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
                 runCatching {
                     val report = formatReport(thread, throwable)
                     Log.e(TAG, "Captured uncaught crash on ${thread.name}", throwable)
-                    appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val targetContext = baseContext.applicationContext ?: baseContext
+                    targetContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putString(KEY_LAST_CRASH_REPORT, report)
                         .putLong(KEY_LAST_CRASH_AT, System.currentTimeMillis())
@@ -43,7 +44,6 @@ object StartupCrashGuard {
     }
 
     fun getPendingCrashReport(context: Context): String? {
-        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return null
         return runCatching {
             val appContext = context.applicationContext ?: context
             val raw = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -61,6 +61,15 @@ object StartupCrashGuard {
                 .remove(KEY_LAST_CRASH_AT)
                 .commit()
         }
+    }
+
+    internal fun recordTestCrashReport(context: Context, report: String) {
+        val appContext = context.applicationContext ?: context
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_CRASH_REPORT, report)
+            .putLong(KEY_LAST_CRASH_AT, System.currentTimeMillis())
+            .commit()
     }
 
     private fun formatReport(thread: Thread, throwable: Throwable): String {

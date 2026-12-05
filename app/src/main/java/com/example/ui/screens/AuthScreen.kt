@@ -79,7 +79,7 @@ fun AdminAuthDialog(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val isVerifyingAdmin by viewModel.isVerifyingAdmin.collectAsState()
     val adminAuthError by viewModel.adminAuthError.collectAsState()
     val currentUser = remember { runCatching { Firebase.auth.currentUser }.getOrNull() }
@@ -87,8 +87,8 @@ fun AdminAuthDialog(
     var isSigningIn by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        if (runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
+    LaunchedEffect(credentialManager) {
+        if (credentialManager != null && runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -274,14 +274,18 @@ fun AdminAuthDialog(
                                     OutlinedButton(
                                         onClick = {
                                             localError = null
-                                            signOutFromGoogle(
-                                                credentialManager = credentialManager,
-                                                scope = coroutineScope,
-                                                onBeforeSignOut = {
-                                                    com.example.data.repository.CustomerAnalyticsManager
-                                                        .detachSignedInUserBeforeSignOut(context)
-                                                }
-                                            )
+                                            if (credentialManager != null) {
+                                                signOutFromGoogle(
+                                                    credentialManager = credentialManager,
+                                                    scope = coroutineScope,
+                                                    onBeforeSignOut = {
+                                                        com.example.data.repository.CustomerAnalyticsManager
+                                                            .detachSignedInUserBeforeSignOut(context)
+                                                    }
+                                                )
+                                            } else {
+                                                runCatching { Firebase.auth.signOut() }
+                                            }
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -307,6 +311,10 @@ fun AdminAuthDialog(
 
                 Button(
                     onClick = {
+                        if (credentialManager == null) {
+                            localError = "Google Sign-In service is unavailable on this device."
+                            return@Button
+                        }
                         isSigningIn = true
                         localError = null
                         onGoogleSignInClicked(
