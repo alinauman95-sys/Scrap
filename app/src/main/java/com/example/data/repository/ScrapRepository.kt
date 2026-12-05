@@ -130,7 +130,7 @@ object ScrapRepository {
         try {
             FirestoreRateSyncManager.init(context)
             FirestoreIcRepository.init(context)
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     @Volatile

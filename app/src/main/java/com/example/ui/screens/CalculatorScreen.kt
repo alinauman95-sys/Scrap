@@ -151,7 +151,7 @@ fun CalculatorScreen(
     val registeredCustomerName = remember(context) { viewModel.getRegisteredCustomerName(context) }
 
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showSaveQuoteDialog by remember { mutableStateOf(false) }

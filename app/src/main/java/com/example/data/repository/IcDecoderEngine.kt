@@ -2403,7 +2403,11 @@ object IcDecoderEngine {
     private val assetInitLock = Any()
 
     fun warmUpCache() {
-        getSortedLiveChips(IcSortOrder.NEWEST_FIRST)
+        try {
+            getSortedLiveChips(IcSortOrder.NEWEST_FIRST)
+        } catch (t: Throwable) {
+            android.util.Log.e("IcDecoderEngine", "warmUpCache skipped", t)
+        }
     }
 
     private fun getSortedLiveChips(sortOrder: IcSortOrder): List<DecodedIcChip> {
@@ -2498,8 +2502,8 @@ object IcDecoderEngine {
                 cachedBaseByOrder = emptyMap()
                 _learnedChipsRevision.value = _learnedChipsRevision.value + 1
                 android.util.Log.d("IcDecoderEngine", "Successfully loaded ${icDatabase.size} IC entries from mobileicchecker.com asset")
-            } catch (e: Exception) {
-                android.util.Log.e("IcDecoderEngine", "Failed to load mobile_ic_checker_database.json asset", e)
+            } catch (t: Throwable) {
+                android.util.Log.e("IcDecoderEngine", "Failed to load mobile_ic_checker_database.json asset", t)
             }
         }
     }
@@ -2514,12 +2518,16 @@ object IcDecoderEngine {
     }
 
     private fun loadLearnedChipsInternal(context: Context) {
-        val learned = PreferencesManager.loadLearnedIcChips(context.applicationContext)
-        for (chip in learned) {
-            val part = chip.partNumber.trim().uppercase(Locale.ROOT).replace(" ", "")
-            if (part.isNotBlank() && !isUnverifiedChip(chip)) {
-                icDatabase[part] = enrichSpecs(chip.copy(partNumber = part))
+        try {
+            val learned = PreferencesManager.loadLearnedIcChips(context.applicationContext ?: context)
+            for (chip in learned) {
+                val part = chip.partNumber.trim().uppercase(Locale.ROOT).replace(" ", "")
+                if (part.isNotBlank() && !isUnverifiedChip(chip)) {
+                    icDatabase[part] = enrichSpecs(chip.copy(partNumber = part))
+                }
             }
+        } catch (t: Throwable) {
+            android.util.Log.w("IcDecoderEngine", "Failed to load learned chips cache", t)
         }
     }
 

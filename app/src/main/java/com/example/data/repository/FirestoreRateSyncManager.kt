@@ -88,8 +88,8 @@ object FirestoreRateSyncManager {
             if (ratesListener == null) {
                 startListening(context.applicationContext)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize Firestore", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialize Firestore", t)
             _syncStatus.value = CloudSyncStatus.ERROR
         }
     }

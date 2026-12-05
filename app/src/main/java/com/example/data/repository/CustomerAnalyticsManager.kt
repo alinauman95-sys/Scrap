@@ -236,8 +236,10 @@ object CustomerAnalyticsManager {
                 if (heartbeatJob?.isActive != true) {
                     startHeartbeat(appCtx)
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Error in recordPresence: ${e.message}")
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error in recordPresence: ${t.message}")
             }
         }
     }

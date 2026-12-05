@@ -52,9 +52,14 @@ object FirestoreIcRepository {
 
     @Synchronized
     fun init(context: Context) {
-        val appCtx = context.applicationContext
+        val appCtx = context.applicationContext ?: context
         scope.launch {
-            IcDecoderEngine.initFromAssets(appCtx)
+            try {
+                IcDecoderEngine.initFromAssets(appCtx)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                Log.e(TAG, "Failed to init IC decoder assets", t)
+            }
         }
         if (firestore == null) {
             try {
@@ -66,8 +71,8 @@ object FirestoreIcRepository {
                 val app = FirebaseApp.getInstance()
                 firestore = FirebaseFirestore.getInstance(app, databaseId)
                 Log.d(TAG, "Firestore initialized for IC Repository with DB: $databaseId")
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to init Firestore for IC Repository", e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to init Firestore for IC Repository", t)
             }
         }
         if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {

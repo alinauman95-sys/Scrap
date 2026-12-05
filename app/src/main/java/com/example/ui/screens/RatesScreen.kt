@@ -180,7 +180,7 @@ fun RatesScreen(
     }
 
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showCityMenu by remember { mutableStateOf(false) }

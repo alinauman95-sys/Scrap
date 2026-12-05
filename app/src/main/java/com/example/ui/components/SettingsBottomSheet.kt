@@ -121,7 +121,7 @@ fun SettingsBottomSheet(
     val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
     val hasRemoteUpdate = remoteReleaseConfig.isUpdateAvailable()
     val coroutineScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val currentUser = remember { runCatching { Firebase.auth.currentUser }.getOrNull() }
 
     var customerName by remember { mutableStateOf(viewModel.getRegisteredCustomerName(context)) }
@@ -1187,11 +1187,20 @@ fun SettingsBottomSheet(
                         OutlinedButton(
                             onClick = {
                                 customerConnectError = null
+                                val activeCredentialManager = credentialManager
+                                if (activeCredentialManager == null) {
+                                    customerConnectError = if (isUrdu) {
+                                        "اس ڈیوائس پر گوگل سائن اِن دستیاب نہیں"
+                                    } else {
+                                        "Google Sign-In is unavailable on this device."
+                                    }
+                                    return@OutlinedButton
+                                }
                                 isCustomerConnecting = true
                                 viewModel.updateCustomerRegistration(context, customerName, customerPhone)
                                 onGoogleSignInClicked(
                                     context = context,
-                                    credentialManager = credentialManager,
+                                    credentialManager = activeCredentialManager,
                                     scope = coroutineScope,
                                     onAuthSuccess = {
                                         isCustomerConnecting = false

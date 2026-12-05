@@ -79,10 +79,10 @@ object FirestoreDailyRatesRepository {
             if (snapshotListener == null) {
                 startLiveListener(context)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize Firestore for daily rates", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialize Firestore for daily rates", t)
             _ratesState.value = FirestoreRatesState.Error(
-                message = e.localizedMessage ?: "Firestore connection failed",
+                message = t.localizedMessage ?: "Firestore connection failed",
                 cachedRates = ScrapRepository.rates.value
             )
         }

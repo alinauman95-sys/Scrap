@@ -53,6 +53,8 @@ import com.example.data.repository.UserDataRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -115,6 +117,10 @@ class ScrapViewModel : ViewModel() {
     private var profitEntriesSyncJob: Job? = null
     private var adminCheckJob: Job? = null
     private var pendingAdminAction: (() -> Unit)? = null
+
+    private val startupExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.e("ScrapViewModel", "Handled background coroutine error", throwable)
+    }
 
     private fun currentFirebaseUser(): FirebaseUser? =
         runCatching { Firebase.auth.currentUser }.getOrNull()
@@ -749,41 +755,48 @@ class ScrapViewModel : ViewModel() {
 
         _isVerifyingAdmin.value = true
         _adminAuthError.value = null
-        adminCheckJob = viewModelScope.launch {
-            val repo = UserDataRepository(appContext)
-            val isAuthorized = repo.checkIsAdmin(
-                uid = user.uid,
-                email = user.email,
-                isEmailVerified = user.isEmailVerified
-            )
-            _isVerifyingAdmin.value = false
-            if (isAuthorized) {
-                _isAdminMode.value = true
-                FirestoreRateSyncManager.setAdminVerified(true)
-                _adminAuthError.value = null
-                _showAdminAuthDialog.value = false
-                startAuthenticatedCloudSync(appContext, user)
-                val action = pendingAdminAction
-                pendingAdminAction = null
-                action?.invoke()
-            } else {
-                _isAdminMode.value = false
-                FirestoreRateSyncManager.setAdminVerified(false)
-                PreferencesManager.clearSensitiveLedgerCache(appContext)
-                stopCloudSync(clearState = false)
-                if (_currentTab.value == AppTab.ADMIN_PANEL) {
-                    _currentTab.value = AppTab.RATES
-                }
-                // Record customer installation presence & optional customer profile cleanly without admin privileges
-                userDataRepository = repo
-                activeCloudUid = user.uid
-                recordAppLaunch(appContext)
-                syncUserProfileMetadata(appContext)
-                _adminAuthError.value = if (_showAdminAuthDialog.value) {
-                    "Access Denied: ${user.email ?: "This account"} Admin ke liye authorized nahi hai. Baraye meherbani Malik Mobile IC Admin Google account (${UserDataRepository.BOOTSTRAPPED_ADMIN_EMAIL}) se sign in karein. (UID: ${user.uid})"
+        adminCheckJob = viewModelScope.launch(startupExceptionHandler) {
+            try {
+                val repo = UserDataRepository(appContext)
+                val isAuthorized = repo.checkIsAdmin(
+                    uid = user.uid,
+                    email = user.email,
+                    isEmailVerified = user.isEmailVerified
+                )
+                _isVerifyingAdmin.value = false
+                if (isAuthorized) {
+                    _isAdminMode.value = true
+                    FirestoreRateSyncManager.setAdminVerified(true)
+                    _adminAuthError.value = null
+                    _showAdminAuthDialog.value = false
+                    startAuthenticatedCloudSync(appContext, user)
+                    val action = pendingAdminAction
+                    pendingAdminAction = null
+                    action?.invoke()
                 } else {
-                    null
+                    _isAdminMode.value = false
+                    FirestoreRateSyncManager.setAdminVerified(false)
+                    PreferencesManager.clearSensitiveLedgerCache(appContext)
+                    stopCloudSync(clearState = false)
+                    if (_currentTab.value == AppTab.ADMIN_PANEL) {
+                        _currentTab.value = AppTab.RATES
+                    }
+                    // Record customer installation presence & optional customer profile cleanly without admin privileges
+                    userDataRepository = repo
+                    activeCloudUid = user.uid
+                    recordAppLaunch(appContext)
+                    syncUserProfileMetadata(appContext)
+                    _adminAuthError.value = if (_showAdminAuthDialog.value) {
+                        "Access Denied: ${user.email ?: "This account"} Admin ke liye authorized nahi hai. Baraye meherbani Malik Mobile IC Admin Google account (${UserDataRepository.BOOTSTRAPPED_ADMIN_EMAIL}) se sign in karein. (UID: ${user.uid})"
+                    } else {
+                        null
+                    }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _isVerifyingAdmin.value = false
+                android.util.Log.e("ScrapViewModel", "Admin/customer auth sync failed", t)
             }
         }
     }
@@ -792,16 +805,25 @@ class ScrapViewModel : ViewModel() {
      * Loads device-local UI settings & public read-only live rate streams WITHOUT forcing customer login.
      */
     fun loadLocalPreferences(context: Context) {
-        val appContext = context.applicationContext
+        val appContext = context.applicationContext ?: context
         appContextRef = appContext
-        ScrapRepository.initLocal(appContext)
+        runCatching { ScrapRepository.initLocal(appContext) }
+            .onFailure { android.util.Log.e("ScrapViewModel", "initLocal failed", it) }
         // Public read-only live rate & IC catalog listeners for customers
-        ScrapRepository.initCloudSync(appContext)
-        FirestoreDailyRatesRepository.init(appContext)
+        runCatching { ScrapRepository.initCloudSync(appContext) }
+            .onFailure { android.util.Log.e("ScrapViewModel", "initCloudSync failed", it) }
+        runCatching { FirestoreDailyRatesRepository.init(appContext) }
+            .onFailure { android.util.Log.e("ScrapViewModel", "Daily rates init failed", it) }
 
-        viewModelScope.launch(Dispatchers.IO) {
-            IcDecoderEngine.initFromAssets(appContext)
-            IcDecoderEngine.warmUpCache()
+        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
+            try {
+                IcDecoderEngine.initFromAssets(appContext)
+                IcDecoderEngine.warmUpCache()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.e("ScrapViewModel", "IC decoder warmup failed", t)
+            }
         }
 
         val savedLang = PreferencesManager.getAppLanguage(appContext)
@@ -812,7 +834,7 @@ class ScrapViewModel : ViewModel() {
         val savedCityName = PreferencesManager.getDefaultCity(appContext)
         val initialCity = try {
             MandiCity.valueOf(savedCityName)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             MandiCity.PAKPATTAN
         }
         _selectedCity.value = initialCity
@@ -825,38 +847,44 @@ class ScrapViewModel : ViewModel() {
         _textScaleFactor.value = PreferencesManager.getTextScaleFactor(appContext)
         _isDarkMode.value = PreferencesManager.isDarkMode(appContext)
 
-        RateAlertNotifier.ensureChannel(appContext)
-        _savedQuotes.value = PreferencesManager.loadSavedQuotes(appContext)
-        recomputePersonalLoyalty(appContext)
-        _rateAlerts.value = PreferencesManager.loadRateAlerts(appContext)
-        evaluatePriceAlerts(appContext)
+        runCatching { RateAlertNotifier.ensureChannel(appContext) }
+        _savedQuotes.value = runCatching { PreferencesManager.loadSavedQuotes(appContext) }.getOrDefault(emptyList())
+        runCatching { recomputePersonalLoyalty(appContext) }
+        _rateAlerts.value = runCatching { PreferencesManager.loadRateAlerts(appContext) }.getOrDefault(emptyList())
+        runCatching { evaluatePriceAlerts(appContext) }
 
         val lastSeenVersionCode = PreferencesManager.getLastSeenChangelogVersionCode(appContext)
         _showWhatsNewBanner.value = AppReleaseCatalog.hasUnseenUpdate(
             lastSeenVersionCode = lastSeenVersionCode,
             currentVersionCode = BuildConfig.VERSION_CODE
         )
-        evaluateRemoteReleaseUi(appContext, ScrapRepository.remoteReleaseConfig.value)
+        runCatching { evaluateRemoteReleaseUi(appContext, ScrapRepository.remoteReleaseConfig.value) }
 
         val savedDealer = PreferencesManager.getPreferredDealer(appContext)
         _preferredDealer.value = try {
             PreferredDealer.valueOf(savedDealer)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             PreferredDealer.MALIK_RIZWAN
         }
 
         val goldFallback = ScrapRepository.rates.value
             .firstOrNull { it.id == "rate_other_gold" }?.pricePkr ?: 400_000.0
         _macroQuote.value = PreferencesManager.loadMacroMarketQuote(appContext, goldFallback)
-        recomputeMarketSignal(appContext)
-        viewModelScope.launch(Dispatchers.IO) {
-            MarketSignalEngine.recordDailySnapshotIfAvailable(appContext, ScrapRepository.rates.value)
+        runCatching { recomputeMarketSignal(appContext) }
+        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
+            try {
+                MarketSignalEngine.recordDailySnapshotIfAvailable(appContext, ScrapRepository.rates.value)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.w("ScrapViewModel", "Daily snapshot skipped", t)
+            }
         }
         // Register every customer install (guest or signed-in) and start live 2-min heartbeat
-        recordAppLaunch(appContext)
+        runCatching { recordAppLaunch(appContext) }
         // Ensure background WorkManager periodic rate & announcement sync stays scheduled
         if (_priceAlertsEnabled.value) {
-            RateSyncWorkScheduler.schedulePeriodicRateCheck(appContext)
+            runCatching { RateSyncWorkScheduler.schedulePeriodicRateCheck(appContext) }
         }
     }
 
@@ -1081,17 +1109,26 @@ class ScrapViewModel : ViewModel() {
 
     fun signOutCustomer(
         context: Context,
-        credentialManager: CredentialManager
+        credentialManager: CredentialManager? = null
     ) {
         val appCtx = context.applicationContext
         CustomerAnalyticsManager.stopListening()
-        signOutFromGoogle(
-            credentialManager = credentialManager,
-            scope = viewModelScope,
-            onBeforeSignOut = {
-                CustomerAnalyticsManager.detachSignedInUserBeforeSignOut(appCtx)
+        if (credentialManager != null) {
+            signOutFromGoogle(
+                credentialManager = credentialManager,
+                scope = viewModelScope,
+                onBeforeSignOut = {
+                    CustomerAnalyticsManager.detachSignedInUserBeforeSignOut(appCtx)
+                }
+            )
+        } else {
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    CustomerAnalyticsManager.detachSignedInUserBeforeSignOut(appCtx)
+                    runCatching { Firebase.auth.signOut() }
+                }
             }
-        )
+        }
     }
 
     fun updateBusinessProfile(
@@ -2310,37 +2347,45 @@ class ScrapViewModel : ViewModel() {
     }
 
     init {
-        viewModelScope.launch {
-            FirestoreIcRepository.searchResult.collect { result ->
-                if (result is IcFirestoreSearchResult.Found) {
-                    val liveChip = IcDecoderEngine.applyLiveRates(result.chip)
-                    _decodedChip.value = liveChip
-                    val repo = userDataRepository
-                    if (repo != null && currentFirebaseUser() != null && _isAdminMode.value && liveChip.partNumber.isNotBlank()) {
-                        viewModelScope.launch {
-                            repo.saveIcHistory(
-                                partNumber = liveChip.partNumber,
-                                manufacturer = liveChip.manufacturer,
-                                chipType = liveChip.chipType,
-                                scrapValuePkr = liveChip.scrapValuePkr
-                            )
+        viewModelScope.launch(startupExceptionHandler) {
+            FirestoreIcRepository.searchResult
+                .catch { t -> android.util.Log.e("ScrapViewModel", "IC search flow error", t) }
+                .collect { result ->
+                    if (result is IcFirestoreSearchResult.Found) {
+                        val liveChip = IcDecoderEngine.applyLiveRates(result.chip)
+                        _decodedChip.value = liveChip
+                        val repo = userDataRepository
+                        if (repo != null && currentFirebaseUser() != null && _isAdminMode.value && liveChip.partNumber.isNotBlank()) {
+                            viewModelScope.launch(startupExceptionHandler) {
+                                repo.saveIcHistory(
+                                    partNumber = liveChip.partNumber,
+                                    manufacturer = liveChip.manufacturer,
+                                    chipType = liveChip.chipType,
+                                    scrapValuePkr = liveChip.scrapValuePkr
+                                )
+                            }
                         }
                     }
                 }
-            }
         }
-        viewModelScope.launch {
-            ScrapRepository.rates.collect {
-                appContextRef?.let { ctx ->
-                    evaluatePriceAlerts(ctx)
-                    recomputeMarketSignal(ctx)
-                } ?: recomputeMarketSignal(null)
-            }
+        viewModelScope.launch(startupExceptionHandler) {
+            ScrapRepository.rates
+                .catch { t -> android.util.Log.e("ScrapViewModel", "Rates flow error", t) }
+                .collect {
+                    runCatching {
+                        appContextRef?.let { ctx ->
+                            evaluatePriceAlerts(ctx)
+                            recomputeMarketSignal(ctx)
+                        } ?: recomputeMarketSignal(null)
+                    }
+                }
         }
-        viewModelScope.launch {
-            ScrapRepository.remoteReleaseConfig.collect { config ->
-                evaluateRemoteReleaseUi(appContextRef, config)
-            }
+        viewModelScope.launch(startupExceptionHandler) {
+            ScrapRepository.remoteReleaseConfig
+                .catch { t -> android.util.Log.e("ScrapViewModel", "Remote config flow error", t) }
+                .collect { config ->
+                    runCatching { evaluateRemoteReleaseUi(appContextRef, config) }
+                }
         }
     }
 

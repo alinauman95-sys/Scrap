@@ -34,30 +34,96 @@ object PreferencesManager {
     private const val KEY_CITY_MULTIPLIERS_JSON = "custom_city_multipliers_json"
 
     private fun getPrefs(context: Context): SharedPreferences {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private fun safeGetString(context: Context, key: String, default: String?): String? {
+        return try {
+            getPrefs(context).getString(key, default)
+        } catch (_: Throwable) {
+            default
+        }
+    }
+
+    private fun safeGetBoolean(context: Context, key: String, default: Boolean): Boolean {
+        return try {
+            getPrefs(context).getBoolean(key, default)
+        } catch (_: Throwable) {
+            default
+        }
+    }
+
+    private fun safeGetInt(context: Context, key: String, default: Int): Int {
+        return try {
+            getPrefs(context).getInt(key, default)
+        } catch (_: Throwable) {
+            default
+        }
+    }
+
+    private fun safeGetLong(context: Context, key: String, default: Long): Long {
+        return try {
+            getPrefs(context).getLong(key, default)
+        } catch (_: Throwable) {
+            default
+        }
+    }
+
+    private fun safeGetFloat(context: Context, key: String, default: Float): Float {
+        return try {
+            getPrefs(context).getFloat(key, default)
+        } catch (_: Throwable) {
+            default
+        }
     }
 
     fun clearLoginInfo(context: Context) {
-        getPrefs(context).edit().apply {
-            remove(LEGACY_KEY_IS_LOGGED_IN)
-            remove(LEGACY_KEY_REMEMBER_LOGIN)
-            apply()
+        runCatching {
+            getPrefs(context).edit().apply {
+                remove(LEGACY_KEY_IS_LOGGED_IN)
+                remove(LEGACY_KEY_REMEMBER_LOGIN)
+                apply()
+            }
         }
     }
 
     fun clearSensitiveLedgerCache(context: Context) {
-        getPrefs(context).edit().apply {
-            remove(KEY_CUSTOMERS_JSON)
-            remove(KEY_INVOICES_JSON)
-            remove(KEY_DISPATCHES_JSON)
-            remove(KEY_PROFIT_ENTRIES_JSON)
-            apply()
+        runCatching {
+            getPrefs(context).edit().apply {
+                remove(KEY_CUSTOMERS_JSON)
+                remove(KEY_INVOICES_JSON)
+                remove(KEY_DISPATCHES_JSON)
+                remove(KEY_PROFIT_ENTRIES_JSON)
+                apply()
+            }
+        }
+    }
+
+    fun clearRecoverableCaches(context: Context) {
+        runCatching {
+            getPrefs(context).edit().apply {
+                remove(KEY_RATES_JSON)
+                remove(KEY_CITY_MULTIPLIERS_JSON)
+                remove(KEY_DAILY_RATE_SNAPSHOTS)
+                remove(KEY_LEARNED_IC_CHIPS_JSON)
+                remove(KEY_REMOTE_LATEST_VERSION_CODE)
+                remove(KEY_REMOTE_LATEST_VERSION_NAME)
+                remove(KEY_REMOTE_UPDATE_MESSAGE)
+                remove(KEY_REMOTE_UPDATE_URL)
+                remove(KEY_REMOTE_FORCE_UPDATE)
+                remove(KEY_MACRO_USD_PKR)
+                remove(KEY_MACRO_USD_PKR_PREV)
+                remove(KEY_MACRO_GOLD_OZ_USD)
+                remove(KEY_MACRO_GOLD_OZ_USD_PREV)
+                remove(KEY_MACRO_FETCHED_AT)
+                commit()
+            }
         }
     }
 
     // --- Business Profile Customization ---
     fun getShopName(context: Context): String {
-        return getPrefs(context).getString(KEY_SHOP_NAME, "Malik Mobile IC Scrap Dealers") ?: "Malik Mobile IC Scrap Dealers"
+        return safeGetString(context, KEY_SHOP_NAME, "Malik Mobile IC Scrap Dealers") ?: "Malik Mobile IC Scrap Dealers"
     }
 
     fun setShopName(context: Context, name: String) {
@@ -65,7 +131,7 @@ object PreferencesManager {
     }
 
     fun getOwner1Name(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_1_NAME, "Ali Malik") ?: "Ali Malik"
+        return safeGetString(context, KEY_OWNER_1_NAME, "Ali Malik") ?: "Ali Malik"
     }
 
     fun setOwner1Name(context: Context, name: String) {
@@ -73,7 +139,7 @@ object PreferencesManager {
     }
 
     fun getOwner1Phone(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_1_PHONE, "03014243420") ?: "03014243420"
+        return safeGetString(context, KEY_OWNER_1_PHONE, "03014243420") ?: "03014243420"
     }
 
     fun setOwner1Phone(context: Context, phone: String) {
@@ -81,7 +147,7 @@ object PreferencesManager {
     }
 
     fun getOwner1Whatsapp(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_1_WHATSAPP, "923014243420") ?: "923014243420"
+        return safeGetString(context, KEY_OWNER_1_WHATSAPP, "923014243420") ?: "923014243420"
     }
 
     fun setOwner1Whatsapp(context: Context, whatsapp: String) {
@@ -89,7 +155,7 @@ object PreferencesManager {
     }
 
     fun getOwner2Name(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_2_NAME, "Ali Shan") ?: "Ali Shan"
+        return safeGetString(context, KEY_OWNER_2_NAME, "Ali Shan") ?: "Ali Shan"
     }
 
     fun setOwner2Name(context: Context, name: String) {
@@ -97,7 +163,7 @@ object PreferencesManager {
     }
 
     fun getOwner2Phone(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_2_PHONE, "03057377774") ?: "03057377774"
+        return safeGetString(context, KEY_OWNER_2_PHONE, "03057377774") ?: "03057377774"
     }
 
     fun setOwner2Phone(context: Context, phone: String) {
@@ -105,7 +171,7 @@ object PreferencesManager {
     }
 
     fun getOwner2Whatsapp(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_2_WHATSAPP, "923057377774") ?: "923057377774"
+        return safeGetString(context, KEY_OWNER_2_WHATSAPP, "923057377774") ?: "923057377774"
     }
 
     fun setOwner2Whatsapp(context: Context, whatsapp: String) {
@@ -113,7 +179,7 @@ object PreferencesManager {
     }
 
     fun getOwner3Name(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_3_NAME, "Malik Rizwan") ?: "Malik Rizwan"
+        return safeGetString(context, KEY_OWNER_3_NAME, "Malik Rizwan") ?: "Malik Rizwan"
     }
 
     fun setOwner3Name(context: Context, name: String) {
@@ -121,7 +187,7 @@ object PreferencesManager {
     }
 
     fun getOwner3Phone(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_3_PHONE, "03096990628") ?: "03096990628"
+        return safeGetString(context, KEY_OWNER_3_PHONE, "03096990628") ?: "03096990628"
     }
 
     fun setOwner3Phone(context: Context, phone: String) {
@@ -129,7 +195,7 @@ object PreferencesManager {
     }
 
     fun getOwner3Whatsapp(context: Context): String {
-        return getPrefs(context).getString(KEY_OWNER_3_WHATSAPP, "923096990628") ?: "923096990628"
+        return safeGetString(context, KEY_OWNER_3_WHATSAPP, "923096990628") ?: "923096990628"
     }
 
     fun setOwner3Whatsapp(context: Context, whatsapp: String) {
@@ -137,7 +203,7 @@ object PreferencesManager {
     }
 
     fun getShopLocation(context: Context): String {
-        return getPrefs(context).getString(KEY_SHOP_LOCATION, "Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan") ?: "Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan"
+        return safeGetString(context, KEY_SHOP_LOCATION, "Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan") ?: "Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan"
     }
 
     fun setShopLocation(context: Context, location: String) {
@@ -145,7 +211,7 @@ object PreferencesManager {
     }
 
     fun getShopSpecialty(context: Context): String {
-        return getPrefs(context).getString(KEY_SHOP_SPECIALTY, "Wholesale Mobile Dead Boards, ICs & Scrap Lots") ?: "Wholesale Mobile Dead Boards, ICs & Scrap Lots"
+        return safeGetString(context, KEY_SHOP_SPECIALTY, "Wholesale Mobile Dead Boards, ICs & Scrap Lots") ?: "Wholesale Mobile Dead Boards, ICs & Scrap Lots"
     }
 
     fun setShopSpecialty(context: Context, specialty: String) {
@@ -153,7 +219,7 @@ object PreferencesManager {
     }
 
     fun getAnnouncementText(context: Context): String {
-        return getPrefs(context).getString(KEY_ANNOUNCEMENT_TEXT, "Today Pakpattan Mandi Rate Update: Best purchase rates for 5G dead boards & UFS chips! Call Ali Malik for bulk lot locking.") ?: ""
+        return safeGetString(context, KEY_ANNOUNCEMENT_TEXT, "Today Pakpattan Mandi Rate Update: Best purchase rates for 5G dead boards & UFS chips! Call Ali Malik for bulk lot locking.") ?: ""
     }
 
     fun setAnnouncementText(context: Context, text: String) {
@@ -161,7 +227,7 @@ object PreferencesManager {
     }
 
     fun isAnnouncementEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_ANNOUNCEMENT_ENABLED, true)
+        return safeGetBoolean(context, KEY_ANNOUNCEMENT_ENABLED, true)
     }
 
     fun setAnnouncementEnabled(context: Context, enabled: Boolean) {
@@ -197,7 +263,7 @@ object PreferencesManager {
     }
 
     fun loadCustomRates(context: Context): List<ScrapRateItem>? {
-        val jsonStr = getPrefs(context).getString(KEY_RATES_JSON, null) ?: return null
+        val jsonStr = safeGetString(context, KEY_RATES_JSON, null) ?: return null
         return try {
             val jsonArray = JSONArray(jsonStr)
             val list = mutableListOf<ScrapRateItem>()
@@ -206,7 +272,7 @@ object PreferencesManager {
                 val catName = obj.optString("category", ScrapCategory.MOBILES.name)
                 val category = try {
                     ScrapCategory.valueOf(catName)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     ScrapCategory.MOBILES
                 }
                 list.add(
@@ -228,18 +294,18 @@ object PreferencesManager {
                 )
             }
             if (list.isNotEmpty()) list else null
-        } catch (e: Exception) {
-            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${e.message}")
+        } catch (t: Throwable) {
+            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${t.message}")
             null
         }
     }
 
     fun clearCustomRates(context: Context) {
-        getPrefs(context).edit().remove(KEY_RATES_JSON).apply()
+        runCatching { getPrefs(context).edit().remove(KEY_RATES_JSON).apply() }
     }
 
     fun hasSavedCustomRates(context: Context): Boolean {
-        return !getPrefs(context).getString(KEY_RATES_JSON, null).isNullOrBlank()
+        return !safeGetString(context, KEY_RATES_JSON, null).isNullOrBlank()
     }
 
     // --- City Multipliers Persistence ---
@@ -250,13 +316,13 @@ object PreferencesManager {
                 obj.put(city, mult)
             }
             getPrefs(context).edit().putString(KEY_CITY_MULTIPLIERS_JSON, obj.toString()).apply()
-        } catch (e: Exception) {
-            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${e.message}")
+        } catch (t: Throwable) {
+            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${t.message}")
         }
     }
 
     fun loadCityMultipliers(context: Context): Map<String, Double>? {
-        val jsonStr = getPrefs(context).getString(KEY_CITY_MULTIPLIERS_JSON, null) ?: return null
+        val jsonStr = safeGetString(context, KEY_CITY_MULTIPLIERS_JSON, null) ?: return null
         return try {
             val obj = JSONObject(jsonStr)
             val map = mutableMapOf<String, Double>()
@@ -266,7 +332,7 @@ object PreferencesManager {
                 map[k] = obj.getDouble(k)
             }
             map
-        } catch (e: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -300,7 +366,7 @@ object PreferencesManager {
     }
 
     fun loadCustomers(context: Context): List<com.example.data.model.Customer> {
-        val jsonStr = getPrefs(context).getString(KEY_CUSTOMERS_JSON, null) ?: return emptyList()
+        val jsonStr = safeGetString(context, KEY_CUSTOMERS_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(jsonStr)
             val list = mutableListOf<com.example.data.model.Customer>()
@@ -320,8 +386,8 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (e: Exception) {
-            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${e.message}")
+        } catch (t: Throwable) {
+            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${t.message}")
             emptyList()
         }
     }
@@ -361,13 +427,13 @@ object PreferencesManager {
                 arr.put(obj)
             }
             getPrefs(context).edit().putString(KEY_INVOICES_JSON, arr.toString()).apply()
-        } catch (e: Exception) {
-            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${e.message}")
+        } catch (t: Throwable) {
+            android.util.Log.w("PreferencesManager", "Preferences serialization error: ${t.message}")
         }
     }
 
     fun loadInvoices(context: Context): List<com.example.data.model.PosInvoice> {
-        val jsonStr = getPrefs(context).getString(KEY_INVOICES_JSON, null) ?: return emptyList()
+        val jsonStr = safeGetString(context, KEY_INVOICES_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(jsonStr)
             val list = mutableListOf<com.example.data.model.PosInvoice>()
@@ -408,7 +474,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (e: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -447,11 +513,11 @@ object PreferencesManager {
                 )
             }
             getPrefs(context).edit().putString(KEY_SAVED_QUOTES_JSON, arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun loadSavedQuotes(context: Context): List<com.example.data.model.ScrapQuoteRecord> {
-        val raw = getPrefs(context).getString(KEY_SAVED_QUOTES_JSON, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_SAVED_QUOTES_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.ScrapQuoteRecord>()
@@ -486,7 +552,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -505,7 +571,7 @@ object PreferencesManager {
     private const val KEY_LAST_SEEN_CHANGELOG_VERSION_CODE = "last_seen_changelog_version_code"
 
     fun isDarkMode(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_DARK_MODE, false)
+        return safeGetBoolean(context, KEY_DARK_MODE, false)
     }
 
     fun setDarkMode(context: Context, isDark: Boolean) {
@@ -513,7 +579,7 @@ object PreferencesManager {
     }
 
     fun getAppLanguage(context: Context): String {
-        return getPrefs(context).getString(KEY_APP_LANGUAGE, "en") ?: "en"
+        return safeGetString(context, KEY_APP_LANGUAGE, "en") ?: "en"
     }
 
     fun setAppLanguage(context: Context, langCode: String) {
@@ -521,7 +587,7 @@ object PreferencesManager {
     }
 
     fun getDefaultCity(context: Context): String {
-        return getPrefs(context).getString(KEY_DEFAULT_CITY, "PAKPATTAN") ?: "PAKPATTAN"
+        return safeGetString(context, KEY_DEFAULT_CITY, "PAKPATTAN") ?: "PAKPATTAN"
     }
 
     fun setDefaultCity(context: Context, cityName: String) {
@@ -529,7 +595,7 @@ object PreferencesManager {
     }
 
     fun isShowUrduSubtitles(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SHOW_URDU_SUBTITLES, true)
+        return safeGetBoolean(context, KEY_SHOW_URDU_SUBTITLES, true)
     }
 
     fun setShowUrduSubtitles(context: Context, enabled: Boolean) {
@@ -537,7 +603,7 @@ object PreferencesManager {
     }
 
     fun isShowPriceSpread(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SHOW_PRICE_SPREAD, true)
+        return safeGetBoolean(context, KEY_SHOW_PRICE_SPREAD, true)
     }
 
     fun setShowPriceSpread(context: Context, enabled: Boolean) {
@@ -545,7 +611,7 @@ object PreferencesManager {
     }
 
     fun isCompactNumbers(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_COMPACT_NUMBERS, false)
+        return safeGetBoolean(context, KEY_COMPACT_NUMBERS, false)
     }
 
     fun setCompactNumbers(context: Context, enabled: Boolean) {
@@ -553,7 +619,7 @@ object PreferencesManager {
     }
 
     fun getPreferredDealer(context: Context): String {
-        return getPrefs(context).getString(KEY_PREFERRED_DEALER, "MALIK_RIZWAN") ?: "MALIK_RIZWAN"
+        return safeGetString(context, KEY_PREFERRED_DEALER, "MALIK_RIZWAN") ?: "MALIK_RIZWAN"
     }
 
     fun setPreferredDealer(context: Context, dealerKey: String) {
@@ -561,11 +627,11 @@ object PreferencesManager {
     }
 
     fun isHapticFeedbackEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        return safeGetBoolean(context, KEY_HAPTIC_FEEDBACK, true)
     }
 
     fun getLastSeenChangelogVersionCode(context: Context): Int {
-        return getPrefs(context).getInt(KEY_LAST_SEEN_CHANGELOG_VERSION_CODE, -1)
+        return safeGetInt(context, KEY_LAST_SEEN_CHANGELOG_VERSION_CODE, -1)
     }
 
     fun setLastSeenChangelogVersionCode(context: Context, versionCode: Int) {
@@ -577,7 +643,7 @@ object PreferencesManager {
     }
 
     fun isPriceAlertsEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_PRICE_ALERTS, true)
+        return safeGetBoolean(context, KEY_PRICE_ALERTS, true)
     }
 
     fun setPriceAlertsEnabled(context: Context, enabled: Boolean) {
@@ -591,7 +657,7 @@ object PreferencesManager {
     private const val KEY_LAST_NOTIFIED_REMOTE_VER = "last_notified_remote_version_code"
 
     fun hasAskedNotificationPermission(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_HAS_ASKED_NOTIF_PERM, false)
+        return safeGetBoolean(context, KEY_HAS_ASKED_NOTIF_PERM, false)
     }
 
     fun setHasAskedNotificationPermission(context: Context, asked: Boolean) {
@@ -599,7 +665,7 @@ object PreferencesManager {
     }
 
     fun getLastNotificationAt(context: Context): Long {
-        return getPrefs(context).getLong(KEY_LAST_NOTIF_AT, 0L).coerceAtLeast(0L)
+        return safeGetLong(context, KEY_LAST_NOTIF_AT, 0L).coerceAtLeast(0L)
     }
 
     fun setLastNotificationAt(context: Context, timestampMs: Long) {
@@ -607,7 +673,7 @@ object PreferencesManager {
     }
 
     fun getLastNotifiedAnnouncement(context: Context): String {
-        return getPrefs(context).getString(KEY_LAST_NOTIF_ANNOUNCEMENT, "") ?: ""
+        return safeGetString(context, KEY_LAST_NOTIF_ANNOUNCEMENT, "") ?: ""
     }
 
     fun setLastNotifiedAnnouncement(context: Context, announcement: String) {
@@ -615,7 +681,7 @@ object PreferencesManager {
     }
 
     fun getLastBackgroundSyncAt(context: Context): Long {
-        return getPrefs(context).getLong(KEY_LAST_BG_SYNC_AT, 0L).coerceAtLeast(0L)
+        return safeGetLong(context, KEY_LAST_BG_SYNC_AT, 0L).coerceAtLeast(0L)
     }
 
     fun setLastBackgroundSyncAt(context: Context, timestampMs: Long) {
@@ -623,7 +689,7 @@ object PreferencesManager {
     }
 
     fun getLastNotifiedRemoteVersionCode(context: Context): Int {
-        return getPrefs(context).getInt(KEY_LAST_NOTIFIED_REMOTE_VER, -1)
+        return safeGetInt(context, KEY_LAST_NOTIFIED_REMOTE_VER, -1)
     }
 
     fun setLastNotifiedRemoteVersionCode(context: Context, versionCode: Int) {
@@ -631,7 +697,7 @@ object PreferencesManager {
     }
 
     fun getTextScaleFactor(context: Context): Float {
-        return getPrefs(context).getFloat(KEY_TEXT_SCALE_FACTOR, 1.0f).coerceIn(0.85f, 1.40f)
+        return safeGetFloat(context, KEY_TEXT_SCALE_FACTOR, 1.0f).coerceIn(0.85f, 1.40f)
     }
 
     fun setTextScaleFactor(context: Context, scaleFactor: Float) {
@@ -641,11 +707,10 @@ object PreferencesManager {
     private const val KEY_DEVICE_UUID = "device_installation_uuid"
 
     fun getOrCreateDeviceId(context: Context): String {
-        val prefs = getPrefs(context)
-        var id = prefs.getString(KEY_DEVICE_UUID, null)
+        var id = safeGetString(context, KEY_DEVICE_UUID, null)
         if (id.isNullOrBlank() || id.length < 12) {
             id = "dev_" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-            prefs.edit().putString(KEY_DEVICE_UUID, id).apply()
+            runCatching { getPrefs(context).edit().putString(KEY_DEVICE_UUID, id).apply() }
         }
         return id
     }
@@ -654,7 +719,7 @@ object PreferencesManager {
     private const val KEY_REGISTERED_CUSTOMER_NAME = "registered_customer_name"
 
     fun getRegisteredCustomerPhone(context: Context): String {
-        return getPrefs(context).getString(KEY_REGISTERED_CUSTOMER_PHONE, "") ?: ""
+        return safeGetString(context, KEY_REGISTERED_CUSTOMER_PHONE, "") ?: ""
     }
 
     fun setRegisteredCustomerPhone(context: Context, phone: String) {
@@ -662,7 +727,7 @@ object PreferencesManager {
     }
 
     fun getRegisteredCustomerName(context: Context): String {
-        return getPrefs(context).getString(KEY_REGISTERED_CUSTOMER_NAME, "") ?: ""
+        return safeGetString(context, KEY_REGISTERED_CUSTOMER_NAME, "") ?: ""
     }
 
     fun setRegisteredCustomerName(context: Context, name: String) {
@@ -692,7 +757,7 @@ object PreferencesManager {
     }
 
     fun loadRateAlerts(context: Context): List<com.example.data.model.RateAlertRule> {
-        val raw = getPrefs(context).getString(KEY_RATE_ALERTS_JSON, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_RATE_ALERTS_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.RateAlertRule>()
@@ -718,7 +783,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -747,11 +812,11 @@ object PreferencesManager {
                 )
             }
             getPrefs(context).edit().putString(KEY_DISPATCHES_JSON, arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun loadDispatches(context: Context): List<com.example.data.model.DispatchBiltyRecord> {
-        val raw = getPrefs(context).getString(KEY_DISPATCHES_JSON, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_DISPATCHES_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.DispatchBiltyRecord>()
@@ -782,7 +847,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -805,11 +870,11 @@ object PreferencesManager {
                 )
             }
             getPrefs(context).edit().putString(KEY_PROFIT_ENTRIES_JSON, arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun loadProfitEntries(context: Context): List<com.example.data.model.ProfitLedgerEntry> {
-        val raw = getPrefs(context).getString(KEY_PROFIT_ENTRIES_JSON, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_PROFIT_ENTRIES_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.ProfitLedgerEntry>()
@@ -834,7 +899,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -861,17 +926,16 @@ object PreferencesManager {
     }
 
     fun loadRemoteReleaseConfig(context: Context): com.example.data.model.RemoteAppReleaseConfig {
-        val prefs = getPrefs(context)
-        val code = prefs.getInt(KEY_REMOTE_LATEST_VERSION_CODE, com.example.BuildConfig.VERSION_CODE)
+        val code = safeGetInt(context, KEY_REMOTE_LATEST_VERSION_CODE, com.example.BuildConfig.VERSION_CODE)
             .coerceAtLeast(1)
-        val name = prefs.getString(KEY_REMOTE_LATEST_VERSION_NAME, com.example.BuildConfig.VERSION_NAME)
+        val name = safeGetString(context, KEY_REMOTE_LATEST_VERSION_NAME, com.example.BuildConfig.VERSION_NAME)
             ?.ifBlank { com.example.BuildConfig.VERSION_NAME }
             ?: com.example.BuildConfig.VERSION_NAME
-        val msg = prefs.getString(KEY_REMOTE_UPDATE_MESSAGE, "") ?: ""
+        val msg = safeGetString(context, KEY_REMOTE_UPDATE_MESSAGE, "") ?: ""
         val url = com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl(
-            prefs.getString(KEY_REMOTE_UPDATE_URL, "") ?: ""
+            safeGetString(context, KEY_REMOTE_UPDATE_URL, "") ?: ""
         )
-        val force = prefs.getBoolean(KEY_REMOTE_FORCE_UPDATE, false)
+        val force = safeGetBoolean(context, KEY_REMOTE_FORCE_UPDATE, false)
         return com.example.data.model.RemoteAppReleaseConfig(
             latestVersionCode = code,
             latestVersionName = name,
@@ -882,17 +946,19 @@ object PreferencesManager {
     }
 
     fun clearRemoteReleaseConfig(context: Context) {
-        getPrefs(context).edit()
-            .remove(KEY_REMOTE_LATEST_VERSION_CODE)
-            .remove(KEY_REMOTE_LATEST_VERSION_NAME)
-            .remove(KEY_REMOTE_UPDATE_MESSAGE)
-            .remove(KEY_REMOTE_UPDATE_URL)
-            .remove(KEY_REMOTE_FORCE_UPDATE)
-            .apply()
+        runCatching {
+            getPrefs(context).edit()
+                .remove(KEY_REMOTE_LATEST_VERSION_CODE)
+                .remove(KEY_REMOTE_LATEST_VERSION_NAME)
+                .remove(KEY_REMOTE_UPDATE_MESSAGE)
+                .remove(KEY_REMOTE_UPDATE_URL)
+                .remove(KEY_REMOTE_FORCE_UPDATE)
+                .apply()
+        }
     }
 
     fun getDismissedRemoteVersionCode(context: Context): Int {
-        return getPrefs(context).getInt(KEY_DISMISSED_REMOTE_VERSION_CODE, -1)
+        return safeGetInt(context, KEY_DISMISSED_REMOTE_VERSION_CODE, -1)
     }
 
     fun setDismissedRemoteVersionCode(context: Context, versionCode: Int) {
@@ -915,21 +981,23 @@ object PreferencesManager {
         prevGoldOzUsd: Double?,
         fetchedAtMillis: Long
     ) {
-        getPrefs(context).edit().apply {
-            if (usdPkrRate != null && usdPkrRate.isFinite() && usdPkrRate > 0.0) {
-                putString(KEY_MACRO_USD_PKR, usdPkrRate.toString())
+        runCatching {
+            getPrefs(context).edit().apply {
+                if (usdPkrRate != null && usdPkrRate.isFinite() && usdPkrRate > 0.0) {
+                    putString(KEY_MACRO_USD_PKR, usdPkrRate.toString())
+                }
+                if (prevUsdPkrRate != null && prevUsdPkrRate.isFinite() && prevUsdPkrRate > 0.0) {
+                    putString(KEY_MACRO_USD_PKR_PREV, prevUsdPkrRate.toString())
+                }
+                if (goldOzUsd != null && goldOzUsd.isFinite() && goldOzUsd > 0.0) {
+                    putString(KEY_MACRO_GOLD_OZ_USD, goldOzUsd.toString())
+                }
+                if (prevGoldOzUsd != null && prevGoldOzUsd.isFinite() && prevGoldOzUsd > 0.0) {
+                    putString(KEY_MACRO_GOLD_OZ_USD_PREV, prevGoldOzUsd.toString())
+                }
+                putLong(KEY_MACRO_FETCHED_AT, fetchedAtMillis)
+                apply()
             }
-            if (prevUsdPkrRate != null && prevUsdPkrRate.isFinite() && prevUsdPkrRate > 0.0) {
-                putString(KEY_MACRO_USD_PKR_PREV, prevUsdPkrRate.toString())
-            }
-            if (goldOzUsd != null && goldOzUsd.isFinite() && goldOzUsd > 0.0) {
-                putString(KEY_MACRO_GOLD_OZ_USD, goldOzUsd.toString())
-            }
-            if (prevGoldOzUsd != null && prevGoldOzUsd.isFinite() && prevGoldOzUsd > 0.0) {
-                putString(KEY_MACRO_GOLD_OZ_USD_PREV, prevGoldOzUsd.toString())
-            }
-            putLong(KEY_MACRO_FETCHED_AT, fetchedAtMillis)
-            apply()
         }
     }
 
@@ -937,12 +1005,11 @@ object PreferencesManager {
         context: Context,
         fallbackGoldTolaPkr: Double = 400_000.0
     ): com.example.data.model.MacroMarketQuote {
-        val prefs = getPrefs(context)
-        val usd = prefs.getString(KEY_MACRO_USD_PKR, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-        val prevUsd = prefs.getString(KEY_MACRO_USD_PKR_PREV, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-        val gold = prefs.getString(KEY_MACRO_GOLD_OZ_USD, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-        val prevGold = prefs.getString(KEY_MACRO_GOLD_OZ_USD_PREV, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-        val fetchedAt = prefs.getLong(KEY_MACRO_FETCHED_AT, 0L)
+        val usd = safeGetString(context, KEY_MACRO_USD_PKR, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        val prevUsd = safeGetString(context, KEY_MACRO_USD_PKR_PREV, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        val gold = safeGetString(context, KEY_MACRO_GOLD_OZ_USD, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        val prevGold = safeGetString(context, KEY_MACRO_GOLD_OZ_USD_PREV, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        val fetchedAt = safeGetLong(context, KEY_MACRO_FETCHED_AT, 0L)
         return com.example.data.model.MacroMarketQuote(
             usdPkrRate = usd,
             prevUsdPkrRate = prevUsd,
@@ -981,11 +1048,11 @@ object PreferencesManager {
                 )
             }
             getPrefs(context).edit().putString(KEY_DAILY_RATE_SNAPSHOTS, arr.toString()).apply()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun loadDailyRateHistorySnapshots(context: Context): List<com.example.data.model.DailyRateHistorySnapshot> {
-        val raw = getPrefs(context).getString(KEY_DAILY_RATE_SNAPSHOTS, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_DAILY_RATE_SNAPSHOTS, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.DailyRateHistorySnapshot>()
@@ -1004,7 +1071,7 @@ object PreferencesManager {
                 )
             }
             list.sortedBy { it.dateKey }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -1013,7 +1080,7 @@ object PreferencesManager {
     private const val KEY_PERSONAL_TRADE_VOLUME_PKR = "personal_customer_trade_volume_pkr_v1"
 
     fun getPersonalTradeVolumePkr(context: Context): Double {
-        val raw = getPrefs(context).getString(KEY_PERSONAL_TRADE_VOLUME_PKR, "0.0")?.toDoubleOrNull() ?: 0.0
+        val raw = safeGetString(context, KEY_PERSONAL_TRADE_VOLUME_PKR, "0.0")?.toDoubleOrNull() ?: 0.0
         return com.example.util.InputSanitizer.safeFiniteDouble(raw, fallback = 0.0, min = 0.0, max = 1_000_000_000.0)
     }
 
@@ -1021,7 +1088,7 @@ object PreferencesManager {
         val safeDelta = com.example.util.InputSanitizer.safeFiniteDouble(deltaPkr, fallback = 0.0, min = 0.0, max = 100_000_000.0)
         val current = getPersonalTradeVolumePkr(context)
         val next = (current + safeDelta).coerceIn(0.0, 1_000_000_000.0)
-        getPrefs(context).edit().putString(KEY_PERSONAL_TRADE_VOLUME_PKR, next.toString()).apply()
+        runCatching { getPrefs(context).edit().putString(KEY_PERSONAL_TRADE_VOLUME_PKR, next.toString()).apply() }
         return next
     }
 
@@ -1070,11 +1137,11 @@ object PreferencesManager {
                 )
             }
             getPrefs(context).edit().putString(KEY_LEARNED_IC_CHIPS_JSON, arr.toString()).commit()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     fun loadLearnedIcChips(context: Context): List<com.example.data.model.DecodedIcChip> {
-        val raw = getPrefs(context).getString(KEY_LEARNED_IC_CHIPS_JSON, null) ?: return emptyList()
+        val raw = safeGetString(context, KEY_LEARNED_IC_CHIPS_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             val list = mutableListOf<com.example.data.model.DecodedIcChip>()
@@ -1105,7 +1172,7 @@ object PreferencesManager {
                 )
             }
             list
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
