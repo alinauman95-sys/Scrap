@@ -27,6 +27,23 @@ object AppReleaseCatalog {
 
     val releases: List<AppChangelogRelease> = listOf(
         AppChangelogRelease(
+            versionCode = 7,
+            versionName = "2.9",
+            releaseDate = "Dec 2026",
+            titleEn = "Startup Reliability Fix & Safe Mode Crash Recovery",
+            titleUr = "ایپ اسٹارٹ اپ فکس اور محفوظ ریکوری موڈ",
+            highlightsEn = listOf(
+                "Fixed Release APK startup crash on Android devices by preserving all SDK classes & resources",
+                "Added early Application-level crash guard with standalone Safe Mode recovery screen",
+                "Removed debug App Check registrar from Release builds for clean production launch"
+            ),
+            highlightsUr = listOf(
+                "اینڈرائیڈ فونز پر Release APK اوپن ہونے کا مسئلہ مکمل طور پر حل کر دیا گیا",
+                "ایپ کے بالکل شروع میں کریش گارڈ اور محفوظ ریکوری اسکرین شامل کر دی گئی",
+                "ریلیز بلڈ سے ڈیبگ ایپ چیک ہٹا کر اسٹارٹ اپ کو مستحکم بنا دیا گیا"
+            )
+        ),
+        AppChangelogRelease(
             versionCode = 6,
             versionName = "2.8",
             releaseDate = "Nov 2026",

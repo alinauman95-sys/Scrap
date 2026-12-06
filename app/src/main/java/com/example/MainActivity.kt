@@ -76,55 +76,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StartupCrashGuard.install(applicationContext)
-        enableEdgeToEdge()
+        runCatching { enableEdgeToEdge() }
 
         val pendingCrashReport = StartupCrashGuard.getPendingCrashReport(applicationContext)
         if (pendingCrashReport != null) {
-            // Render a standalone recovery screen with zero dependency on custom fonts,
-            // ViewModels, Firebase, or MainScreen so a second startup crash cannot hide it.
-            setContent {
-                MaterialTheme(
-                    colorScheme = lightColorScheme(
-                        primary = Color(0xFF059669),
-                        background = Color(0xFFF8FAFC),
-                        surface = Color.White,
-                        surfaceVariant = Color(0xFFF1F5F9),
-                        onSurface = Color(0xFF0F172A),
-                        onSurfaceVariant = Color(0xFF475569)
-                    )
-                ) {
-                    StandaloneStartupRecoveryScreen(
-                        report = pendingCrashReport,
-                        onCopyError = {
-                            runCatching {
-                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("Malik Mobile IC Crash", pendingCrashReport)
-                                )
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Error details copied",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        onResetCacheAndReopen = {
-                            StartupCrashGuard.clearCrashReport(applicationContext)
-                            PreferencesManager.clearRecoverableCaches(applicationContext)
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Cache reset. Reopening app...",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            recreate()
-                        },
-                        onContinueAnyway = {
-                            StartupCrashGuard.clearCrashReport(applicationContext)
-                            recreate()
-                        }
-                    )
-                }
-            }
+            renderRecoveryScreen(pendingCrashReport)
             return
         }
 
@@ -132,12 +88,22 @@ class MainActivity : ComponentActivity() {
             .onFailure { Log.e("MainActivity", "FirebaseApp init skipped", it) }
         runCatching { com.example.util.configureAppCheck(this, intent) }
             .onFailure { Log.e("MainActivity", "AppCheck init skipped", it) }
-        runCatching { scrapViewModel.loadLocalPreferences(this) }
+
+        val vmResult = runCatching { scrapViewModel }
+        val activeViewModel = vmResult.getOrNull()
+        if (activeViewModel == null) {
+            val initError = vmResult.exceptionOrNull()?.stackTraceToString()
+                ?: "Unknown ViewModel startup failure"
+            renderRecoveryScreen(initError)
+            return
+        }
+
+        runCatching { activeViewModel.loadLocalPreferences(this) }
             .onFailure { Log.e("MainActivity", "Local preferences init failed", it) }
 
         setContent {
-            val isDarkMode by scrapViewModel.isDarkMode.collectAsStateWithLifecycle()
-            val textScaleFactor by scrapViewModel.textScaleFactor.collectAsStateWithLifecycle()
+            val isDarkMode by activeViewModel.isDarkMode.collectAsStateWithLifecycle()
+            val textScaleFactor by activeViewModel.textScaleFactor.collectAsStateWithLifecycle()
             val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
             val currentUser by if (firebaseAuth != null) {
                 firebaseAuth.authStateFlow()
@@ -148,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(currentUser?.uid) {
                 runCatching {
-                    scrapViewModel.onAuthStateChanged(this@MainActivity, currentUser)
+                    activeViewModel.onAuthStateChanged(this@MainActivity, currentUser)
                 }.onFailure {
                     Log.e("MainActivity", "Auth state sync skipped", it)
                 }
@@ -166,9 +132,57 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        MainScreen(viewModel = scrapViewModel)
+                        MainScreen(viewModel = activeViewModel)
                     }
                 }
+            }
+        }
+    }
+
+    private fun renderRecoveryScreen(report: String) {
+        // Render a standalone recovery screen with zero dependency on custom fonts,
+        // ViewModels, Firebase, or MainScreen so a second startup crash cannot hide it.
+        setContent {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFF059669),
+                    background = Color(0xFFF8FAFC),
+                    surface = Color.White,
+                    surfaceVariant = Color(0xFFF1F5F9),
+                    onSurface = Color(0xFF0F172A),
+                    onSurfaceVariant = Color(0xFF475569)
+                )
+            ) {
+                StandaloneStartupRecoveryScreen(
+                    report = report,
+                    onCopyError = {
+                        runCatching {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(
+                                ClipData.newPlainText("Malik Mobile IC Crash", report)
+                            )
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Error details copied",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    onResetCacheAndReopen = {
+                        StartupCrashGuard.clearCrashReport(applicationContext)
+                        PreferencesManager.clearRecoverableCaches(applicationContext)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Cache reset. Reopening app...",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        recreate()
+                    },
+                    onContinueAnyway = {
+                        StartupCrashGuard.clearCrashReport(applicationContext)
+                        recreate()
+                    }
+                )
             }
         }
     }
