@@ -173,8 +173,44 @@ object AppReleaseCatalog {
         currentVersionCode: Int = BuildConfig.VERSION_CODE
     ): Boolean = lastSeenVersionCode < currentVersionCode
 
+    private val HOST_LABEL_REGEX = Regex("^[a-z0-9-]+$")
+    private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
+
     fun sanitizeHttpsUpdateUrl(raw: String): String {
         val trimmed = raw.trim().take(500)
-        return if (trimmed.startsWith("https://", ignoreCase = true)) trimmed else ""
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) return ""
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return ""
+        return try {
+            val uri = java.net.URI(trimmed)
+            val scheme = uri.scheme ?: return ""
+            if (!scheme.equals("https", ignoreCase = true)) return ""
+            if (uri.rawUserInfo != null || uri.userInfo != null || uri.authority?.contains('@') == true) return ""
+            val host = uri.host?.lowercase(java.util.Locale.US) ?: return ""
+            if (host.isBlank() || !host.contains('.') || host.startsWith('.') || host.endsWith('.') || host.contains("..")) return ""
+            if (host == "localhost") return ""
+            val labels = host.split('.')
+            if (labels.any { it.isEmpty() || it.startsWith('-') || it.endsWith('-') || !HOST_LABEL_REGEX.matches(it) }) {
+                return ""
+            }
+            val ipv4 = IPV4_REGEX.matchEntire(host)
+            if (ipv4 != null) {
+                val a = ipv4.groupValues[1].toIntOrNull() ?: return ""
+                val b = ipv4.groupValues[2].toIntOrNull() ?: return ""
+                val c = ipv4.groupValues[3].toIntOrNull() ?: return ""
+                val d = ipv4.groupValues[4].toIntOrNull() ?: return ""
+                if (a !in 0..255 || b !in 0..255 || c !in 0..255 || d !in 0..255) return ""
+                val isPrivateOrReserved = a == 0 || a == 10 || a == 127 ||
+                    (a == 169 && b == 254) ||
+                    (a == 172 && b in 16..31) ||
+                    (a == 192 && b == 168) ||
+                    a >= 224
+                if (isPrivateOrReserved) return ""
+            }
+            if (uri.port != -1 && uri.port !in 1..65535) return ""
+            "https://" + trimmed.substring(8)
+        } catch (_: Exception) {
+            ""
+        }
     }
 }

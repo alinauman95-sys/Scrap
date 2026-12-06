@@ -356,6 +356,33 @@ class ExampleRobolectricTest {
     assertEquals(0, updated)
     assertEquals(first.pricePkr, vm.allRates.value.first().pricePkr, 0.01)
   }
+
+  @Test
+  fun `non-admin ViewModel blocks resetRatesToDefault`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    com.example.data.repository.ScrapRepository.resetToDefaultRates(context)
+    val vm = com.example.ui.viewmodel.ScrapViewModel()
+    vm.loadLocalPreferences(context)
+    assertEquals(false, vm.isAdminMode.value)
+
+    val baseFirst = com.example.data.repository.ScrapRepository.rates.value.first()
+    val customPrice = baseFirst.pricePkr + 450.0
+    com.example.data.repository.ScrapRepository.updateItemRate(
+      context = null,
+      id = baseFirst.id,
+      newPrice = customPrice,
+      newChange = 450.0,
+      newLow = customPrice * 0.9,
+      newHigh = customPrice * 1.1
+    )
+
+    // Attempt unauthorized factory reset as a regular customer
+    vm.resetRatesToDefault(context)
+    assertEquals(customPrice, vm.allRates.value.first { it.id == baseFirst.id }.pricePkr, 0.01)
+
+    // Restore clean repository baseline
+    com.example.data.repository.ScrapRepository.resetToDefaultRates(context)
+  }
 }
 
 

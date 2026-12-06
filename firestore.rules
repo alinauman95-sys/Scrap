@@ -234,7 +234,7 @@ service cloud.firestore {
       return data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 100000 &&
              data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 32 &&
              (!('updateMessage' in data) || data.updateMessage == null || (data.updateMessage is string && data.updateMessage.size() <= 600)) &&
-             (!('updateDownloadUrl' in data) || data.updateDownloadUrl == null || (data.updateDownloadUrl is string && data.updateDownloadUrl.size() <= 500 && (data.updateDownloadUrl.size() == 0 || data.updateDownloadUrl.matches('^https://.*')))) &&
+             (!('updateDownloadUrl' in data) || data.updateDownloadUrl == null || (data.updateDownloadUrl is string && data.updateDownloadUrl.size() <= 500 && (data.updateDownloadUrl.size() == 0 || data.updateDownloadUrl.matches('^https://[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?([/?#][^\\s]*)?$')))) &&
              data.isForceUpdate is bool &&
              isValidTimestampField(data.updatedAt);
     }
@@ -579,7 +579,7 @@ service cloud.firestore {
                        (
                          (isSignedIn() && incoming().userId == request.auth.uid) ||
                          (!isSignedIn() &&
-                          deviceId.size() >= 12 &&
+                          deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
                           incoming().deviceId == deviceId &&
                           incoming().userId == ('guest_' + deviceId))
                        ) &&
@@ -599,14 +599,16 @@ service cloud.firestore {
                        incoming().deviceId == existing().deviceId &&
                        (
                          (isSignedIn() &&
-                          (existing().userId == request.auth.uid || existing().userId == ('guest_' + deviceId)) &&
+                          (existing().userId == request.auth.uid ||
+                           (deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
+                            existing().userId == ('guest_' + deviceId))) &&
                           (incoming().userId == request.auth.uid ||
                            (existing().userId == request.auth.uid &&
-                            deviceId.size() >= 12 &&
+                            deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
                             incoming().deviceId == deviceId &&
                             incoming().userId == ('guest_' + deviceId)))) ||
                          (!isSignedIn() &&
-                          deviceId.size() >= 12 &&
+                          deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
                           existing().userId == ('guest_' + deviceId) &&
                           incoming().userId == existing().userId)
                        ) &&

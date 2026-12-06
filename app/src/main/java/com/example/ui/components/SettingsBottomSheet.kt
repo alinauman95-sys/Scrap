@@ -1331,28 +1331,30 @@ fun SettingsBottomSheet(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        viewModel.resetRatesToDefault(context)
-                        Toast.makeText(
-                            context,
-                            if (isUrdu) "ریٹس فیکٹری ڈیفالٹس پر بحال ہو گئے" else "Rates restored to defaults",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("settings_reset_defaults_button")
-                ) {
-                    Text(
-                        text = if (isUrdu) "ڈیفالٹ ریٹس" else "Reset Rates",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (isAdminMode) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.resetRatesToDefault(context)
+                            Toast.makeText(
+                                context,
+                                if (isUrdu) "ریٹس فیکٹری ڈیفالٹس پر بحال ہو گئے" else "Rates restored to defaults",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_reset_defaults_button")
+                    ) {
+                        Text(
+                            text = if (isUrdu) "ڈیفالٹ ریٹس" else "Reset Rates",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 

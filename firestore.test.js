@@ -418,6 +418,15 @@ test("IC history & App installations: strict owner isolation & query filter enfo
     })
   );
   await assertFails(
+    unauthDb.collection("app_installations").doc("short_dev_123").set({
+      userId: "guest_short_dev_123",
+      deviceId: "short_dev_123",
+      deviceModel: "Evil",
+      lastActiveAt: 1700000000100,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
     unauthDb.collection("app_installations").doc("admin_dev1").set(
       { city: "Hacked", updatedAt: serverTimestamp() },
       { merge: true }
@@ -585,11 +594,23 @@ test("App release config: public read allowed; non-admin & non-HTTPS links block
   await assertFails(unauthDb.collection("app_config").doc("release").set(validRelease));
   await assertFails(regularDb.collection("app_config").doc("release").set(validRelease));
 
-  // Admin cannot publish insecure http:// or javascript: download links or invalid version code
+  // Admin cannot publish insecure http://, userInfo phishing @, bare https://, or invalid version code
   await assertFails(
     adminDb.collection("app_config").doc("release").set({
       ...validRelease,
       updateDownloadUrl: "http://insecure.example.com/app.apk",
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("release").set({
+      ...validRelease,
+      updateDownloadUrl: "https://play.google.com@evil.example/app.apk",
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("release").set({
+      ...validRelease,
+      updateDownloadUrl: "https://",
     })
   );
   await assertFails(

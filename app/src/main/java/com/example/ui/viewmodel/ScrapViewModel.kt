@@ -787,7 +787,7 @@ class ScrapViewModel : ViewModel() {
                     recordAppLaunch(appContext)
                     syncUserProfileMetadata(appContext)
                     _adminAuthError.value = if (_showAdminAuthDialog.value) {
-                        "Access Denied: ${user.email ?: "This account"} Admin ke liye authorized nahi hai. Baraye meherbani Malik Mobile IC Admin Google account (${UserDataRepository.BOOTSTRAPPED_ADMIN_EMAIL}) se sign in karein. (UID: ${user.uid})"
+                        "Access Denied: Yeh Google account Admin ke liye authorized nahi hai. Baraye meherbani authorized Malik Mobile IC Admin Google account se sign in karein."
                     } else {
                         null
                     }
@@ -1265,6 +1265,7 @@ class ScrapViewModel : ViewModel() {
     }
 
     fun resetRatesToDefault(context: Context? = null) {
+        if (!_isAdminMode.value) return
         ScrapRepository.resetToDefaultRates(context)
     }
 

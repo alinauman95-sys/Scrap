@@ -1108,6 +1108,12 @@ class ExampleUnitTest {
         )
         assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("http://insecure.example.com/app.apk"))
         assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("javascript:alert(1)"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://play.google.com@evil.example/app.apk"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://localhost/app.apk"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://127.0.0.1/app.apk"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://169.254.169.254/latest/meta-data/"))
+        assertEquals("", com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl("https://play.google.com/store\nevil"))
     }
 
     @Test

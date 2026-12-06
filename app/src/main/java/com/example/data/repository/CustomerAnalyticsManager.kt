@@ -91,7 +91,8 @@ object CustomerAnalyticsManager {
         val raw = PreferencesManager.getOrCreateDeviceId(context)
             .replace(Regex("[^A-Za-z0-9_\\-]"), "_")
             .take(120)
-        return if (raw.length >= 12) raw else ("dev_" + raw).padEnd(16, '0')
+        val prefixed = if (raw.startsWith("dev_")) raw else "dev_$raw"
+        return if (prefixed.length >= 16) prefixed else prefixed.padEnd(16, '0')
     }
 
     private fun resolveUserId(docId: String): String {
