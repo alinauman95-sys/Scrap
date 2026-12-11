@@ -115,7 +115,7 @@ fun ShareAppInviteDialog(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = "${selectedCity.cityName} Mandi • Malik Mobile IC",
+                            text = "${selectedCity.cityName} Mandi • $dealerName",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

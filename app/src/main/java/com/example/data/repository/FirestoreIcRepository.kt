@@ -92,7 +92,61 @@ object FirestoreIcRepository {
                 if (snapshot.isEmpty) {
                     Log.d(TAG, "Seeding popular EMMC / eMCP / UFS models to Firestore...")
                     val sampleChips = listOf(
-                        // 2026 Flagship UFS 4.0 / Apple NVMe
+                        // 2026 Flagship UFS 4.0 / uMCP5 / Apple NVMe
+                        DecodedIcChip(
+                            partNumber = "KLUFG8RHHD-B0G1",
+                            manufacturer = "Samsung Electronics",
+                            chipType = "UFS 4.0 Flash Storage",
+                            romCapacity = "512 GB",
+                            ramCapacity = "N/A (Standalone)",
+                            bgaPackage = "BGA-153",
+                            scrapValuePkr = 4800.0,
+                            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+                            scrapGrade = "512GB 2ic / UFS",
+                            typicalPhones = "Galaxy S24 Ultra, S25 Ultra, Xiaomi 14 Ultra, OnePlus 12",
+                            description = "Samsung V-NAND V7 512GB UFS 4.0 flagship high-speed flash.",
+                            pinCount = 153,
+                            deviceCategory = "Mobile Phone",
+                            generationEra = "Ultra Flagship (512GB-2TB)",
+                            busSpeed = "UFS 4.0 Dual-Lane (4200 MB/s)",
+                            operatingVoltage = "VCC: 2.5V / VCCQ: 1.2V"
+                        ),
+                        DecodedIcChip(
+                            partNumber = "HN8T26DEHK",
+                            manufacturer = "SK Hynix",
+                            chipType = "UFS 4.0 4D NAND Flash",
+                            romCapacity = "512 GB",
+                            ramCapacity = "N/A (Standalone)",
+                            bgaPackage = "BGA-153",
+                            scrapValuePkr = 4800.0,
+                            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+                            scrapGrade = "512GB 2ic / UFS",
+                            typicalPhones = "Vivo X100, iQOO 12, OnePlus 12, Realme GT 6",
+                            description = "SK Hynix 512GB UFS 4.0 high-speed mobile NAND.",
+                            pinCount = 153,
+                            deviceCategory = "Mobile Phone",
+                            generationEra = "Ultra Flagship (512GB-2TB)",
+                            busSpeed = "UFS 4.0 Dual-Lane (4200 MB/s)",
+                            operatingVoltage = "VCC: 2.5V / VCCQ: 1.2V"
+                        ),
+                        DecodedIcChip(
+                            partNumber = "KMJIA001CM-B515",
+                            manufacturer = "Samsung Electronics",
+                            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+                            romCapacity = "256 GB",
+                            ramCapacity = "12 GB LPDDR5",
+                            bgaPackage = "BGA-254",
+                            scrapValuePkr = 4600.0,
+                            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+                            scrapGrade = "256GB 3ic LPDDR",
+                            typicalPhones = "Poco F5, Redmi Note 13 Pro, Vivo V30 Pro, Realme 12 Pro+",
+                            description = "Samsung uMCP5 256GB UFS 3.1 + 12GB LPDDR5 BGA-254 combo IC.",
+                            pinCount = 254,
+                            deviceCategory = "Mobile Phone",
+                            generationEra = "Mainstream (128GB-256GB)",
+                            busSpeed = "UFS 3.1 + LPDDR5",
+                            operatingVoltage = "VCC: 2.5V / VCCQ: 1.2V"
+                        ),
                         DecodedIcChip(
                             partNumber = "KM81A001MM-BC11",
                             manufacturer = "Samsung Electronics",
@@ -417,14 +471,18 @@ object FirestoreIcRepository {
             } else {
                 // Return suggested chips that might match part of query
                 val suggestions = listOf(
+                    "KLUFG8RHHD-B0G1",
+                    "KMJIA001CM-B515",
                     "KM8V8001JM-B813",
                     "KM8F9001JM-B813",
+                    "HN8T26DEHK",
+                    "H9RT1G66ABMPR",
                     "H9HP52ACPMMDAR",
                     "KMDP6001AM-B425",
-                    "KLUDG8V1EE-B0C1",
+                    "THGJFGT2T85BAIL",
                     "KMRX1000BM-B614"
                 ).filter { it.contains(cleanQuery.take(4), ignoreCase = true) }
-                    .ifEmpty { listOf("KM8V8001JM-B813", "KM3V6001CM-B705", "KMDP6001AM-B425") }
+                    .ifEmpty { listOf("KLUFG8RHHD-B0G1", "KM8V8001JM-B813", "KM3V6001CM-B705", "KMDP6001AM-B425") }
 
                 _searchResult.value = IcFirestoreSearchResult.NotFound(
                     query = cleanQuery,

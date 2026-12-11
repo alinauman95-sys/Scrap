@@ -227,6 +227,30 @@ service cloud.firestore {
              data.lastActiveAt is int && data.lastActiveAt >= 0 &&
              (!('lastActiveDate' in data) || data.lastActiveDate == null || (data.lastActiveDate is string && data.lastActiveDate.size() <= 32)) &&
              (!('platform' in data) || data.platform == null || (data.platform is string && data.platform.size() <= 32)) &&
+             (!('currentScreen' in data) || data.currentScreen == null || (data.currentScreen is string && data.currentScreen.size() <= 40)) &&
+             (!('lastSearchedIc' in data) || data.lastSearchedIc == null || (data.lastSearchedIc is string && data.lastSearchedIc.size() <= 64)) &&
+             (!('lastViewedCategory' in data) || data.lastViewedCategory == null || (data.lastViewedCategory is string && data.lastViewedCategory.size() <= 60)) &&
+             (!('quotesCount' in data) || (data.quotesCount is int && data.quotesCount >= 0 && data.quotesCount <= 100000)) &&
+             (!('lastQuoteTotalPkr' in data) || isNonNegativeNumber(data.lastQuoteTotalPkr)) &&
+             (!('firstSeenAt' in data) || (data.firstSeenAt is int && data.firstSeenAt >= 0)) &&
+             (!('sessionCount' in data) || (data.sessionCount is int && data.sessionCount >= 0 && data.sessionCount <= 1000000)) &&
+             (!('adminTag' in data) || data.adminTag == null || (data.adminTag is string && data.adminTag.size() <= 40)) &&
+             (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             (!('directOfferText' in data) || data.directOfferText == null || (data.directOfferText is string && data.directOfferText.size() <= 400)) &&
+             (!('directOfferUpdatedAt' in data) || (data.directOfferUpdatedAt is int && data.directOfferUpdatedAt >= 0)) &&
+             (!('directOfferActive' in data) || data.directOfferActive is bool) &&
+             isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidDeviceOffer(data, expectedId) {
+      return data.offerId is string && data.offerId == expectedId && data.offerId.size() <= 128 &&
+             data.targetType in ['ALL', 'CITY', 'OUTDATED', 'DEVICE'] &&
+             (!('targetValue' in data) || data.targetValue == null || (data.targetValue is string && data.targetValue.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.active is bool &&
+             data.sentAt is int && data.sentAt >= 0 &&
+             (!('sentByEmail' in data) || data.sentByEmail == null || (data.sentByEmail is string && data.sentByEmail.size() <= 120)) &&
              isValidTimestampField(data.updatedAt);
     }
 
@@ -591,36 +615,80 @@ service cloud.firestore {
                          'language', 'networkInfo', 'customerPhone', 'customerName',
                          'notificationsEnabled', 'notificationPermissionGranted',
                          'alertsSwitchEnabled', 'lastNotificationAt',
-                         'lastActiveAt', 'lastActiveDate', 'platform', 'updatedAt'
+                         'lastActiveAt', 'lastActiveDate', 'platform',
+                         'currentScreen', 'lastSearchedIc', 'lastViewedCategory',
+                         'quotesCount', 'lastQuoteTotalPkr', 'firstSeenAt', 'sessionCount',
+                         'updatedAt'
                        ]) &&
                        isValidInstallation(incoming());
 
       allow update: if isValidId(deviceId) &&
                        incoming().deviceId == existing().deviceId &&
-                       (
-                         (isSignedIn() &&
-                          (existing().userId == request.auth.uid ||
-                           (deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
-                            existing().userId == ('guest_' + deviceId))) &&
-                          (incoming().userId == request.auth.uid ||
-                           (existing().userId == request.auth.uid &&
-                            deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
-                            incoming().deviceId == deviceId &&
-                            incoming().userId == ('guest_' + deviceId)))) ||
-                         (!isSignedIn() &&
-                          deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
-                          existing().userId == ('guest_' + deviceId) &&
-                          incoming().userId == existing().userId)
-                       ) &&
                        isValidInstallation(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'userId', 'deviceModel', 'appVersion', 'city', 'language', 'networkInfo',
-                         'customerPhone', 'customerName', 'notificationsEnabled',
-                         'notificationPermissionGranted', 'alertsSwitchEnabled', 'lastNotificationAt',
-                         'lastActiveAt', 'lastActiveDate', 'platform', 'updatedAt'
-                       ]);
+                       (
+                         (
+                           (
+                             (isSignedIn() &&
+                              (existing().userId == request.auth.uid ||
+                               (deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
+                                existing().userId == ('guest_' + deviceId))) &&
+                              (incoming().userId == request.auth.uid ||
+                               (existing().userId == request.auth.uid &&
+                                deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
+                                incoming().deviceId == deviceId &&
+                                incoming().userId == ('guest_' + deviceId)))) ||
+                             (!isSignedIn() &&
+                              deviceId.matches('^dev_[A-Za-z0-9_-]{12,}$') &&
+                              existing().userId == ('guest_' + deviceId) &&
+                              incoming().userId == existing().userId)
+                           ) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'userId', 'deviceModel', 'appVersion', 'city', 'language', 'networkInfo',
+                             'customerPhone', 'customerName', 'notificationsEnabled',
+                             'notificationPermissionGranted', 'alertsSwitchEnabled', 'lastNotificationAt',
+                             'lastActiveAt', 'lastActiveDate', 'platform',
+                             'currentScreen', 'lastSearchedIc', 'lastViewedCategory',
+                             'quotesCount', 'lastQuoteTotalPkr', 'firstSeenAt', 'sessionCount',
+                             'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'adminTag', 'adminNote', 'directOfferText',
+                             'directOfferUpdatedAt', 'directOfferActive', 'updatedAt'
+                           ])
+                         )
+                       );
 
       allow delete: if isSignedIn() && isValidId(deviceId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /device_offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(offerId) &&
+                       incoming().keys().hasAll([
+                         'offerId', 'targetType', 'title', 'message',
+                         'active', 'sentAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'offerId', 'targetType', 'targetValue', 'title',
+                         'message', 'active', 'sentAt', 'sentByEmail', 'updatedAt'
+                       ]) &&
+                       isValidDeviceOffer(incoming(), offerId);
+
+      allow update: if isAdmin() &&
+                       isValidId(offerId) &&
+                       isValidDeviceOffer(incoming(), offerId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'targetType', 'targetValue', 'title', 'message',
+                         'active', 'sentAt', 'sentByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(offerId);
     }
 
     match /app_config/{configId} {

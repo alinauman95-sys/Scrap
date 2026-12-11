@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlaylistAddCheck
@@ -58,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +107,9 @@ fun IcCheckerScreen(
     val allRates by viewModel.allRates.collectAsState()
     val onlineSearchState by viewModel.onlineIcSearchState.collectAsState()
     val learnedChipsVersion by viewModel.learnedChipsRevision.collectAsState()
+    val isAdminMode by viewModel.isAdminMode.collectAsState()
+    val cloudSavedChipCodes by viewModel.cloudSavedChipCodes.collectAsState()
+    val cloudSavingChipCode by viewModel.cloudSavingChipCode.collectAsState()
 
     val normalizedQuery = remember(query) {
         query.trim().uppercase(Locale.ROOT).replace(" ", "")
@@ -122,10 +128,18 @@ fun IcCheckerScreen(
         }
     }
 
+    var icSubTab by remember { mutableStateOf(0) } // 0: IC Decoder & Scan, 1: Phone Model -> Inside IC
     var showScannerDialog by remember { mutableStateOf(false) }
+    val pendingScannerLaunch by viewModel.pendingScannerLaunch.collectAsState()
+    LaunchedEffect(pendingScannerLaunch) {
+        if (pendingScannerLaunch) {
+            icSubTab = 0
+            showScannerDialog = true
+            viewModel.consumePendingScannerLaunch()
+        }
+    }
     var showBatchValuatorDialog by remember { mutableStateOf(false) }
     var detailedChipToShow by remember { mutableStateOf<DecodedIcChip?>(null) }
-    var icSubTab by remember { mutableStateOf(0) } // 0: IC Decoder & Scan, 1: Phone Model -> Inside IC
 
     // Fast Filtering States
     var selectedFamilyFilter by remember { mutableStateOf("ALL") }
@@ -137,9 +151,17 @@ fun IcCheckerScreen(
         listOf(
             "All Brands", "Samsung", "SK Hynix", "Micron", "Kioxia", "Toshiba",
             "SanDisk", "Kingston", "FORESEE", "YMTC", "BIWIN", "Hosin",
-            "CXMT", "Rayson", "SCY", "Apple", "Qualcomm", "MediaTek",
-            "Exynos", "Unisoc", "HiSilicon", "Texas Instruments", "Skyworks"
+            "CXMT", "Rayson", "SCY", "Nanya", "Elpida",
+            "Apple", "Qualcomm", "MediaTek", "Exynos", "Google Tensor", "Unisoc", "HiSilicon", "Intel",
+            "Winbond", "Macronix", "GigaDevice", "ISSI",
+            "Texas Instruments", "Southchip", "Silergy", "Skyworks", "Qorvo",
+            "Broadcom", "Murata", "NXP", "Cirrus Logic", "STMicro", "Realtek",
+            "Silicon Motion", "Phison"
         )
+    }
+
+    val dbStats = remember(learnedChipsVersion, allRates) {
+        IcDecoderEngine.getDatabaseStats()
     }
 
     // Filtered IC List (Instant, fast, synced with pre-cached live GB Mandi rates + learned chips)
@@ -170,16 +192,26 @@ fun IcCheckerScreen(
             }
             "RAM" -> allCached.filter {
                 it.chipType.contains("LPDDR", ignoreCase = true) ||
+                    it.chipType.contains("DDR3", ignoreCase = true) ||
+                    it.chipType.contains("SDRAM", ignoreCase = true) ||
                     it.chipType.contains("DRAM", ignoreCase = true) ||
                     it.romCapacity.contains("DRAM", ignoreCase = true) ||
+                    it.romCapacity.contains("Discrete RAM", ignoreCase = true) ||
                     it.partNumber.startsWith("K3", ignoreCase = true) ||
                     it.partNumber.startsWith("CXDB", ignoreCase = true) ||
-                    it.partNumber.startsWith("MT62", ignoreCase = true)
+                    it.partNumber.startsWith("MT62", ignoreCase = true) ||
+                    it.partNumber.startsWith("NT6", ignoreCase = true) ||
+                    it.partNumber.startsWith("NT5", ignoreCase = true) ||
+                    it.partNumber.startsWith("EDF", ignoreCase = true) ||
+                    it.partNumber.startsWith("EDB", ignoreCase = true)
             }
             "LAPTOP" -> allCached.filter {
                 it.deviceCategory.contains("Laptop", ignoreCase = true) ||
                     it.deviceCategory.contains("MacBook", ignoreCase = true) ||
-                    it.deviceCategory.contains("BIOS", ignoreCase = true)
+                    it.deviceCategory.contains("BIOS", ignoreCase = true) ||
+                    it.chipType.contains("SSD Controller", ignoreCase = true) ||
+                    it.chipType.contains("Audio Codec", ignoreCase = true) ||
+                    it.chipType.contains("Ethernet", ignoreCase = true)
             }
             "CPU" -> allCached.filter {
                 it.chipType.contains("SoC", ignoreCase = true) ||
@@ -192,7 +224,12 @@ fun IcCheckerScreen(
                     it.chipType.contains("PMIC", ignoreCase = true) ||
                     it.chipType.contains("Charging", ignoreCase = true) ||
                     it.chipType.contains("Transceiver", ignoreCase = true) ||
-                    it.chipType.contains("Amplifier", ignoreCase = true)
+                    it.chipType.contains("Amplifier", ignoreCase = true) ||
+                    it.chipType.contains("NFC", ignoreCase = true) ||
+                    it.chipType.contains("Wi-Fi", ignoreCase = true) ||
+                    it.chipType.contains("Modem", ignoreCase = true) ||
+                    it.chipType.contains("Haptic", ignoreCase = true) ||
+                    it.chipType.contains("USB", ignoreCase = true)
             }
             else -> allCached
         }
@@ -220,7 +257,9 @@ fun IcCheckerScreen(
             capFilteredList.filter { chip ->
                 val matchBrand = selectedBrandFilter == "All Brands" ||
                     chip.manufacturer.contains(selectedBrandFilter, ignoreCase = true) ||
-                    (selectedBrandFilter == "Kioxia" && chip.manufacturer.contains("Toshiba", ignoreCase = true))
+                    (selectedBrandFilter == "Kioxia" && chip.manufacturer.contains("Toshiba", ignoreCase = true)) ||
+                    (selectedBrandFilter == "STMicro" && chip.manufacturer.contains("STMicroelectronics", ignoreCase = true)) ||
+                    (selectedBrandFilter == "Intel" && chip.manufacturer.contains("Intel Mobile", ignoreCase = true))
                 val matchQuery = q.isEmpty() ||
                     chip.partNumber.contains(q, ignoreCase = true) ||
                     chip.manufacturer.contains(q, ignoreCase = true) ||
@@ -539,10 +578,12 @@ fun IcCheckerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isUrdu) "${filteredChips.size} آئی سی ماڈلز" else "${filteredChips.size} IC Models",
+                text = if (isUrdu) "${filteredChips.size} / ${dbStats.totalChips} آئی سی (${dbStats.manufacturerCount} برانڈز)"
+                       else "${filteredChips.size} / ${dbStats.totalChips} Verified ICs • ${dbStats.manufacturerCount} Brands",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("ic_database_stats_text")
             )
 
             Row(
@@ -871,8 +912,8 @@ fun IcCheckerScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isUrdu) "بیک گراؤنڈ میں آن لائن تلاش جاری ہے... آپ ایپ استعمال کر سکتے ہیں"
-                                    else "Searching online in background & will auto-save to DB...",
+                                    text = if (isUrdu) "بیک گراؤنڈ میں آن لائن تلاش جاری ہے... (پہلے مقامی طور پر محفوظ ہو گا)"
+                                    else "Searching online datasheet (saves locally first)...",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -950,7 +991,11 @@ fun IcCheckerScreen(
                                 )
                             }
                         }
-                    } else if (showFoundBadge) {
+                    } else if (showFoundBadge || (isAdminMode && liveDecoded.isCloudResult)) {
+                        val partUpper = liveDecoded.partNumber.trim().uppercase(Locale.ROOT)
+                        val isSyncedToCloud = (foundThis?.syncedToCloud == true) || (partUpper in cloudSavedChipCodes)
+                        val isSavingThis = cloudSavingChipCode == partUpper
+
                         Spacer(modifier = Modifier.height(6.dp))
                         Surface(
                             color = EmeraldPrimary.copy(alpha = 0.16f),
@@ -963,18 +1008,60 @@ fun IcCheckerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = if (isSyncedToCloud) Icons.Default.CloudDone else Icons.Default.Check,
                                     contentDescription = null,
                                     tint = EmeraldPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isUrdu) "آن لائن تصدیق مکمل — اگلی بار کے لیے ڈیٹا بیس میں محفوظ ہو گیا"
-                                    else "Found via ${foundThis.sourceLabel} • Added to Database for next time",
+                                    text = when {
+                                        isSyncedToCloud && isUrdu -> "✓ مشترکہ کلاؤڈ DB میں تصدیق شدہ و محفوظ"
+                                        isSyncedToCloud -> "✓ Verified & Saved in Shared Cloud IC DB"
+                                        isUrdu -> "آن لائن تلاش مکمل — مقامی طور پر محفوظ (کلاؤڈ تصدیق باقی)"
+                                        else -> "Found via ${foundThis?.sourceLabel ?: "Online AI"} • Saved Locally Only"
+                                    },
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = EmeraldPrimary
+                                )
+                            }
+                        }
+
+                        if (isAdminMode && liveDecoded.isCloudResult && !isSyncedToCloud) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Button(
+                                onClick = { viewModel.confirmSaveIcToCloud(context, liveDecoded) },
+                                enabled = !isSavingThis,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF0284C7),
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .testTag("confirm_save_ic_cloud_button")
+                            ) {
+                                if (isSavingThis) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudUpload,
+                                        contentDescription = "Confirm and Save to Cloud",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isUrdu) "☁️ تصدیق کریں اور کلاؤڈ DB میں محفوظ کریں"
+                                    else "☁️ Confirm & Save to Cloud DB",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -1186,6 +1273,34 @@ fun IcCheckerScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Typical Motherboards:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text(chip.typicalPhones, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    val detailUpper = chip.partNumber.trim().uppercase(Locale.ROOT)
+                    val detailSynced = detailUpper in cloudSavedChipCodes
+                    val detailSaving = cloudSavingChipCode == detailUpper
+                    if (isAdminMode && chip.isCloudResult && !detailSynced) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = { viewModel.confirmSaveIcToCloud(context, chip) },
+                            enabled = !detailSaving,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0284C7),
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("dialog_confirm_save_ic_cloud_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isUrdu) "☁️ تصدیق کریں اور کلاؤڈ DB میں محفوظ کریں" else "☁️ Confirm & Save to Cloud DB",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             },

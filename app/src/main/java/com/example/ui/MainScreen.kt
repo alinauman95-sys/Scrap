@@ -1,11 +1,14 @@
 package com.example.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,6 +22,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -37,12 +42,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -58,7 +67,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,11 +79,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -112,6 +129,10 @@ fun MainScreen(
     val showChangelogDialog by viewModel.showChangelogDialog.collectAsState()
     val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
     val showRemoteUpdateDialog by viewModel.showRemoteUpdateDialog.collectAsState()
+    val isPosFocusMode by viewModel.isPosFocusMode.collectAsState()
+    val isInAppFloatingBubbleEnabled by viewModel.isInAppFloatingBubbleEnabled.collectAsState()
+    val customerAnalytics by viewModel.customerAnalytics.collectAsState()
+    val hideNavForPosFocus = currentTab == AppTab.CALCULATOR && isPosFocusMode
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -199,7 +220,7 @@ fun MainScreen(
                 AppHeader(viewModel = viewModel)
             },
             bottomBar = {
-                if (!isExpandedWidth) {
+                if (!isExpandedWidth && !hideNavForPosFocus) {
                     Surface(
                 color = if (isDarkMode) Color(0xFF0F172A) else Color.White,
                 tonalElevation = 6.dp,
@@ -219,7 +240,7 @@ fun MainScreen(
                     // 1. Scrap Rates Tab
                     BottomNavItem(
                         title = if (isUrdu) "ریٹس" else "Rates",
-                        icon = Icons.Default.TrendingUp,
+                        icon = Icons.AutoMirrored.Filled.TrendingUp,
                         isSelected = currentTab == AppTab.RATES,
                         isDarkMode = isDarkMode,
                         onClick = { viewModel.setTab(AppTab.RATES) },
@@ -229,7 +250,7 @@ fun MainScreen(
                     // 2. 30D Price Trends Tab
                     BottomNavItem(
                         title = if (isUrdu) "ٹرینڈز" else "30D Trends",
-                        icon = Icons.Default.TrendingUp,
+                        icon = Icons.AutoMirrored.Filled.TrendingUp,
                         isSelected = currentTab == AppTab.TRENDS,
                         isDarkMode = isDarkMode,
                         onClick = { viewModel.setTab(AppTab.TRENDS) },
@@ -333,7 +354,8 @@ fun MainScreen(
                             isSelected = currentTab == AppTab.ADMIN_PANEL,
                             isDarkMode = isDarkMode,
                             onClick = { viewModel.setTab(AppTab.ADMIN_PANEL) },
-                            tag = "nav_admin_customization"
+                            tag = "nav_admin_customization",
+                            badgeCount = customerAnalytics.onlineUsersNow
                         )
                     } else {
                         BottomNavItem(
@@ -357,7 +379,7 @@ fun MainScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (isExpandedWidth) {
+                if (isExpandedWidth && !hideNavForPosFocus) {
                     NavigationRail(
                         containerColor = if (isDarkMode) Color(0xFF0F172A) else Color.White,
                         modifier = Modifier.fillMaxHeight()
@@ -366,7 +388,7 @@ fun MainScreen(
                         NavigationRailItem(
                             selected = currentTab == AppTab.RATES,
                             onClick = { viewModel.setTab(AppTab.RATES) },
-                            icon = { Icon(Icons.Default.TrendingUp, contentDescription = "Rates") },
+                            icon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = "Rates") },
                             label = { Text(if (isUrdu) "ریٹس" else "Rates", fontSize = 10.sp) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = EmeraldPrimary,
@@ -378,7 +400,7 @@ fun MainScreen(
                         NavigationRailItem(
                             selected = currentTab == AppTab.TRENDS,
                             onClick = { viewModel.setTab(AppTab.TRENDS) },
-                            icon = { Icon(Icons.Default.TrendingUp, contentDescription = "30D Trends") },
+                            icon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = "30D Trends") },
                             label = { Text(if (isUrdu) "ٹرینڈز" else "Trends", fontSize = 10.sp) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = EmeraldPrimary,
@@ -427,7 +449,26 @@ fun MainScreen(
                             NavigationRailItem(
                                 selected = currentTab == AppTab.ADMIN_PANEL,
                                 onClick = { viewModel.setTab(AppTab.ADMIN_PANEL) },
-                                icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = "Admin") },
+                                icon = {
+                                    BadgedBox(
+                                        badge = {
+                                            if (customerAnalytics.onlineUsersNow > 0) {
+                                                Badge(
+                                                    containerColor = EmeraldPrimary,
+                                                    contentColor = Color.White
+                                                ) {
+                                                    Text(
+                                                        text = customerAnalytics.onlineUsersNow.toString(),
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.AdminPanelSettings, contentDescription = "Admin")
+                                    }
+                                },
                                 label = { Text(if (isUrdu) "ایڈمن" else "Admin", fontSize = 10.sp) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = EmeraldPrimary,
@@ -505,6 +546,157 @@ fun MainScreen(
         }
             }
         }
+
+        // Toggleable Draggable Quick-Access Bubble
+        if (isInAppFloatingBubbleEnabled && !hideNavForPosFocus) {
+            val density = LocalDensity.current
+            val bubbleSizePx = with(density) { 52.dp.toPx() }
+            val minDragX = with(density) { -(maxWidth - 76.dp).coerceAtLeast(0.dp).toPx() }
+            val minDragY = with(density) { -(maxHeight - 200.dp).coerceAtLeast(0.dp).toPx() }
+            var dragOffsetX by remember { mutableFloatStateOf(0f) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+            var isBubbleMenuExpanded by remember { mutableStateOf(false) }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 14.dp, bottom = 84.dp)
+                    .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
+            ) {
+                AnimatedVisibility(
+                    visible = isBubbleMenuExpanded,
+                    enter = FastMotion.fastFadeScaleIn(initialScale = 0.85f),
+                    exit = FastMotion.fastFadeScaleOut(targetScale = 0.85f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isDarkMode) Color(0xFF0F172A) else Color.White,
+                        border = BorderStroke(1.2.dp, EmeraldPrimary.copy(alpha = 0.55f)),
+                        shadowElevation = 10.dp,
+                        modifier = Modifier.testTag("floating_quick_bubble_menu")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            QuickBubbleActionPill(
+                                icon = Icons.Default.Search,
+                                label = if (isUrdu) "🔍 فوری آئی سی سرچ" else "🔍 Quick IC Popup",
+                                tint = EmeraldPrimary,
+                                onClick = {
+                                    isBubbleMenuExpanded = false
+                                    val popupIntent = Intent(context, QuickIcSearchActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    }
+                                    context.startActivity(popupIntent)
+                                },
+                                tag = "floating_bubble_quick_ic"
+                            )
+                            QuickBubbleActionPill(
+                                icon = Icons.Default.CameraAlt,
+                                label = if (isUrdu) "📷 کیمرہ اسکین" else "📷 Camera IC Scan",
+                                tint = Color(0xFF0284C7),
+                                onClick = {
+                                    isBubbleMenuExpanded = false
+                                    viewModel.requestScannerLaunch()
+                                },
+                                tag = "floating_bubble_camera_scan"
+                            )
+                            QuickBubbleActionPill(
+                                icon = Icons.Default.AddToHomeScreen,
+                                label = if (isUrdu) "📌 ہوم ویجٹ شامل کریں" else "📌 Add Home Widget",
+                                tint = GoldAccent,
+                                onClick = {
+                                    isBubbleMenuExpanded = false
+                                    val pinned = com.example.widget.QuickIcWidgetProvider.pinQuickWidget(context)
+                                    if (!pinned) {
+                                        Toast.makeText(
+                                            context,
+                                            if (isUrdu) "ہوم اسکرین پر خالی جگہ دبا کر 'Malik Mobile IC' ویجٹ شامل کریں۔"
+                                            else "Long-press Home Screen -> Widgets -> add 'Malik Mobile IC'.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                                tag = "floating_bubble_pin_widget"
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .pointerInput(minDragX, minDragY, bubbleSizePx) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                dragOffsetX = (dragOffsetX + dragAmount.x).coerceIn(minDragX, 0f)
+                                dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(minDragY, 24f)
+                            }
+                        }
+                        .shadow(elevation = 10.dp, shape = CircleShape, spotColor = EmeraldPrimary)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF10B981), Color(0xFF047857))
+                            )
+                        )
+                        .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                        .clickable { isBubbleMenuExpanded = !isBubbleMenuExpanded }
+                        .testTag("floating_quick_bubble")
+                ) {
+                    Icon(
+                        imageVector = if (isBubbleMenuExpanded) Icons.Default.Close else Icons.Default.Memory,
+                        contentDescription = if (isUrdu) "فوری ببل" else "Quick IC Bubble",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBubbleActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    tag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = tint.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
@@ -515,7 +707,8 @@ private fun BottomNavItem(
     isSelected: Boolean,
     isDarkMode: Boolean = false,
     onClick: () -> Unit,
-    tag: String
+    tag: String,
+    badgeCount: Int = 0
 ) {
     val unselectedColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val selectedColor = if (isDarkMode) Color(0xFF34D399) else EmeraldPrimary
@@ -555,17 +748,34 @@ private fun BottomNavItem(
                 .clip(CircleShape)
                 .background(selectedColor)
         )
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = animatedTint,
-            modifier = Modifier
-                .size(22.dp)
-                .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
+        BadgedBox(
+            badge = {
+                if (badgeCount > 0) {
+                    Badge(
+                        containerColor = EmeraldPrimary,
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
-        )
+            }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = animatedTint,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+            )
+        }
         Text(
             text = title,
             fontSize = 9.5.sp,

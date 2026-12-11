@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_ic_search"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_chip"
+        android:shortcutShortLabel="@string/shortcut_quick_ic_short"
+        android:shortcutLongLabel="@string/shortcut_quick_ic_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.apscraprates.oappee"
+            android:targetClass="com.example.ui.QuickIcSearchActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="camera_ic_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_chip"
+        android:shortcutShortLabel="@string/shortcut_scan_ic_short"
+        android:shortcutLongLabel="@string/shortcut_scan_ic_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.apscraprates.oappee"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="extra_open_tab"
+                android:value="IC_CHECKER" />
+            <extra
+                android:name="extra_open_scanner"
+                android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="lot_calculator"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_chip"
+        android:shortcutShortLabel="@string/shortcut_lot_calc_short"
+        android:shortcutLongLabel="@string/shortcut_lot_calc_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.apscraprates.oappee"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="extra_open_tab"
+                android:value="CALCULATOR" />
+        </intent>
+    </shortcut>
+</shortcuts>

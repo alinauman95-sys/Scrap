@@ -60,7 +60,7 @@ sealed class IcScanResult {
  * 100% Offline On-Device Optical IC Scanner Engine.
  * Zero cloud AI APIs, zero billing — uses local ML Kit OCR with multi-pass
  * grayscale contrast/inversion filters, strict ROI bounding-box isolation,
- * and O(1) 3,400+ chip dictionary verification.
+ * and O(1) 1,600+ chip dictionary verification.
  */
 object IcScannerEngine {
 
@@ -103,6 +103,22 @@ object IcScannerEngine {
         }
     }
 
+    /**
+     * Returns true when [code] (or its OCR laser-alias variant) matches an exact curated part
+     * number in the verified database snapshot, allowing immediate 1-frame live verification lock.
+     */
+    fun isExactDatabaseCode(code: String): Boolean {
+        val clean = cleanLaserCandidate(code)
+        if (clean.length < 4) return false
+        val snapshot = getLookupSnapshot()
+        if (snapshot.allCodesUpperMap.containsKey(clean) || snapshot.baseCodeToFullMap.containsKey(clean)) {
+            return true
+        }
+        return IcDecoderEngine.buildLaserAliasVariants(clean).any { alias ->
+            snapshot.allCodesUpperMap.containsKey(alias) || snapshot.baseCodeToFullMap.containsKey(alias)
+        }
+    }
+
     // Common non-part words etched on chips to ignore
     private val IGNORED_WORDS = setOf(
         "SEC", "SAMSUNG", "KOREA", "TAIWAN", "CHINA", "MALAYSIA", "PHILIPPINES",
@@ -122,8 +138,8 @@ object IcScannerEngine {
         // SK Hynix eMMC / eMCP / uMCP / UFS / LPDDR5X / BGA SSD: H9..., H2..., H54..., H58..., HFM..., HN...
         Pattern.compile("^(H9[0-9A-Z\\-]{8,18})"),
         Pattern.compile("^(H2[0-9][0-9A-Z]{7,14})"),
-        Pattern.compile("^(H5[48][0-9A-Z]{7,14})"),
-        Pattern.compile("^(HFM[0-9A-Z]{7,12})"),
+        Pattern.compile("^(H5[48][0-9A-Z]{7,16})"),
+        Pattern.compile("^(HFM[0-9A-Z]{7,15})"),
         Pattern.compile("^(HN[0-9A-Z]{7,14})"),
 
         // Micron Technology: MT29..., MTFC..., MTFD..., MT53..., MT62..., FBGA short codes (JW/JY/JZ/J9/JQ/D9/D8/NY)
@@ -135,8 +151,9 @@ object IcScannerEngine {
         Pattern.compile("^(D[89][0-9A-Z]{3})"),
         Pattern.compile("^(NY[0-9]{3}[0-9A-Z]?)"),
 
-        // Kioxia / Toshiba: THG..., KBG...
+        // Kioxia / Toshiba: THG..., KBG..., M-CT14...
         Pattern.compile("^(THG[0-9A-Z]{8,16})"),
+        Pattern.compile("^(M-?CT14[0-9A-Z]{4,14}(-[0-9A-Z])?)"),
         Pattern.compile("^(KBG[0-9A-Z]{7,12})"),
 
         // SanDisk / Western Digital: SDIN..., SDBP..., SDMAL...
@@ -172,8 +189,10 @@ object IcScannerEngine {
         Pattern.compile("^(HG-?EMC[0-9A-Z\\-]{4,14})"),
         Pattern.compile("^(HG4[0-9A-Z\\-]{5,14})"),
 
-        // CXMT (ChangXin Memory): CXDB...
-        Pattern.compile("^(CXDB[0-9A-Z\\-]{5,14})"),
+        // CXMT (ChangXin Memory), Nanya Technology & Elpida Memory Discrete RAM:
+        Pattern.compile("^(CXD[BC][0-9A-Z\\-]{5,15})"),
+        Pattern.compile("^(NT(6A|5C)[0-9A-Z\\-]{5,14})"),
+        Pattern.compile("^(ED(FA|FB|FM|B8)[0-9A-Z]{5,12})"),
 
         // Rayson: RS70..., RS1G..., RS768...
         Pattern.compile("^(RS(70|1G|768)[0-9A-Z\\-]{5,16})"),
@@ -181,23 +200,30 @@ object IcScannerEngine {
         // SCY: E32G..., E64G..., E128..., E256..., E512...
         Pattern.compile("^(E(32|64|128|256|512)[GC][0-9A-Z]{5,14})"),
 
-        // Hiksemi / UNIC / Kowin / Phison
+        // Hiksemi / UNIC / Kowin
         Pattern.compile("^(HSEMS[0-9A-Z]{6,14})"),
-        Pattern.compile("^(UN(MEN|PVN)[0-9A-Z]{6,14})"),
-        Pattern.compile("^(PS50[0-9A-Z\\-]{4,12})")
+        Pattern.compile("^(UN(MEN|PVN)[0-9A-Z]{6,14})")
     )
 
-    // Non-memory chips (CPU/SoC, PMIC, Charging, RF, BIOS SPI) that sit next to memory on a board
+    // Non-memory chips (CPU/SoC, PMIC, Charging, RF, NFC, Audio, SSD Controllers, BIOS SPI)
     private val NON_MEMORY_IC_PATTERNS = listOf(
+        // NVMe SSD Controllers (contain no internal NAND flash) — MUST check before Qualcomm SM
+        Pattern.compile("^(SM226[0-9A-Z\\-]{1,8})"),
+        Pattern.compile("^(PS50[0-9A-Z\\-]{4,12})"),
+
+        // Intel Cellular Modems (PMB99..., XMM7...) — MUST check before Qualcomm PM
+        Pattern.compile("^(PMB99[0-9A-Z]{2,6})"),
+        Pattern.compile("^(XMM7[0-9A-Z]{2,6})"),
+
         // Qualcomm SoCs: SM..., SDM..., MSM..., QCM..., QCS...
         Pattern.compile("^((SM|SDM|MSM|QCM|QCS)[0-9]{4}[A-Z\\-]*)"),
 
         // MediaTek SoCs & PMIC/RF: MT61xx, MT63xx, MT65xx, MT66xx, MT67xx, MT68xx, MT69xx (keeps Micron MT62 safe!)
         Pattern.compile("^(MT6[1356789][0-9]{2}[A-Z0-9\\-]*)"),
 
-        // Samsung Exynos (S5E...) & Google Tensor (GS..., ZGS...)
+        // Samsung Exynos (S5E...) & Google Tensor (GS101-GS401)
         Pattern.compile("^(S5E[0-9]{4}[A-Z0-9\\-]*)"),
-        Pattern.compile("^(Z?GS[0-9]{2,4}[A-Z]*)"),
+        Pattern.compile("^(GS[1-4]01[A-Z0-9]*)"),
 
         // Unisoc / Spreadtrum & HiSilicon Kirin
         Pattern.compile("^(UMS[0-9]{4}[A-Z]*)"),
@@ -206,23 +232,25 @@ object IcScannerEngine {
 
         // Apple A-Series / M-Series SoCs & Apple/Dialog PMIC/PD ICs
         Pattern.compile("^(APL[0-9A-Z]{4,8})"),
-        Pattern.compile("^(33[89]S[0-9]{4,6})"),
+        Pattern.compile("^(33[89]S[0-9]{4,8})"),
         Pattern.compile("^((CD321|SN26)[0-9A-Z]{2,8})"),
 
-        // Qualcomm / Samsung / TI / Southchip / Silergy PMIC & Charging ICs
+        // Qualcomm / Samsung / TI / Southchip / Silergy / Cirrus Haptic PMIC & Charging ICs
         Pattern.compile("^(PM(I|K)?[0-9]{3,4}[A-Z0-9\\-]*)"),
         Pattern.compile("^(SMB[0-9]{4}[A-Z]*)"),
         Pattern.compile("^(S2(MP|MU|DO)[0-9A-Z]{2,8})"),
-        Pattern.compile("^((BQ25|SC85|SY69)[0-9A-Z]{2,8})"),
+        Pattern.compile("^((BQ25|TPS659|SC85|SY69|CS40L)[0-9A-Z]{2,8})"),
 
-        // RF Transceivers, Wi-Fi/BT, PAMiD Power Amplifiers & Audio Amps
-        Pattern.compile("^((SDR|WCN|QET|WCD)[0-9A-Z]{3,8})"),
+        // RF Transceivers, 5G Modems, Wi-Fi/BT, NFC, Audio Amps & Codecs
+        Pattern.compile("^((SDR|SDX|WCN|QET|QPM|QDM|WCD)[0-9A-Z]{2,8})"),
         Pattern.compile("^((SKY5|SKY7|QM7|QM5)[0-9A-Z\\-]{3,10})"),
         Pattern.compile("^(BCM43[0-9A-Z]{2,8})"),
-        Pattern.compile("^((TFA98|CS35L)[0-9A-Z]{2,8})"),
+        Pattern.compile("^(LBEE5[0-9A-Z]{4,8})"),
+        Pattern.compile("^((TFA98|CS35L|PN55|SN110|SN220|ST54|ST21NFC)[0-9A-Z]{0,8})"),
+        Pattern.compile("^((ALC25|ALC32|RTL811)[0-9A-Z]{1,6})"),
 
-        // BIOS SPI: W25Q..., MX25..., GD25...
-        Pattern.compile("^((W25Q|MX25|GD25)[0-9A-Z]{4,10})")
+        // BIOS SPI NOR Flash: W25Q..., MX25..., GD25..., IS25...
+        Pattern.compile("^((W25Q|MX25|GD25|IS25)[0-9A-Z]{4,10})")
     )
 
     private fun isLikelyMemoryCode(code: String): Boolean {
@@ -305,44 +333,150 @@ object IcScannerEngine {
     }
 
     /**
+     * Expands raw OCR lines within a TextBlock to also reconstruct:
+     *  - space-separated tokens on the same line (e.g. "SAMSUNG KM8V8001JM KOREA")
+     *  - adjacent split tokens (e.g. "SDINBDG4 64G" -> "SDINBDG4-64G")
+     *  - 2-line wrapped IC codes (e.g. "KM8V8" + "001JM-B813" -> "KM8V8001JM-B813")
+     */
+    fun expandBlockLinesToCandidates(blockLines: List<String>): List<String> {
+        val candidates = LinkedHashSet<String>()
+        val trimmed = blockLines.map { it.trim() }.filter { it.isNotEmpty() }
+        for (i in trimmed.indices) {
+            val line = trimmed[i]
+            candidates.add(line)
+
+            val tokens = line.split(Regex("\\s+")).filter { it.length >= 2 }
+            for (t in tokens) {
+                if (t.length >= 4) candidates.add(t)
+            }
+            for (k in 0 until tokens.size - 1) {
+                val t1 = tokens[k].trimEnd('-')
+                val t2 = tokens[k + 1].trimStart('-')
+                if (t1.length >= 3 && t2.length >= 2) {
+                    candidates.add("$t1$t2")
+                    candidates.add("$t1-$t2")
+                }
+            }
+            // Join 3 space-separated fragments on the same line (e.g. "KM8V8 001JM B813")
+            for (k in 0 until tokens.size - 2) {
+                val t1 = tokens[k].trimEnd('-')
+                val t2 = tokens[k + 1].trim('-')
+                val t3 = tokens[k + 2].trimStart('-')
+                if (t1.length >= 2 && t2.length >= 2 && t3.length >= 2) {
+                    candidates.add("$t1$t2$t3")
+                    candidates.add("$t1$t2-$t3")
+                }
+            }
+
+            if (i + 1 < trimmed.size) {
+                val nextLine = trimmed[i + 1]
+                val nextTokens = nextLine.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val firstTok1 = tokens.firstOrNull().orEmpty()
+                val lastTok1 = tokens.lastOrNull().orEmpty()
+                val firstTok2 = nextTokens.firstOrNull().orEmpty()
+                if (line.length in 3..14 && nextLine.length in 3..16) {
+                    candidates.add("$line$nextLine")
+                    candidates.add("$line-$nextLine")
+                }
+                if (firstTok1.length in 3..12 && firstTok2.length in 3..14) {
+                    candidates.add("$firstTok1$firstTok2")
+                    candidates.add("$firstTok1-$firstTok2")
+                }
+                if (lastTok1.length in 3..12 && lastTok1 != firstTok1 && firstTok2.length in 3..14) {
+                    candidates.add("$lastTok1$firstTok2")
+                    candidates.add("$lastTok1-$firstTok2")
+                }
+            }
+
+            // Reconstruct 3-line stacked BGA chip codes (e.g. "KM8V8" / "001JM" / "B813")
+            if (i + 2 < trimmed.size) {
+                val l2 = trimmed[i + 1]
+                val l3 = trimmed[i + 2]
+                if (line.length in 2..10 && l2.length in 2..10 && l3.length in 2..10) {
+                    candidates.add("$line$l2$l3")
+                    candidates.add("$line$l2-$l3")
+                }
+            }
+        }
+        return candidates.toList()
+    }
+
+    /**
+     * Evaluates grouped TextBlock lines with multi-line IC reconstruction.
+     */
+    fun evaluateMultiLineOcrBlocks(
+        blockLines: List<List<String>>,
+        memoryOnly: Boolean = false
+    ): String? {
+        val expanded = LinkedHashSet<String>()
+        for (lines in blockLines) {
+            expanded.addAll(expandBlockLinesToCandidates(lines))
+        }
+        return evaluateCandidateLines(expanded.toList(), memoryOnly = memoryOnly)
+    }
+
+    fun evaluateAllMultiLineOcrBlocks(
+        blockLines: List<List<String>>,
+        memoryOnly: Boolean = false
+    ): List<String> {
+        val expanded = LinkedHashSet<String>()
+        for (lines in blockLines) {
+            expanded.addAll(expandBlockLinesToCandidates(lines))
+        }
+        return evaluateAllCandidateLines(expanded.toList(), memoryOnly = memoryOnly)
+    }
+
+    /**
      * Extracts and strictly verifies candidate IC part numbers from ML Kit Text Recognition result.
-     * When [roiRect] is supplied, ignores all text lines outside the user's resized scanner window
-     * and prioritizes lines closest to the window center.
+     * Supports 2-line wrapped markings, token splitting inside lines, and strict ROI filtering.
      */
     fun extractVerifiedCandidateFromVisionText(
         visionText: Text,
         roiRect: RectF? = null,
         memoryOnly: Boolean = false
     ): String? {
-        data class LineCandidate(val text: String, val distToCenter: Float)
+        data class BlockGroup(val lines: List<String>, val distToCenter: Float)
 
-        val collected = mutableListOf<LineCandidate>()
+        val groups = mutableListOf<BlockGroup>()
         val centerX = roiRect?.centerX() ?: 0f
         val centerY = roiRect?.centerY() ?: 0f
 
+        val paddedRoi = roiRect?.let {
+            val padX = it.width() * 0.10f
+            val padY = it.height() * 0.10f
+            RectF(it.left - padX, it.top - padY, it.right + padX, it.bottom + padY)
+        }
+
         for (block in visionText.textBlocks) {
+            val blockLines = mutableListOf<String>()
+            var bestDist = Float.MAX_VALUE
             for (line in block.lines) {
                 val box = line.boundingBox
-                if (roiRect != null && box != null) {
+                if (paddedRoi != null && box != null) {
                     val cx = box.exactCenterX()
                     val cy = box.exactCenterY()
-                    // Ignore neighboring chips completely outside the resized scanner window
-                    if (!roiRect.contains(cx, cy)) {
+                    // Ignore neighboring chips completely outside the padded scanner window
+                    if (!paddedRoi.contains(cx, cy)) {
                         continue
                     }
                     val dist = abs(cx - centerX) + abs(cy - centerY)
-                    collected.add(LineCandidate(line.text.trim(), dist))
+                    if (dist < bestDist) bestDist = dist
                 } else {
-                    collected.add(LineCandidate(line.text.trim(), 0f))
+                    bestDist = 0f
                 }
+                val txt = line.text.trim()
+                if (txt.isNotEmpty()) blockLines.add(txt)
+            }
+            if (blockLines.isNotEmpty()) {
+                groups.add(BlockGroup(blockLines, bestDist))
             }
         }
 
-        if (roiRect != null && collected.size > 1) {
-            collected.sortBy { it.distToCenter }
+        if (roiRect != null && groups.size > 1) {
+            groups.sortBy { it.distToCenter }
         }
 
-        return evaluateCandidateLines(collected.map { it.text }, memoryOnly = memoryOnly)
+        return evaluateMultiLineOcrBlocks(groups.map { it.lines }, memoryOnly = memoryOnly)
     }
 
     private fun findDictionaryMatch(clean: String, memoryOnly: Boolean): String? {
@@ -377,9 +511,9 @@ object IcScannerEngine {
                         val keyBase = keyUpper.substringBefore("-")
                         val keyDashless = keyUpper.replace("-", "")
                         keyUpper.startsWith(candidate) ||
-                            candidate.startsWith(keyBase) ||
+                            (keyBase.length >= 6 && candidate.startsWith(keyBase)) ||
                             keyDashless.startsWith(candDashless) ||
-                            candDashless.startsWith(keyDashless)
+                            (keyDashless.length >= 6 && candDashless.startsWith(keyDashless))
                     }
                     if (prefixEntry != null && (!memoryOnly || isLikelyMemoryCode(prefixEntry.value))) {
                         return prefixEntry.value
@@ -486,17 +620,22 @@ object IcScannerEngine {
         roiRect: RectF? = null,
         memoryOnly: Boolean = false
     ): List<String> {
-        val collected = mutableListOf<String>()
+        val groups = mutableListOf<List<String>>()
         for (block in visionText.textBlocks) {
+            val blockLines = mutableListOf<String>()
             for (line in block.lines) {
                 val box = line.boundingBox
                 if (roiRect != null && box != null) {
                     if (!roiRect.contains(box.exactCenterX(), box.exactCenterY())) continue
                 }
-                collected.add(line.text.trim())
+                val txt = line.text.trim()
+                if (txt.isNotEmpty()) blockLines.add(txt)
+            }
+            if (blockLines.isNotEmpty()) {
+                groups.add(blockLines)
             }
         }
-        return evaluateAllCandidateLines(collected, memoryOnly = memoryOnly)
+        return evaluateAllMultiLineOcrBlocks(groups, memoryOnly = memoryOnly)
     }
 
     /**
@@ -592,100 +731,117 @@ object IcScannerEngine {
         return false
     }
 
+    private fun ensureSoftwareArgb8888(bmp: Bitmap): Bitmap {
+        if (bmp.isRecycled) return bmp
+        if (bmp.config == Bitmap.Config.ARGB_8888) return bmp
+        return bmp.copy(Bitmap.Config.ARGB_8888, false) ?: bmp
+    }
+
+    private suspend fun processMlKitBitmap(bmp: Bitmap): Text {
+        val safeBmp = ensureSoftwareArgb8888(bmp)
+        return recognizer.process(InputImage.fromBitmap(safeBmp, 0)).await()
+    }
+
     /**
-     * Complete 100% offline verification pipeline using multi-pass On-Device ML Kit OCR:
-     * 1. Original high-res crop
-     * 2. High-contrast grayscale filter (sharpens faint laser markings)
-     * 3. Inverted contrast grayscale filter (helps light-on-dark epoxy etching)
-     * 4. 90-degree rotated crop (if IC orientation is vertical)
+     * Complete 100% offline verification pipeline using upgraded multi-pass On-Device ML Kit OCR:
+     * 1. Smart-upscaled high-resolution crop (0°)
+     * 2. Sharpened + High-contrast grayscale filter (0°)
+     * 3. Sharpened + Inverted contrast grayscale filter (0°, white/gold etching on black epoxy)
+     * 4. 90°, 180°, and 270° rotated high-contrast checks (any board angle)
      */
     suspend fun processCapturedChipImage(
         bitmap: Bitmap,
         memoryOnly: Boolean = false
     ): IcScanResult = withContext(Dispatchers.IO) {
         val rawTextSamples = mutableListOf<String>()
+        val workingBmp = ensureSoftwareArgb8888(upscaleBitmapForOcrIfSmall(bitmap))
 
         try {
-            // Pass 1: Original cropped bitmap
-            val pass1Text = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
+            // Pass 1: Upscaled original crop
+            val pass1Text = processMlKitBitmap(workingBmp)
             val pass1Raw = pass1Text.textBlocks.joinToString(" ") { it.text }
             if (pass1Raw.isNotBlank()) rawTextSamples.add(pass1Raw)
 
-            val cand1 = extractVerifiedCandidateFromVisionText(pass1Text, memoryOnly = memoryOnly)
-            if (cand1 != null) {
-                val decoded = IcDecoderEngine.decode(cand1)
+            extractVerifiedCandidateFromVisionText(pass1Text, memoryOnly = memoryOnly)?.let { cand ->
+                val decoded = IcDecoderEngine.decode(cand)
                 if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
                     return@withContext IcScanResult.Verified(
-                        partNumber = cand1,
+                        partNumber = cand,
                         decodedChip = decoded,
                         confidence = "VERIFIED (100% OFFLINE MATCH)",
-                        method = "On-Device Optical Reader"
+                        method = "HD Optical Laser OCR"
                     )
                 }
             }
 
-            // Pass 2: High-contrast grayscale enhancement for faint laser print
-            val highContrastBmp = enhanceLaserContrast(bitmap, invert = false)
-            val pass2Text = recognizer.process(InputImage.fromBitmap(highContrastBmp, 0)).await()
-            highContrastBmp.recycle()
+            // Pass 2: Sharpened + High-contrast grayscale enhancement for faint laser print
+            val highContrastBmp = enhanceLaserContrast(workingBmp, invert = false, sharpen = true)
+            val pass2Text = processMlKitBitmap(highContrastBmp)
             val pass2Raw = pass2Text.textBlocks.joinToString(" ") { it.text }
             if (pass2Raw.isNotBlank()) rawTextSamples.add(pass2Raw)
 
-            val cand2 = extractVerifiedCandidateFromVisionText(pass2Text, memoryOnly = memoryOnly)
-            if (cand2 != null) {
-                val decoded = IcDecoderEngine.decode(cand2)
+            extractVerifiedCandidateFromVisionText(pass2Text, memoryOnly = memoryOnly)?.let { cand ->
+                val decoded = IcDecoderEngine.decode(cand)
                 if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
                     return@withContext IcScanResult.Verified(
-                        partNumber = cand2,
+                        partNumber = cand,
                         decodedChip = decoded,
                         confidence = "HIGH-CONTRAST VERIFIED",
-                        method = "Offline Laser Enhancer"
+                        method = "Sharpened Laser Enhancer"
                     )
                 }
             }
 
-            // Pass 3: Inverted grayscale contrast (white/silver etching on dark epoxy)
-            val invertedBmp = enhanceLaserContrast(bitmap, invert = true)
-            val pass3Text = recognizer.process(InputImage.fromBitmap(invertedBmp, 0)).await()
-            invertedBmp.recycle()
-            val cand3 = extractVerifiedCandidateFromVisionText(pass3Text, memoryOnly = memoryOnly)
-            if (cand3 != null) {
-                val decoded = IcDecoderEngine.decode(cand3)
+            // Pass 3: Check upright inverted laser print BEFORE doing rotated passes (fast lock for white/silver prints)
+            val invertedBmp = enhanceLaserContrast(workingBmp, invert = true, sharpen = true)
+            val pass3Text = processMlKitBitmap(invertedBmp)
+            val pass3Raw = pass3Text.textBlocks.joinToString(" ") { it.text }
+            if (pass3Raw.isNotBlank()) rawTextSamples.add(pass3Raw)
+            if (invertedBmp !== workingBmp && !invertedBmp.isRecycled) invertedBmp.recycle()
+
+            extractVerifiedCandidateFromVisionText(pass3Text, memoryOnly = memoryOnly)?.let { cand ->
+                val decoded = IcDecoderEngine.decode(cand)
                 if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
+                    if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
                     return@withContext IcScanResult.Verified(
-                        partNumber = cand3,
+                        partNumber = cand,
                         decodedChip = decoded,
                         confidence = "LASER INVERSE VERIFIED",
-                        method = "Offline Laser Enhancer"
+                        method = "Sharpened Laser Enhancer"
                     )
                 }
             }
 
-            // Pass 4: 90-degree rotated check in case IC board was held sideways
-            val rotatedBmp = rotateBitmap90(bitmap)
-            val pass4Text = recognizer.process(InputImage.fromBitmap(rotatedBmp, 0)).await()
-            rotatedBmp.recycle()
-            val cand4 = extractVerifiedCandidateFromVisionText(pass4Text, memoryOnly = memoryOnly)
-            if (cand4 != null) {
-                val decoded = IcDecoderEngine.decode(cand4)
-                if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
-                    return@withContext IcScanResult.Verified(
-                        partNumber = cand4,
-                        decodedChip = decoded,
-                        confidence = "OPTICAL ORIENTATION MATCH",
-                        method = "On-Device Optical Reader"
-                    )
+            // Pass 4A..4C: 90°, 180°, 270° rotated high-contrast passes
+            for (degrees in floatArrayOf(90f, 180f, 270f)) {
+                val rotatedBmp = rotateBitmapDegrees(highContrastBmp, degrees)
+                val rotText = processMlKitBitmap(rotatedBmp)
+                val rotRaw = rotText.textBlocks.joinToString(" ") { it.text }
+                if (rotRaw.isNotBlank()) rawTextSamples.add(rotRaw)
+                if (rotatedBmp !== highContrastBmp && !rotatedBmp.isRecycled) rotatedBmp.recycle()
+
+                extractVerifiedCandidateFromVisionText(rotText, memoryOnly = memoryOnly)?.let { cand ->
+                    val decoded = IcDecoderEngine.decode(cand)
+                    if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
+                        if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
+                        return@withContext IcScanResult.Verified(
+                            partNumber = cand,
+                            decodedChip = decoded,
+                            confidence = "ROTATED MATCH (${degrees.toInt()}°)",
+                            method = "360° Optical Laser Reader"
+                        )
+                    }
                 }
             }
+            if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
 
-            val rawCombined = rawTextSamples.firstOrNull().orEmpty()
+            val rawCombined = rawTextSamples.maxByOrNull { it.length }.orEmpty()
             Log.w(TAG, "No valid IC detected offline. Raw text was: $rawCombined")
             return@withContext IcScanResult.Unrecognized(
-                rawDetectedText = rawCombined.take(80).ifBlank { "Unreadable / Blurry Laser Print" },
-                reason = "No genuine mobile or laptop IC part number was confirmed in focus. Resize box tightly over the chip, use 2x Zoom or Flashlight.",
-                reasonUrdu = "اس باکس میں کوئی تصدیق شدہ آئی سی نمبر نہیں ملا۔ باکس کو صرف آئی سی کے مطابق چھوٹا کریں یا 2x زوم اور لائٹ آن کریں۔"
+                rawDetectedText = rawCombined.take(100).ifBlank { "Unreadable / Blurry Laser Print" },
+                reason = "No genuine mobile or laptop IC part number was confirmed in focus. Resize box tightly, turn Flashlight on, or tap AI Vision Scan.",
+                reasonUrdu = "اس باکس میں تصدیق شدہ آئی سی نمبر نہیں پڑھا جا سکا۔ فلیش لائٹ آن کریں یا نیچے AI Vision Scan بٹن دبائیں۔"
             )
-
         } catch (e: Exception) {
             Log.e(TAG, "Error in processCapturedChipImage", e)
             return@withContext IcScanResult.Error(
@@ -695,51 +851,101 @@ object IcScannerEngine {
     }
 
     /**
+     * Fast live-preview scanner for cropped ROI bitmaps:
+     * Upscales small macro crops so ML Kit sees crisp glyphs, runs ultra-fast upright OCR first,
+     * and alternates sharpened contrast / inverted / 90°/270°/180° passes across frames so
+     * chips lock in real time without waiting on full multi-rotation cycles.
+     */
+    suspend fun scanLiveRoiBitmap(
+        croppedRoiBitmap: Bitmap,
+        memoryOnly: Boolean,
+        framePassIndex: Int
+    ): String? = withContext(Dispatchers.IO) {
+        val workingBmp = ensureSoftwareArgb8888(
+            upscaleBitmapForOcrIfSmall(croppedRoiBitmap, minTargetDim = 480, maxDim = 760)
+        )
+        try {
+            // 1. Ultra-fast upright check on every frame
+            val uprightText = processMlKitBitmap(workingBmp)
+            extractVerifiedCandidateFromVisionText(uprightText, memoryOnly = memoryOnly)?.let { cand ->
+                val decoded = IcDecoderEngine.decode(cand)
+                if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
+                    return@withContext cand
+                }
+            }
+
+            // 2. Alternating fast orientation / sharpened contrast pass (0° faint -> 90° -> 0° inv -> 270° -> 180°)
+            val passSlot = framePassIndex % 5
+            val enhancedBmp = enhanceLaserContrast(
+                src = workingBmp,
+                invert = passSlot == 2,
+                sharpen = passSlot == 0 || passSlot == 2
+            )
+            val angle = when (passSlot) {
+                1 -> 90f
+                3 -> 270f
+                4 -> 180f
+                else -> 0f
+            }
+            val testBmp = if (angle == 0f) enhancedBmp else rotateBitmapDegrees(enhancedBmp, angle)
+            val passText = processMlKitBitmap(testBmp)
+            if (testBmp !== enhancedBmp && !testBmp.isRecycled) testBmp.recycle()
+            if (enhancedBmp !== workingBmp && !enhancedBmp.isRecycled) enhancedBmp.recycle()
+            extractVerifiedCandidateFromVisionText(passText, memoryOnly = memoryOnly)?.let { cand ->
+                val decoded = IcDecoderEngine.decode(cand)
+                if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
+                    return@withContext cand
+                }
+            }
+            null
+        } catch (e: Exception) {
+            Log.d(TAG, "Live ROI OCR frame skipped: ${e.message}")
+            null
+        } finally {
+            if (workingBmp !== croppedRoiBitmap && !workingBmp.isRecycled) {
+                workingBmp.recycle()
+            }
+        }
+    }
+
+    /**
      * Multi-Chip Board OCR Pipeline:
-     * Merges all verified ICs across normal, high-contrast, inverted, and 90°-rotated passes
-     * so chips oriented differently on the same motherboard (e.g. horizontal CXMT + vertical CPU/eMMC)
-     * are detected together and priced strictly by Storage capacity (RAM = Rs. 0).
+     * Merges all verified ICs across normal, sharpened high-contrast, inverted, and 90°/180°/270° rotated passes
+     * so chips oriented differently on the same motherboard are detected together and priced strictly by Storage capacity.
      */
     suspend fun processMultiChipBoardImage(bitmap: Bitmap): IcScanResult = withContext(Dispatchers.IO) {
         val allCandidates = LinkedHashSet<String>()
         val rawSamples = mutableListOf<String>()
+        val workingBmp = ensureSoftwareArgb8888(
+            upscaleBitmapForOcrIfSmall(bitmap, minTargetDim = 800, maxDim = 1500)
+        )
 
         try {
-            val pass1 = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
+            val pass1 = processMlKitBitmap(workingBmp)
             val r1 = pass1.textBlocks.joinToString(" ") { it.text }
             if (r1.isNotBlank()) rawSamples.add(r1)
             allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass1, memoryOnly = false))
 
-            val highContrastBmp = enhanceLaserContrast(bitmap, invert = false)
-            try {
-                val pass2 = recognizer.process(InputImage.fromBitmap(highContrastBmp, 0)).await()
-                val r2 = pass2.textBlocks.joinToString(" ") { it.text }
-                if (r2.isNotBlank()) rawSamples.add(r2)
-                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass2, memoryOnly = false))
-            } finally {
-                highContrastBmp.recycle()
+            val highContrastBmp = enhanceLaserContrast(workingBmp, invert = false, sharpen = true)
+            val pass2 = processMlKitBitmap(highContrastBmp)
+            val r2 = pass2.textBlocks.joinToString(" ") { it.text }
+            if (r2.isNotBlank()) rawSamples.add(r2)
+            allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass2, memoryOnly = false))
+
+            for (degrees in floatArrayOf(90f, 180f, 270f)) {
+                val rotBmp = rotateBitmapDegrees(highContrastBmp, degrees)
+                val passRot = processMlKitBitmap(rotBmp)
+                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(passRot, memoryOnly = false))
             }
 
-            val invertedBmp = enhanceLaserContrast(bitmap, invert = true)
-            try {
-                val pass3 = recognizer.process(InputImage.fromBitmap(invertedBmp, 0)).await()
-                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass3, memoryOnly = false))
-            } finally {
-                invertedBmp.recycle()
-            }
-
-            val rotatedBmp = rotateBitmap90(bitmap)
-            try {
-                val pass4 = recognizer.process(InputImage.fromBitmap(rotatedBmp, 0)).await()
-                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass4, memoryOnly = false))
-            } finally {
-                rotatedBmp.recycle()
-            }
+            val invertedBmp = enhanceLaserContrast(workingBmp, invert = true, sharpen = true)
+            val pass3 = processMlKitBitmap(invertedBmp)
+            allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass3, memoryOnly = false))
 
             buildMultiChipBoardResult(
                 candidateCodes = allCandidates.toList(),
-                rawFallbackText = rawSamples.firstOrNull().orEmpty(),
-                method = "Multi-Pass Full Board Scan"
+                rawFallbackText = rawSamples.maxByOrNull { it.length }.orEmpty(),
+                method = "360° Multi-Pass Board Scan"
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error in processMultiChipBoardImage", e)
@@ -747,14 +953,78 @@ object IcScannerEngine {
         }
     }
 
-    private fun enhanceLaserContrast(src: Bitmap, invert: Boolean): Bitmap {
-        val result = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+    /**
+     * Upscales small cropped IC bitmaps so ML Kit receives crisp >=32px glyph height.
+     */
+    fun upscaleBitmapForOcrIfSmall(
+        src: Bitmap,
+        minTargetDim: Int = 720,
+        maxDim: Int = 1440
+    ): Bitmap {
+        val minSide = minOf(src.width, src.height)
+        val maxSide = maxOf(src.width, src.height)
+        if (minSide <= 0 || maxSide <= 0 || minSide >= minTargetDim || maxSide >= maxDim) {
+            return src
+        }
+        val desiredScale = (minTargetDim.toFloat() / minSide.toFloat()).coerceAtMost(2.5f)
+        val capScale = maxDim.toFloat() / maxSide.toFloat()
+        val scale = minOf(desiredScale, capScale)
+        if (scale <= 1.05f) return src
+        val targetW = (src.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (src.height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(src, targetW, targetH, true)
+    }
+
+    /**
+     * Applies fast 3x3 unsharp luminance crispness filter to bring out faint laser etchings.
+     */
+    fun applyUnsharpLaserFilter(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w < 4 || h < 4 || w * h > 1_800_000) return src
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val gray = IntArray(w * h)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+            gray[i] = (r * 77 + g * 150 + b * 29) ushr 8
+        }
+        val out = IntArray(w * h)
+        for (x in 0 until w) {
+            val gTop = (0xFF shl 24) or (gray[x] shl 16) or (gray[x] shl 8) or gray[x]
+            out[x] = gTop
+            val botIdx = (h - 1) * w + x
+            val gBot = gray[botIdx]
+            out[botIdx] = (0xFF shl 24) or (gBot shl 16) or (gBot shl 8) or gBot
+        }
+        for (y in 1 until h - 1) {
+            val rowOff = y * w
+            val leftVal = gray[rowOff]
+            out[rowOff] = (0xFF shl 24) or (leftVal shl 16) or (leftVal shl 8) or leftVal
+            val rightVal = gray[rowOff + w - 1]
+            out[rowOff + w - 1] = (0xFF shl 24) or (rightVal shl 16) or (rightVal shl 8) or rightVal
+            for (x in 1 until w - 1) {
+                val idx = rowOff + x
+                val v = 5 * gray[idx] - gray[idx - 1] - gray[idx + 1] - gray[idx - w] - gray[idx + w]
+                val clamped = v.coerceIn(0, 255)
+                out[idx] = (0xFF shl 24) or (clamped shl 16) or (clamped shl 8) or clamped
+            }
+        }
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun enhanceLaserContrast(src: Bitmap, invert: Boolean, sharpen: Boolean = false): Bitmap {
+        val base = if (sharpen) applyUnsharpLaserFilter(src) else src
+        val result = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         val paint = Paint()
 
         // Convert to grayscale and boost contrast to isolate laser markings
         val grayMatrix = ColorMatrix().apply { setSaturation(0f) }
-        val contrast = 2.4f
+        val contrast = 2.5f
         val translate = (-0.5f * contrast + 0.5f) * 255f
         val contrastMatrix = if (invert) {
             ColorMatrix(
@@ -777,12 +1047,15 @@ object IcScannerEngine {
         }
         grayMatrix.postConcat(contrastMatrix)
         paint.colorFilter = ColorMatrixColorFilter(grayMatrix)
-        canvas.drawBitmap(src, 0f, 0f, paint)
+        canvas.drawBitmap(base, 0f, 0f, paint)
+        if (base !== src && !base.isRecycled) {
+            base.recycle()
+        }
         return result
     }
 
-    private fun rotateBitmap90(src: Bitmap): Bitmap {
-        val matrix = Matrix().apply { postRotate(90f) }
+    fun rotateBitmapDegrees(src: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
         return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
     }
 }

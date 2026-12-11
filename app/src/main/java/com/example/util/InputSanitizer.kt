@@ -104,4 +104,22 @@ object InputSanitizer {
             .take(maxLen)
         return cleaned.ifBlank { fallback }
     }
+
+    /**
+     * Normalizes multi-line user notes or offer messages while preserving newlines
+     * and stripping unsafe ASCII control characters.
+     */
+    fun cleanMultiLine(
+        raw: String,
+        fallback: String = "",
+        maxLen: Int = 500
+    ): String {
+        val cleaned = raw
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F\\u007F]+"), " ")
+            .trim()
+            .take(maxLen)
+        return cleaned.ifBlank { fallback }
+    }
 }

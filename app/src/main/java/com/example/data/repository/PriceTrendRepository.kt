@@ -452,10 +452,18 @@ object PriceTrendRepository {
      */
     fun formatWhatsAppReport(series: ScrapTrendSeries, timeframe: ChartTimeframe = ChartTimeframe.THIRTY_DAYS): String {
         val trendSign = if (series.isPositive30d) "📈 +" else "📉 "
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+        val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+        val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
         return """
-            📊 *MALIK MOBILE IC SCRAP DEALERS* 📊
-            📍 _Eid Gah Road, Pakpattan (Near Bank Alfalah Islamic)_
-            📞 Ali Malik: 03014243420 | Ali Shan: 03057377774 | Malik Rizwan: 03096990628
+            📊 *${shopName.uppercase(Locale.US)}* 📊
+            📍 _${shopLocation}_
+            📞 $o1Name: $o1Phone | $o2Name: $o2Phone | $o3Name: $o3Phone
             ━━━━━━━━━━━━━━━━━━━
             *30-DAY PRICE TREND REPORT*
             📦 *Category:* ${series.category.displayName} (${series.category.urduName})
@@ -467,7 +475,7 @@ object PriceTrendRepository {
             🔻 *Period Low:* Rs. ${"%,.0f".format(series.low30d)}
             ⚖️ *Average Rate:* Rs. ${"%,.0f".format(series.average30d)}
             ━━━━━━━━━━━━━━━━━━━
-            _Generated from Malik Mobile IC Scrap Rates App_
+            _Generated from $shopName App_
         """.trimIndent()
     }
 }

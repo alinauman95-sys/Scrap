@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Malik Mobile IC</string>
+    <string name="widget_quick_ic_description">Search IC codes, specs &amp; live PKR scrap rates directly from your Home Screen</string>
+    <string name="tile_quick_ic_label">Quick IC Search</string>
+    <string name="shortcut_quick_ic_short">Quick IC</string>
+    <string name="shortcut_quick_ic_long">Search IC Without Opening App</string>
+    <string name="shortcut_scan_ic_short">Scan IC</string>
+    <string name="shortcut_scan_ic_long">Camera IC Chip Scanner</string>
+    <string name="shortcut_lot_calc_short">Lot Calc</string>
+    <string name="shortcut_lot_calc_long">Open Lot Calculator</string>
 </resources>
+

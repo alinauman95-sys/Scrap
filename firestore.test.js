@@ -646,3 +646,108 @@ test("App release config: public read allowed; non-admin & non-HTTPS links block
   await assertFails(regularDb.collection("app_config").doc("release").delete());
   await assertSucceeds(adminDb.collection("app_config").doc("release").delete());
 });
+
+// --- 10. LIVE CUSTOMER ACTIVITY, ADMIN TAGS/NOTES & TARGETED OFFERS ---
+
+test("Live Customer Insights: guest telemetry updates work; non-admins cannot spoof adminTag/directOffer; /device_offers locked down", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const regularDb = testEnv.authenticatedContext(REGULAR_USER_UID).firestore();
+  const adminDb = getVerifiedAdminDb();
+  const devId = "dev_live_upgrade_987654";
+
+  // Guest writes new telemetry fields (screen, lastSearchedIc, quotes, sessions)
+  await assertSucceeds(
+    unauthDb.collection("app_installations").doc(devId).set({
+      userId: "guest_" + devId,
+      deviceId: devId,
+      deviceModel: "Xiaomi Redmi Note 13",
+      appVersion: "2.6",
+      city: "Pakpattan",
+      language: "ur",
+      networkInfo: "Jazz 4G/5G",
+      customerPhone: "03001234567",
+      customerName: "Haji Mobile",
+      notificationsEnabled: true,
+      notificationPermissionGranted: true,
+      alertsSwitchEnabled: true,
+      lastNotificationAt: 0,
+      lastActiveAt: 1700000001000,
+      lastActiveDate: "2026-12-08",
+      platform: "Android",
+      currentScreen: "IC Decoder",
+      lastSearchedIc: "KMQE10013M-B318",
+      lastViewedCategory: "Memory ICs (eMMC/UFS)",
+      quotesCount: 3,
+      lastQuoteTotalPkr: 45000,
+      firstSeenAt: 1699000000000,
+      sessionCount: 12,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Guest cannot spoof Admin VIP tag, note, or direct offer on create or update
+  await assertFails(
+    unauthDb.collection("app_installations").doc(devId).set(
+      { adminTag: "VIP Dealer", updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+  await assertFails(
+    regularDb.collection("app_installations").doc(devId).set(
+      { adminNote: "Fake discount", directOfferActive: true, updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+
+  // Admin can set VIP tag, note, and targeted direct offer on customer installation doc
+  await assertSucceeds(
+    adminDb.collection("app_installations").doc(devId).update({
+      adminTag: "VIP Dealer",
+      adminNote: "Buys 5G boards weekly",
+      directOfferText: "Special +Rs.150/pc bonus today!",
+      directOfferUpdatedAt: 1700000002000,
+      directOfferActive: true,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Subsequent guest heartbeat update MUST NOT overwrite Admin fields and still succeeds
+  await assertSucceeds(
+    unauthDb.collection("app_installations").doc(devId).set(
+      {
+        userId: "guest_" + devId,
+        deviceId: devId,
+        deviceModel: "Xiaomi Redmi Note 13",
+        currentScreen: "Lot Calculator",
+        quotesCount: 4,
+        lastActiveAt: 1700000003000,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+
+  // /device_offers: only Admin can create/update/list; guests/users can fetch single known offer doc by ID
+  const validOffer = {
+    offerId: devId,
+    targetType: "DEVICE",
+    targetValue: devId,
+    title: "Special VIP Rate Offer",
+    message: "Bring your 5G lot today for +Rs.150/pc extra!",
+    active: true,
+    sentAt: 1700000002000,
+    sentByEmail: "admin@malikic.pk",
+    updatedAt: serverTimestamp(),
+  };
+
+  await assertFails(unauthDb.collection("device_offers").doc(devId).set(validOffer));
+  await assertFails(regularDb.collection("device_offers").doc(devId).set(validOffer));
+  await assertSucceeds(adminDb.collection("device_offers").doc(devId).set(validOffer));
+
+  // Unauth/regular can `get` exact offer doc, cannot `list` entire collection
+  await assertSucceeds(unauthDb.collection("device_offers").doc(devId).get());
+  await assertSucceeds(regularDb.collection("device_offers").doc(devId).get());
+  await assertFails(unauthDb.collection("device_offers").get());
+  await assertFails(regularDb.collection("device_offers").get());
+  await assertSucceeds(adminDb.collection("device_offers").get());
+});

@@ -13,6 +13,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.AppReleaseCatalog
 import com.example.data.model.BoardLotGradingSummary
 import com.example.data.model.Customer
+import com.example.data.model.CustomerItemRateRecord
 import com.example.data.model.CustomerLoyaltyEngine
 import com.example.data.model.CustomerLoyaltyStatus
 import com.example.data.model.DecodedIcChip
@@ -37,7 +38,10 @@ import com.example.data.model.TriggeredRateAlert
 import com.example.util.AppInviteHelper
 import com.example.util.InputSanitizer
 import com.example.util.ParsedVoiceLotItem
+import com.example.util.QuickAccessContract
+import com.example.util.QuickBubbleNotifier
 import com.example.util.RateAlertNotifier
+import com.example.widget.QuickIcWidgetProvider
 import com.example.worker.RateSyncWorkScheduler
 import com.example.data.repository.AdminUserDoc
 import com.example.data.repository.CustomerAnalyticsManager
@@ -98,7 +102,8 @@ sealed class OnlineIcSearchState {
         val query: String,
         val chip: DecodedIcChip,
         val sourceLabel: String,
-        val savedToDatabase: Boolean
+        val savedToDatabase: Boolean,
+        val syncedToCloud: Boolean = false
     ) : OnlineIcSearchState()
     data class NotFound(val query: String) : OnlineIcSearchState()
     data class Error(val query: String, val message: String) : OnlineIcSearchState()
@@ -128,23 +133,63 @@ class ScrapViewModel : ViewModel() {
     // Active Navigation
     private val _currentTab = MutableStateFlow(AppTab.RATES)
     val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
+    private var previousNonPosTab: AppTab = AppTab.RATES
+    private var hasAppliedInitialLaunchTab: Boolean = false
+    private var hasCountedColdSession: Boolean = false
 
     private val _trendSelectedCategory = MutableStateFlow(ScrapCategory.MOBILES)
     val trendSelectedCategory: StateFlow<ScrapCategory> = _trendSelectedCategory.asStateFlow()
 
+    private fun appTabPresenceLabel(tab: AppTab): String = when (tab) {
+        AppTab.RATES -> "Rates"
+        AppTab.FIRESTORE_RATES -> "Cloud Rates"
+        AppTab.TRENDS -> "30D Trends"
+        AppTab.IC_CHECKER -> "IC Decoder"
+        AppTab.CALCULATOR -> "Lot Calc"
+        AppTab.MALIK_IC -> "Malik IC"
+        AppTab.GUIDE -> "Guide"
+        AppTab.ADMIN_PANEL -> "Admin"
+    }
+
     fun setTab(tab: AppTab) {
         if (tab == AppTab.ADMIN_PANEL && !_isAdminMode.value) {
             requestAdminAccess {
+                if (_currentTab.value != AppTab.CALCULATOR) {
+                    previousNonPosTab = _currentTab.value
+                }
                 _currentTab.value = AppTab.ADMIN_PANEL
+                appContextRef?.let { recordAppLaunch(it) }
             }
             return
         }
+        if (tab == AppTab.CALCULATOR && _currentTab.value != AppTab.CALCULATOR) {
+            previousNonPosTab = _currentTab.value
+        } else if (tab != AppTab.CALCULATOR) {
+            previousNonPosTab = tab
+        }
         _currentTab.value = tab
+        appContextRef?.let { recordAppLaunch(it) }
+    }
+
+    fun toggleQuickBillingScreen() {
+        if (_currentTab.value == AppTab.CALCULATOR) {
+            val target = if (previousNonPosTab == AppTab.ADMIN_PANEL && !_isAdminMode.value) {
+                AppTab.RATES
+            } else {
+                previousNonPosTab
+            }
+            _currentTab.value = target
+        } else {
+            previousNonPosTab = _currentTab.value
+            _currentTab.value = AppTab.CALCULATOR
+        }
+        appContextRef?.let { recordAppLaunch(it) }
     }
 
     fun navigateToTrends(category: ScrapCategory = ScrapCategory.MOBILES) {
         _trendSelectedCategory.value = category
         _currentTab.value = AppTab.TRENDS
+        appContextRef?.let { recordAppLaunch(it) }
     }
 
     fun navigateToAdminPanel() {
@@ -177,7 +222,9 @@ class ScrapViewModel : ViewModel() {
         _selectedCity.value = city
         appContextRef?.let {
             evaluatePriceAlerts(it)
-            recordAppLaunch(it)
+            com.example.data.repository.CustomerTargetedOffersManager.updateCustomerCityContext(it, city.cityName)
+            recordAppLaunch(it, force = true)
+            recomputeLiveCustomerTimes()
         }
     }
 
@@ -185,7 +232,9 @@ class ScrapViewModel : ViewModel() {
         _selectedCity.value = city
         PreferencesManager.setDefaultCity(context, city.name)
         syncUserProfileMetadata(context)
-        recordAppLaunch(context)
+        com.example.data.repository.CustomerTargetedOffersManager.updateCustomerCityContext(context, city.cityName)
+        recordAppLaunch(context, force = true)
+        recomputeLiveCustomerTimes()
     }
 
     // --- App Language & Settings Customization ---
@@ -374,10 +423,11 @@ class ScrapViewModel : ViewModel() {
                 ).show()
             }
         }
+        val shopTitle = dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
         val waMessage = if (_isUrdu.value) {
-            "Assalam-o-Alaikum, Malik Mobile IC! Mujhe app ka naya version v${config.latestVersionName} (Build ${config.latestVersionCode}) ka latest APK link bhej dein."
+            "Assalam-o-Alaikum, $shopTitle! Mujhe app ka naya version v${config.latestVersionName} (Build ${config.latestVersionCode}) ka latest APK link bhej dein."
         } else {
-            "Assalam-o-Alaikum, Malik Mobile IC! Please share the latest app update APK/link for v${config.latestVersionName} (Build ${config.latestVersionCode})."
+            "Assalam-o-Alaikum, $shopTitle! Please share the latest app update APK/link for v${config.latestVersionName} (Build ${config.latestVersionCode})."
         }
         contactPreferredDealerWhatsApp(context, waMessage)
     }
@@ -456,7 +506,7 @@ class ScrapViewModel : ViewModel() {
         _isUrdu.value = language == AppLanguage.URDU
         PreferencesManager.setAppLanguage(context, language.code)
         syncUserProfileMetadata(context)
-        recordAppLaunch(context)
+        recordAppLaunch(context, force = true)
     }
 
     fun toggleAppLanguage(context: Context) {
@@ -528,7 +578,7 @@ class ScrapViewModel : ViewModel() {
         } else {
             RateSyncWorkScheduler.cancelPeriodicRateCheck(context)
         }
-        recordAppLaunch(context)
+        recordAppLaunch(context, force = true)
     }
 
     fun shareAppInvite(context: Context, preferWhatsApp: Boolean = false) {
@@ -560,8 +610,83 @@ class ScrapViewModel : ViewModel() {
     private val _textScaleFactor = MutableStateFlow(1.0f)
     val textScaleFactor: StateFlow<Float> = _textScaleFactor.asStateFlow()
 
+    private val _displayScaleFactor = MutableStateFlow(1.0f)
+    val displayScaleFactor: StateFlow<Float> = _displayScaleFactor.asStateFlow()
+
+    private val _openInPosByDefault = MutableStateFlow(false)
+    val openInPosByDefault: StateFlow<Boolean> = _openInPosByDefault.asStateFlow()
+
+    private val _isPosFocusMode = MutableStateFlow(false)
+    val isPosFocusMode: StateFlow<Boolean> = _isPosFocusMode.asStateFlow()
+
+    private val _isQuickBubbleNotifEnabled = MutableStateFlow(false)
+    val isQuickBubbleNotifEnabled: StateFlow<Boolean> = _isQuickBubbleNotifEnabled.asStateFlow()
+
+    private val _isInAppFloatingBubbleEnabled = MutableStateFlow(true)
+    val isInAppFloatingBubbleEnabled: StateFlow<Boolean> = _isInAppFloatingBubbleEnabled.asStateFlow()
+
+    private val _pendingScannerLaunch = MutableStateFlow(false)
+    val pendingScannerLaunch: StateFlow<Boolean> = _pendingScannerLaunch.asStateFlow()
+
+    fun consumePendingScannerLaunch() {
+        _pendingScannerLaunch.value = false
+    }
+
+    fun requestScannerLaunch() {
+        _pendingScannerLaunch.value = true
+        setTab(AppTab.IC_CHECKER)
+    }
+
+    fun setQuickBubbleNotifEnabled(enabled: Boolean, context: Context) {
+        val appCtx = context.applicationContext
+        _isQuickBubbleNotifEnabled.value = enabled
+        PreferencesManager.setQuickBubbleNotifEnabled(appCtx, enabled)
+        if (enabled) {
+            QuickBubbleNotifier.showQuickBubble(appCtx, _isUrdu.value)
+        } else {
+            QuickBubbleNotifier.dismissQuickBubble(appCtx)
+        }
+    }
+
+    fun setInAppFloatingBubbleEnabled(enabled: Boolean, context: Context) {
+        val appCtx = context.applicationContext
+        _isInAppFloatingBubbleEnabled.value = enabled
+        PreferencesManager.setInAppFloatingBubbleEnabled(appCtx, enabled)
+    }
+
+    fun handleLaunchIntent(context: Context, intent: Intent?) {
+        if (intent == null) return
+        val appCtx = context.applicationContext
+        val targetTabName = QuickAccessContract.resolveLaunchTabName(
+            intent.getStringExtra(QuickAccessContract.EXTRA_OPEN_TAB)
+        )
+        val openScanner = intent.getBooleanExtra(QuickAccessContract.EXTRA_OPEN_SCANNER, false)
+        val incomingIc = QuickAccessContract.sanitizeIncomingIcQuery(
+            intent.getStringExtra(QuickAccessContract.EXTRA_IC_QUERY)
+        )
+
+        if (targetTabName != null) {
+            val targetTab = runCatching { AppTab.valueOf(targetTabName) }.getOrNull()
+            if (targetTab != null && targetTab != AppTab.ADMIN_PANEL) {
+                hasAppliedInitialLaunchTab = true
+                setTab(targetTab)
+            }
+        }
+        if (incomingIc.isNotBlank()) {
+            hasAppliedInitialLaunchTab = true
+            setTab(AppTab.IC_CHECKER)
+            performIcSearch(incomingIc)
+        }
+        if (openScanner) {
+            hasAppliedInitialLaunchTab = true
+            _pendingScannerLaunch.value = true
+            setTab(AppTab.IC_CHECKER)
+        }
+        appContextRef = appCtx
+    }
+
     fun setTextScaleFactor(scale: Float, context: Context) {
-        val clamped = ((scale.coerceIn(0.85f, 1.40f) * 20f).roundToInt() / 20f)
+        val clamped = ((scale.coerceIn(0.85f, 1.55f) * 20f).roundToInt() / 20f)
         _textScaleFactor.value = clamped
         PreferencesManager.setTextScaleFactor(context, clamped)
     }
@@ -572,6 +697,39 @@ class ScrapViewModel : ViewModel() {
 
     fun decreaseTextSize(context: Context) {
         setTextScaleFactor(_textScaleFactor.value - 0.10f, context)
+    }
+
+    fun setDisplayScaleFactor(scale: Float, context: Context) {
+        val clamped = ((scale.coerceIn(0.80f, 1.30f) * 20f).roundToInt() / 20f)
+        _displayScaleFactor.value = clamped
+        PreferencesManager.setDisplayScaleFactor(context, clamped)
+    }
+
+    fun increaseDisplaySize(context: Context) {
+        setDisplayScaleFactor(_displayScaleFactor.value + 0.05f, context)
+    }
+
+    fun decreaseDisplaySize(context: Context) {
+        setDisplayScaleFactor(_displayScaleFactor.value - 0.05f, context)
+    }
+
+    fun resetDisplayAndTextSize(context: Context) {
+        setDisplayScaleFactor(1.0f, context)
+        setTextScaleFactor(1.0f, context)
+    }
+
+    fun setOpenInPosByDefault(enabled: Boolean, context: Context) {
+        _openInPosByDefault.value = enabled
+        PreferencesManager.setOpenInPosByDefault(context, enabled)
+    }
+
+    fun setPosFocusMode(enabled: Boolean, context: Context) {
+        _isPosFocusMode.value = enabled
+        PreferencesManager.setPosFocusMode(context, enabled)
+    }
+
+    fun togglePosFocusMode(context: Context) {
+        setPosFocusMode(!_isPosFocusMode.value, context)
     }
 
     fun contactPreferredDealerWhatsApp(context: Context, customMessage: String? = null) {
@@ -592,6 +750,12 @@ class ScrapViewModel : ViewModel() {
 
     fun setCategory(category: ScrapCategory) {
         _selectedCategory.value = category
+        appContextRef?.let { ctx ->
+            if (category != ScrapCategory.ALL) {
+                PreferencesManager.setLastViewedCategory(ctx, category.displayName)
+                recordAppLaunch(ctx)
+            }
+        }
     }
 
     fun setSearchQuery(query: String) {
@@ -618,6 +782,7 @@ class ScrapViewModel : ViewModel() {
     val dealerWhatsapp1 = ScrapRepository.dealerWhatsapp1
     val dealerOwner2 = ScrapRepository.dealerOwner2
     val dealerPhone2 = ScrapRepository.dealerPhone2
+    val dealerWhatsapp2 = ScrapRepository.dealerWhatsapp2
     val dealerOwner3 = ScrapRepository.dealerOwner3
     val dealerPhone3 = ScrapRepository.dealerPhone3
     val dealerWhatsapp3 = ScrapRepository.dealerWhatsapp3
@@ -662,32 +827,338 @@ class ScrapViewModel : ViewModel() {
 
     // Customer Analytics & Online Presence Tracking
     val customerAnalytics = com.example.data.repository.CustomerAnalyticsManager.analyticsData
+    val activeCustomerOffer = com.example.data.repository.CustomerTargetedOffersManager.activeCustomerOffer
 
-    fun recordAppLaunch(context: Context) {
+    fun recordAppLaunch(context: Context, force: Boolean = false) {
         com.example.data.repository.CustomerAnalyticsManager.recordPresence(
             context = context,
             cityName = _selectedCity.value.cityName,
-            languageCode = _appLanguage.value.code
+            languageCode = _appLanguage.value.code,
+            currentScreen = appTabPresenceLabel(_currentTab.value),
+            force = force
         )
     }
 
     fun startListeningToAnalytics(context: Context) {
+        val latestName = remoteReleaseConfig.value.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }
         com.example.data.repository.CustomerAnalyticsManager.startListeningToAnalytics(
             context = context,
-            isAdminView = _isAdminMode.value
+            isAdminView = _isAdminMode.value,
+            latestVersionName = latestName,
+            referenceCity = _selectedCity.value.cityName
         )
     }
 
     fun refreshAnalytics(context: Context) {
+        val latestName = remoteReleaseConfig.value.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }
         com.example.data.repository.CustomerAnalyticsManager.refreshAnalytics(
             context = context,
-            isAdminView = _isAdminMode.value
+            isAdminView = _isAdminMode.value,
+            latestVersionName = latestName,
+            referenceCity = _selectedCity.value.cityName
+        )
+    }
+
+    fun recomputeLiveCustomerTimes() {
+        val latestName = remoteReleaseConfig.value.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }
+        CustomerAnalyticsManager.recomputeRelativeTimes(
+            latestVersionName = latestName,
+            referenceCity = _selectedCity.value.cityName
         )
     }
 
     fun updateCustomerRegistration(context: Context, name: String, phone: String) {
         CustomerAnalyticsManager.updateCustomerRegistration(context, name, phone)
         syncUserProfileMetadata(context, overrideShopName = name, overridePhone = phone)
+    }
+
+    fun findKhataCustomerForDevice(device: com.example.data.repository.DeviceInstallationItem): Customer? {
+        if (!_isAdminMode.value) return null
+        val devicePhoneKey = normalizePhoneKey(device.customerPhone)
+        val cleanName = device.customerName.trim()
+        return _customers.value.firstOrNull { existing ->
+            val existingPhoneKey = normalizePhoneKey(existing.phone)
+            (devicePhoneKey.length >= 7 && existingPhoneKey == devicePhoneKey) ||
+                (cleanName.isNotBlank() &&
+                    (existing.name.equals(cleanName, ignoreCase = true) ||
+                        existing.shopName.equals(cleanName, ignoreCase = true)))
+        }
+    }
+
+    fun saveLiveDeviceToKhata(
+        context: Context,
+        device: com.example.data.repository.DeviceInstallationItem,
+        showToast: Boolean = true
+    ): Customer? {
+        if (!_isAdminMode.value) return null
+        val existing = findKhataCustomerForDevice(device)
+        if (existing != null) {
+            if (showToast) {
+                Toast.makeText(
+                    context,
+                    if (_isUrdu.value) "یہ کسٹمر پہلے سے کھاتہ میں موجود ہے: ${existing.name}"
+                    else "Already in Khata: ${existing.name}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return existing
+        }
+        val cleanName = InputSanitizer.cleanSingleLine(
+            device.customerName,
+            fallback = device.deviceModel.take(60).ifBlank { "Live Customer" },
+            maxLen = 100
+        )
+        val cleanPhone = InputSanitizer.sanitizeDialPhone(device.customerPhone).ifBlank { "N/A" }
+        val cleanCity = InputSanitizer.cleanSingleLine(device.city, fallback = "Pakpattan", maxLen = 60)
+        val newCustomer = Customer(
+            id = "cust_live_" + InputSanitizer.sanitizeDocId(device.deviceId, "dev", 36) + "_" + (System.currentTimeMillis() % 10000),
+            name = cleanName,
+            phone = cleanPhone,
+            city = cleanCity,
+            shopName = cleanName,
+            totalPurchasedPkr = 0.0,
+            balanceDuePkr = 0.0,
+            notes = "Live App Customer (${device.deviceModel}, ${device.networkInfo})"
+        )
+        addOrUpdateCustomer(context, newCustomer)
+        if (showToast) {
+            Toast.makeText(
+                context,
+                if (_isUrdu.value) "✓ $cleanName کھاتہ لسٹ میں شامل ہو گیا" else "✓ Saved $cleanName to Khata Customers",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        return newCustomer
+    }
+
+    fun openLiveDeviceInPosBilling(
+        context: Context,
+        device: com.example.data.repository.DeviceInstallationItem
+    ) {
+        if (!_isAdminMode.value) return
+        val cust = saveLiveDeviceToKhata(context, device, showToast = false) ?: return
+        _selectedCustomer.value = cust
+        setTab(AppTab.CALCULATOR)
+        Toast.makeText(
+            context,
+            if (_isUrdu.value) "POS بلنگ کے لیے کسٹمر منتخب: ${cust.name}"
+            else "Selected ${cust.name} for POS Billing",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun sendLiveCustomerWhatsApp(
+        context: Context,
+        device: com.example.data.repository.DeviceInstallationItem,
+        includeUpdateLink: Boolean = false
+    ) {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val custTitle = device.customerName.ifBlank { "Bhai" }
+        val release = remoteReleaseConfig.value
+        val latestName = release.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }
+        val updateUrl = AppReleaseCatalog.sanitizeHttpsUpdateUrl(release.updateDownloadUrl)
+
+        val message = if (includeUpdateLink) {
+            buildString {
+                append("Assalam-o-Alaikum $custTitle! 🙏\n")
+                append("*$shopName* ($shopLocation)\n\n")
+                append("🚀 Aap app ka purana version *v${device.appVersion}* use kar rahe hain.\n")
+                append("Naye live mandi rates, accurate IC scanner aur verified receipts ke liye app ko *v$latestName* par update karein!\n")
+                if (updateUrl.isNotBlank()) {
+                    append("\n📲 *Update Link:*\n$updateUrl\n")
+                } else {
+                    append("\nReply karein to hum aapko latest APK yahin WhatsApp par bhej dete hain.\n")
+                }
+                append("\n📞 $o1Name: $o1Phone")
+            }
+        } else {
+            buildString {
+                append("Assalam-o-Alaikum $custTitle! 🙏\n")
+                append("*$shopName* ($shopLocation) ki taraf se rabta.\n\n")
+                append("Aaj ke *${device.city}* mobile boards aur memory IC ke fresh live mandi rates app mein update ho chuke hain. Agar aapke paas dead boards ya ICs ka lot tayyar hai to rate lock karwayein!\n\n")
+                append("📞 $o1Name: $o1Phone")
+            }
+        }
+
+        val waNum = InputSanitizer.normalizeWhatsAppNumber(
+            device.customerPhone,
+            ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
+        )
+        openWhatsApp(context, waNum, device.customerPhone.ifBlank { o1Phone }, message)
+    }
+
+    fun sendLiveAudienceReport(
+        context: Context,
+        filteredDevices: List<com.example.data.repository.DeviceInstallationItem>? = null,
+        activeFilterLabel: String? = null
+    ) {
+        val latestName = remoteReleaseConfig.value.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }
+        val report = CustomerAnalyticsManager.buildLiveAudienceSummaryReport(
+            analytics = customerAnalytics.value,
+            latestVersionName = latestName,
+            isUrdu = _isUrdu.value,
+            filteredDevices = filteredDevices,
+            activeFilterLabel = activeFilterLabel
+        )
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Malik Mobile IC - Live Customers Report")
+                putExtra(Intent.EXTRA_TEXT, report)
+            }
+            context.startActivity(Intent.createChooser(intent, if (_isUrdu.value) "رپورٹ شیئر کریں" else "Share Live Customer Report"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to open share sheet.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareCustomerSelfRegistrationWhatsApp(context: Context, name: String, phone: String) {
+        val cleanName = InputSanitizer.cleanSingleLine(name, fallback = "Scrap Dealer", maxLen = 100)
+        val cleanPhone = InputSanitizer.cleanSingleLine(phone, fallback = "", maxLen = 30)
+        val shopName = dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val msg = buildString {
+            append("Assalam-o-Alaikum $shopName! 🙏\n\n")
+            append("Main app mein apna live dealer/customer profile register karwa raha hoon:\n")
+            append("👤 *Name / Shop:* $cleanName\n")
+            if (cleanPhone.isNotBlank()) {
+                append("📞 *Mobile:* $cleanPhone\n")
+            }
+            append("🏙️ *Mandi City:* ${_selectedCity.value.cityName}\n")
+            append("📱 *App Version:* v${BuildConfig.VERSION_NAME}\n\n")
+            append("Baraye meherbani mujhe daily scrap rates aur deal updates bhejte rahein!")
+        }
+        contactPreferredDealerWhatsApp(context, msg)
+    }
+
+    fun dismissTargetedCustomerOffer(
+        context: Context,
+        offer: com.example.data.repository.CustomerTargetedOffer
+    ) {
+        com.example.data.repository.CustomerTargetedOffersManager.dismissCustomerOffer(context, offer)
+    }
+
+    fun replyTargetedOfferWhatsApp(
+        context: Context,
+        offer: com.example.data.repository.CustomerTargetedOffer
+    ) {
+        val custName = PreferencesManager.getRegisteredCustomerName(context).trim()
+        val namePart = if (custName.isNotBlank()) " ($custName)" else ""
+        val msg = buildString {
+            append("Assalam-o-Alaikum, Malik Mobile IC$namePart! 🙏\n")
+            append("Mujhe app par aapki special offer mili hai:\n")
+            append("⭐ *${offer.title}*\n")
+            append("📝 ${offer.message}\n\n")
+            append("City: ${_selectedCity.value.cityName} — Main is rate par lot lock/confirm karwana chahta hoon!")
+        }
+        contactPreferredDealerWhatsApp(context, msg)
+    }
+
+    fun updateAdminCustomerAnnotation(
+        context: Context,
+        deviceId: String,
+        adminTag: String,
+        adminNote: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (!_isAdminMode.value) {
+            onResult(false)
+            return
+        }
+        com.example.data.repository.CustomerTargetedOffersManager.updateAdminCustomerAnnotation(
+            context = context,
+            deviceId = deviceId,
+            adminTag = adminTag,
+            adminNote = adminNote,
+            onComplete = { ok ->
+                if (ok) refreshAnalytics(context)
+                onResult(ok)
+            }
+        )
+    }
+
+    fun sendDirectOfferToLiveCustomer(
+        context: Context,
+        device: com.example.data.repository.DeviceInstallationItem,
+        title: String,
+        message: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (!_isAdminMode.value) {
+            onResult(false)
+            return
+        }
+        com.example.data.repository.CustomerTargetedOffersManager.sendDirectOfferToDevice(
+            context = context,
+            deviceId = device.deviceId,
+            title = title,
+            message = message,
+            onComplete = { ok ->
+                if (ok) refreshAnalytics(context)
+                onResult(ok)
+            }
+        )
+    }
+
+    fun clearDirectOfferForLiveCustomer(
+        context: Context,
+        deviceId: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (!_isAdminMode.value) {
+            onResult(false)
+            return
+        }
+        com.example.data.repository.CustomerTargetedOffersManager.clearDirectOfferForDevice(
+            context = context,
+            deviceId = deviceId,
+            onComplete = { ok ->
+                if (ok) refreshAnalytics(context)
+                onResult(ok)
+            }
+        )
+    }
+
+    fun sendSegmentedOfferBroadcast(
+        context: Context,
+        targetType: String,
+        targetValue: String,
+        title: String,
+        message: String,
+        active: Boolean = true,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (!_isAdminMode.value) {
+            onResult(false)
+            return
+        }
+        com.example.data.repository.CustomerTargetedOffersManager.sendTargetedBroadcastOffer(
+            context = context,
+            targetType = targetType,
+            targetValue = targetValue,
+            title = title,
+            message = message,
+            active = active,
+            onComplete = onResult
+        )
+    }
+
+    fun deleteLiveCustomerDevice(
+        context: Context,
+        deviceId: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (!_isAdminMode.value) {
+            onResult(false)
+            return
+        }
+        CustomerAnalyticsManager.deleteDeviceInstallation(
+            context = context,
+            deviceId = deviceId,
+            onComplete = onResult
+        )
     }
 
     fun getRegisteredCustomerPhone(context: Context): String =
@@ -699,6 +1170,11 @@ class ScrapViewModel : ViewModel() {
     // Admin / Dealer Google Auth Gate (Replaces PIN for Admin Panel & Admin Khata only; customers do not log in)
     private val _isAdminMode = MutableStateFlow(false)
     val isAdminMode: StateFlow<Boolean> = _isAdminMode.asStateFlow()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setAdminModeForTest(enabled: Boolean) {
+        _isAdminMode.value = enabled
+    }
 
     private val _showAdminAuthDialog = MutableStateFlow(false)
     val showAdminAuthDialog: StateFlow<Boolean> = _showAdminAuthDialog.asStateFlow()
@@ -845,10 +1321,25 @@ class ScrapViewModel : ViewModel() {
         _hapticFeedbackEnabled.value = PreferencesManager.isHapticFeedbackEnabled(appContext)
         _priceAlertsEnabled.value = PreferencesManager.isPriceAlertsEnabled(appContext)
         _textScaleFactor.value = PreferencesManager.getTextScaleFactor(appContext)
+        _displayScaleFactor.value = PreferencesManager.getDisplayScaleFactor(appContext)
+        _openInPosByDefault.value = PreferencesManager.isOpenInPosByDefault(appContext)
+        _isPosFocusMode.value = PreferencesManager.isPosFocusMode(appContext)
+        _isQuickBubbleNotifEnabled.value = PreferencesManager.isQuickBubbleNotifEnabled(appContext)
+        _isInAppFloatingBubbleEnabled.value = PreferencesManager.isInAppFloatingBubbleEnabled(appContext)
+        if (!hasAppliedInitialLaunchTab) {
+            hasAppliedInitialLaunchTab = true
+            if (_openInPosByDefault.value && _currentTab.value == AppTab.RATES) {
+                _currentTab.value = AppTab.CALCULATOR
+            }
+        }
         _isDarkMode.value = PreferencesManager.isDarkMode(appContext)
 
         runCatching { RateAlertNotifier.ensureChannel(appContext) }
+        if (_isQuickBubbleNotifEnabled.value) {
+            runCatching { QuickBubbleNotifier.showQuickBubble(appContext, _isUrdu.value) }
+        }
         _savedQuotes.value = runCatching { PreferencesManager.loadSavedQuotes(appContext) }.getOrDefault(emptyList())
+        _autoApplyCustomerLastRate.value = runCatching { PreferencesManager.isAutoApplyCustomerLastRate(appContext) }.getOrDefault(true)
         runCatching { recomputePersonalLoyalty(appContext) }
         _rateAlerts.value = runCatching { PreferencesManager.loadRateAlerts(appContext) }.getOrDefault(emptyList())
         runCatching { evaluatePriceAlerts(appContext) }
@@ -880,8 +1371,18 @@ class ScrapViewModel : ViewModel() {
                 android.util.Log.w("ScrapViewModel", "Daily snapshot skipped", t)
             }
         }
-        // Register every customer install (guest or signed-in) and start live 2-min heartbeat
+        // Count cold session once per launch & register live customer telemetry + targeted offers listener
+        if (!hasCountedColdSession) {
+            hasCountedColdSession = true
+            runCatching { PreferencesManager.incrementSessionCount(appContext) }
+        }
         runCatching { recordAppLaunch(appContext) }
+        runCatching {
+            com.example.data.repository.CustomerTargetedOffersManager.startListeningForCustomerOffers(
+                context = appContext,
+                cityName = initialCity.cityName
+            )
+        }
         // Ensure background WorkManager periodic rate & announcement sync stays scheduled
         if (_priceAlertsEnabled.value) {
             runCatching { RateSyncWorkScheduler.schedulePeriodicRateCheck(appContext) }
@@ -1031,6 +1532,7 @@ class ScrapViewModel : ViewModel() {
             _customers.value = emptyList()
             _selectedCustomer.value = null
             _posInvoices.value = emptyList()
+            _customerLastRates.value = emptyList()
             _searchHistory.value = emptyList()
             _partnerAdmins.value = emptyList()
             _dispatches.value = emptyList()
@@ -1144,9 +1646,9 @@ class ScrapViewModel : ViewModel() {
         specialty: String,
         announcement: String,
         annEnabled: Boolean,
-        o3Name: String = ScrapRepository.DEALER_OWNER_3,
-        o3Phone: String = ScrapRepository.DEALER_PHONE_3,
-        o3Wa: String = ScrapRepository.DEALER_WHATSAPP_3
+        o3Name: String = ScrapRepository.dealerOwner3.value,
+        o3Phone: String = ScrapRepository.dealerPhone3.value,
+        o3Wa: String = ScrapRepository.dealerWhatsapp3.value
     ) {
         if (!_isAdminMode.value) return
         ScrapRepository.updateBusinessProfile(
@@ -1325,6 +1827,12 @@ class ScrapViewModel : ViewModel() {
     val onlineIcSearchState: StateFlow<OnlineIcSearchState> = _onlineIcSearchState.asStateFlow()
     private var onlineIcSearchJob: Job? = null
 
+    private val _cloudSavedChipCodes = MutableStateFlow<Set<String>>(emptySet())
+    val cloudSavedChipCodes: StateFlow<Set<String>> = _cloudSavedChipCodes.asStateFlow()
+
+    private val _cloudSavingChipCode = MutableStateFlow<String?>(null)
+    val cloudSavingChipCode: StateFlow<String?> = _cloudSavingChipCode.asStateFlow()
+
     fun onIcQueryChanged(query: String) {
         _icQuery.value = query
         if (query.isNotBlank()) {
@@ -1348,6 +1856,21 @@ class ScrapViewModel : ViewModel() {
         currentHistory.remove(clean)
         currentHistory.add(0, clean)
         _searchHistory.value = currentHistory.take(15)
+        appContextRef?.let { ctx ->
+            if (clean.length >= 3) {
+                PreferencesManager.setLastSearchedIc(ctx, clean.uppercase(Locale.ROOT))
+                if (result.partNumber.isNotBlank() && !IcDecoderEngine.isUnverifiedChip(result)) {
+                    PreferencesManager.saveLastWidgetIcResult(
+                        context = ctx,
+                        code = result.partNumber,
+                        summary = QuickAccessContract.formatWidgetIcSummary(result),
+                        pricePkr = result.scrapValuePkr
+                    )
+                    QuickIcWidgetProvider.refreshAllWidgets(ctx)
+                }
+                recordAppLaunch(ctx)
+            }
+        }
 
         val repo = userDataRepository
         if (repo != null && currentFirebaseUser() != null && _isAdminMode.value && result.partNumber.isNotBlank()) {
@@ -1386,11 +1909,16 @@ class ScrapViewModel : ViewModel() {
         onlineIcSearchJob = viewModelScope.launch(Dispatchers.IO) {
             when (val res = com.example.data.repository.OnlineIcLookupRepository.lookupAndPersist(appCtx, clean)) {
                 is com.example.data.repository.OnlineIcLookupResult.Found -> {
+                    val partUpper = res.chip.partNumber.trim().uppercase(Locale.ROOT)
+                    if (res.syncedToCloud && partUpper.isNotEmpty()) {
+                        _cloudSavedChipCodes.value = _cloudSavedChipCodes.value + partUpper
+                    }
                     _onlineIcSearchState.value = OnlineIcSearchState.Found(
                         query = clean,
                         chip = res.chip,
                         sourceLabel = res.sourceLabel,
-                        savedToDatabase = res.savedToDatabase
+                        savedToDatabase = res.savedToDatabase,
+                        syncedToCloud = res.syncedToCloud
                     )
                     val currentActive = _icQuery.value.trim().uppercase(Locale.ROOT).replace(" ", "")
                     if (currentActive == clean || currentActive.isBlank()) {
@@ -1403,6 +1931,10 @@ class ScrapViewModel : ViewModel() {
                     currentHistory.remove(res.chip.partNumber)
                     currentHistory.add(0, res.chip.partNumber)
                     _searchHistory.value = currentHistory.take(15)
+                    if (res.chip.partNumber.isNotBlank()) {
+                        PreferencesManager.setLastSearchedIc(appCtx, res.chip.partNumber.uppercase(Locale.ROOT))
+                        recordAppLaunch(appCtx)
+                    }
 
                     val repo = userDataRepository
                     if (repo != null && currentFirebaseUser() != null && _isAdminMode.value) {
@@ -1419,6 +1951,50 @@ class ScrapViewModel : ViewModel() {
                 }
                 is com.example.data.repository.OnlineIcLookupResult.Error -> {
                     _onlineIcSearchState.value = OnlineIcSearchState.Error(clean, res.message)
+                }
+            }
+        }
+    }
+
+    fun confirmSaveIcToCloud(context: Context, chip: DecodedIcChip) {
+        val partUpper = chip.partNumber.trim().uppercase(Locale.ROOT)
+        if (partUpper.isBlank() || IcDecoderEngine.isUnverifiedChip(chip)) {
+            Toast.makeText(context, "Cannot save unverified IC specification.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!_isAdminMode.value || currentFirebaseUser() == null) {
+            requestAdminAccess()
+            return
+        }
+        val appCtx = context.applicationContext
+        _cloudSavingChipCode.value = partUpper
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = FirestoreIcRepository.saveIcSpecificationSuspend(chip)
+            withContext(Dispatchers.Main) {
+                if (_cloudSavingChipCode.value == partUpper) {
+                    _cloudSavingChipCode.value = null
+                }
+                if (saved) {
+                    _cloudSavedChipCodes.value = _cloudSavedChipCodes.value + partUpper
+                    val currentOnline = _onlineIcSearchState.value
+                    if (currentOnline is OnlineIcSearchState.Found &&
+                        currentOnline.chip.partNumber.equals(partUpper, ignoreCase = true)
+                    ) {
+                        _onlineIcSearchState.value = currentOnline.copy(syncedToCloud = true)
+                    }
+                    Toast.makeText(
+                        appCtx,
+                        if (_isUrdu.value) "✓ $partUpper مشترکہ کلاؤڈ DB میں محفوظ ہو گیا"
+                        else "✓ Confirmed & saved $partUpper to Shared Cloud DB",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        appCtx,
+                        if (_isUrdu.value) "کلاؤڈ DB میں محفوظ نہ ہو سکا — دوبارہ کوشش کریں"
+                        else "Could not save to Cloud DB. Check internet and Admin login.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -1445,40 +2021,78 @@ class ScrapViewModel : ViewModel() {
     private val _lotItems = MutableStateFlow<List<ScrapLotItem>>(emptyList())
     val lotItems: StateFlow<List<ScrapLotItem>> = _lotItems.asStateFlow()
 
-    fun addRateToLot(item: ScrapRateItem, quantity: Double = 1.0) {
+    fun addRateToLot(
+        item: ScrapRateItem,
+        quantity: Double = 1.0,
+        useCustomerLastRate: Boolean = _autoApplyCustomerLastRate.value
+    ) {
+        val safeQty = InputSanitizer.safeFiniteDouble(quantity, fallback = 1.0, min = 0.1, max = 100_000.0)
+        val remembered = if (useCustomerLastRate && _isAdminMode.value) {
+            getCustomerLastRateForItem(_selectedCustomer.value, item.name)
+        } else {
+            null
+        }
+        val effectivePrice = if (remembered != null && remembered.lastRatePkr > 0.0) {
+            remembered.lastRatePkr
+        } else {
+            InputSanitizer.safeFiniteDouble(item.pricePkr, fallback = 0.0, min = 0.0, max = 100_000_000.0)
+        }
+        val effectiveDed = remembered?.lastDeductionPercent ?: 0.0
         val current = _lotItems.value.toMutableList()
-        val existingIndex = current.indexOfFirst { it.name == item.name }
+        val existingIndex = current.indexOfFirst { normalizeItemRateKey(it.name) == normalizeItemRateKey(item.name) }
         if (existingIndex >= 0) {
             val existing = current[existingIndex]
-            current[existingIndex] = existing.copy(quantity = existing.quantity + quantity)
+            current[existingIndex] = existing.copy(
+                quantity = (existing.quantity + safeQty).coerceAtMost(100_000.0)
+            )
         } else {
             current.add(
                 ScrapLotItem(
                     id = UUID.randomUUID().toString(),
                     name = item.name,
                     unit = item.unit,
-                    unitPricePkr = item.pricePkr,
-                    quantity = quantity,
-                    deductionPercent = 0.0
+                    unitPricePkr = effectivePrice,
+                    quantity = safeQty,
+                    deductionPercent = effectiveDed,
+                    notes = if (remembered != null) "Customer Last Rate" else ""
                 )
             )
         }
         _lotItems.value = current
     }
 
-    fun addDecodedIcToLot(chip: DecodedIcChip, quantity: Double = 1.0) {
+    fun addDecodedIcToLot(
+        chip: DecodedIcChip,
+        quantity: Double = 1.0,
+        useCustomerLastRate: Boolean = _autoApplyCustomerLastRate.value
+    ) {
         val current = _lotItems.value.toMutableList()
         val capLabel = IcDecoderEngine.getDisplayCapacityLabel(chip)
-        current.add(
-            ScrapLotItem(
-                id = UUID.randomUUID().toString(),
-                name = "IC: ${chip.partNumber} ($capLabel)",
-                unit = "Piece",
-                unitPricePkr = chip.scrapValuePkr,
-                quantity = quantity,
-                deductionPercent = 0.0
+        val itemName = "IC: ${chip.partNumber} ($capLabel)"
+        val remembered = if (useCustomerLastRate && _isAdminMode.value) {
+            getCustomerLastRateForItem(_selectedCustomer.value, itemName)
+        } else {
+            null
+        }
+        val effectivePrice = remembered?.lastRatePkr ?: chip.scrapValuePkr
+        val safeQty = InputSanitizer.safeFiniteDouble(quantity, fallback = 1.0, min = 0.1, max = 100_000.0)
+        val existingIndex = current.indexOfFirst { normalizeItemRateKey(it.name) == normalizeItemRateKey(itemName) }
+        if (existingIndex >= 0) {
+            val existing = current[existingIndex]
+            current[existingIndex] = existing.copy(quantity = (existing.quantity + safeQty).coerceAtMost(100_000.0))
+        } else {
+            current.add(
+                ScrapLotItem(
+                    id = UUID.randomUUID().toString(),
+                    name = itemName,
+                    unit = "Piece",
+                    unitPricePkr = effectivePrice,
+                    quantity = safeQty,
+                    deductionPercent = remembered?.lastDeductionPercent ?: 0.0,
+                    notes = if (remembered != null) "Customer Last Rate" else ""
+                )
             )
-        )
+        }
         _lotItems.value = current
     }
 
@@ -1536,7 +2150,9 @@ class ScrapViewModel : ViewModel() {
         val updated = listOf(record) + _savedQuotes.value
         _savedQuotes.value = updated
         PreferencesManager.saveSavedQuotes(context.applicationContext, updated)
+        PreferencesManager.recordQuoteActivity(context.applicationContext, totalNetPkr)
         recomputePersonalLoyalty(context.applicationContext)
+        recordAppLaunch(context.applicationContext, force = true)
         return record
     }
 
@@ -1607,6 +2223,30 @@ class ScrapViewModel : ViewModel() {
         }
     }
 
+    fun updateLotItem(
+        id: String,
+        unitPricePkr: Double,
+        quantity: Double,
+        deductionPercent: Double,
+        unit: String? = null
+    ) {
+        val safePrice = InputSanitizer.safeFiniteDouble(unitPricePkr, fallback = 0.0, min = 0.0, max = 100_000_000.0)
+        val safeQty = InputSanitizer.safeFiniteDouble(quantity, fallback = 1.0, min = 0.1, max = 100_000.0)
+        val safeDed = InputSanitizer.safeFiniteDouble(deductionPercent, fallback = 0.0, min = 0.0, max = 90.0)
+        _lotItems.value = _lotItems.value.map { item ->
+            if (item.id == id) {
+                item.copy(
+                    unitPricePkr = safePrice,
+                    quantity = safeQty,
+                    deductionPercent = safeDed,
+                    unit = unit?.trim()?.takeIf { it.isNotBlank() }?.take(24) ?: item.unit
+                )
+            } else {
+                item
+            }
+        }
+    }
+
     fun clearLot() {
         _lotItems.value = emptyList()
     }
@@ -1620,7 +2260,7 @@ class ScrapViewModel : ViewModel() {
     val totalNetPkr: Double
         get() = _lotItems.value.sumOf { InputSanitizer.safeFiniteDouble(it.netTotal, fallback = 0.0, min = 0.0, max = 1_000_000_000.0) }
 
-    // Customers Management & POS Invoices
+    // Customers Management, Per-Customer Item Last Rate Memory & POS Invoices
     private val _customers = MutableStateFlow<List<Customer>>(emptyList())
     val customers: StateFlow<List<Customer>> = _customers.asStateFlow()
 
@@ -1630,6 +2270,188 @@ class ScrapViewModel : ViewModel() {
     private val _posInvoices = MutableStateFlow<List<PosInvoice>>(emptyList())
     val posInvoices: StateFlow<List<PosInvoice>> = _posInvoices.asStateFlow()
 
+    private val _customerLastRates = MutableStateFlow<List<CustomerItemRateRecord>>(emptyList())
+    val customerLastRates: StateFlow<List<CustomerItemRateRecord>> = _customerLastRates.asStateFlow()
+
+    private val _autoApplyCustomerLastRate = MutableStateFlow(true)
+    val autoApplyCustomerLastRate: StateFlow<Boolean> = _autoApplyCustomerLastRate.asStateFlow()
+
+    fun setAutoApplyCustomerLastRate(context: Context, enabled: Boolean) {
+        _autoApplyCustomerLastRate.value = enabled
+        PreferencesManager.setAutoApplyCustomerLastRate(context.applicationContext, enabled)
+    }
+
+    private fun normalizeItemRateKey(itemName: String): String {
+        return itemName.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    }
+
+    private fun normalizePhoneKey(phone: String): String {
+        return phone.filter { it.isDigit() }.let { digits ->
+            if (digits.length > 10) digits.takeLast(10) else digits
+        }
+    }
+
+    private fun customerMemoryKey(customer: Customer): String {
+        val cleanId = customer.id.trim()
+        return if (cleanId.isNotBlank()) "id:$cleanId" else "name:${normalizeItemRateKey(customer.name)}"
+    }
+
+    private fun invoiceMatchesCustomer(invoice: PosInvoice, customer: Customer): Boolean {
+        val custPhone = normalizePhoneKey(customer.phone)
+        val invPhone = normalizePhoneKey(invoice.customerPhone)
+        if (custPhone.length >= 7 && invPhone == custPhone) return true
+        return invoice.customerName.trim().equals(customer.name.trim(), ignoreCase = true)
+    }
+
+    private fun recordMatchesCustomer(record: CustomerItemRateRecord, customer: Customer): Boolean {
+        val idKey = customerMemoryKey(customer)
+        if (record.customerKey == idKey) return true
+        val custPhone = normalizePhoneKey(customer.phone)
+        if (custPhone.length >= 7 && record.customerKey == "phone:$custPhone") return true
+        return record.customerKey == "name:${normalizeItemRateKey(customer.name)}"
+    }
+
+    fun getCustomerLastRateForItem(customer: Customer?, itemName: String): CustomerItemRateRecord? {
+        if (!_isAdminMode.value || customer == null) return null
+        val targetKey = normalizeItemRateKey(itemName)
+        if (targetKey.isBlank() || targetKey.startsWith("vip loyalty bonus")) return null
+
+        val storedMatch = _customerLastRates.value
+            .filter { recordMatchesCustomer(it, customer) && it.itemKey == targetKey }
+            .maxByOrNull { it.updatedAt }
+
+        val invoiceMatch = _posInvoices.value
+            .filter { invoiceMatchesCustomer(it, customer) }
+            .sortedByDescending { it.timestamp }
+            .firstNotNullOfOrNull { inv ->
+                inv.items
+                    .lastOrNull {
+                        !it.name.startsWith("VIP Loyalty Bonus") &&
+                            normalizeItemRateKey(it.name) == targetKey &&
+                            it.unitPricePkr > 0.0
+                    }
+                    ?.let { item ->
+                        CustomerItemRateRecord(
+                            customerKey = customerMemoryKey(customer),
+                            itemKey = targetKey,
+                            itemName = item.name,
+                            unit = item.unit,
+                            lastRatePkr = item.unitPricePkr,
+                            lastDeductionPercent = item.deductionPercent,
+                            lastQuantity = item.quantity,
+                            updatedAt = inv.timestamp
+                        )
+                    }
+            }
+
+        return when {
+            storedMatch != null && invoiceMatch != null ->
+                if (storedMatch.updatedAt >= invoiceMatch.updatedAt) storedMatch else invoiceMatch
+            storedMatch != null -> storedMatch
+            else -> invoiceMatch
+        }
+    }
+
+    fun getCustomerRememberedItems(customer: Customer?): List<CustomerItemRateRecord> {
+        if (!_isAdminMode.value || customer == null) return emptyList()
+        val mergedByItem = LinkedHashMap<String, CustomerItemRateRecord>()
+
+        _customerLastRates.value
+            .filter { recordMatchesCustomer(it, customer) && it.lastRatePkr > 0.0 }
+            .sortedByDescending { it.updatedAt }
+            .forEach { rec ->
+                mergedByItem.putIfAbsent(rec.itemKey, rec)
+            }
+
+        _posInvoices.value
+            .filter { invoiceMatchesCustomer(it, customer) }
+            .sortedByDescending { it.timestamp }
+            .forEach { inv ->
+                inv.items.forEach { item ->
+                    if (!item.name.startsWith("VIP Loyalty Bonus") && item.unitPricePkr > 0.0) {
+                        val itemKey = normalizeItemRateKey(item.name)
+                        val existing = mergedByItem[itemKey]
+                        if (existing == null || inv.timestamp > existing.updatedAt) {
+                            mergedByItem[itemKey] = CustomerItemRateRecord(
+                                customerKey = customerMemoryKey(customer),
+                                itemKey = itemKey,
+                                itemName = item.name,
+                                unit = item.unit,
+                                lastRatePkr = item.unitPricePkr,
+                                lastDeductionPercent = item.deductionPercent,
+                                lastQuantity = item.quantity,
+                                updatedAt = inv.timestamp
+                            )
+                        }
+                    }
+                }
+            }
+
+        return mergedByItem.values.sortedByDescending { it.updatedAt }
+    }
+
+    fun applyCustomerLastRatesToCurrentLot(customer: Customer?): Int {
+        if (!_isAdminMode.value || customer == null) return 0
+        var updatedCount = 0
+        _lotItems.value = _lotItems.value.map { item ->
+            if (item.name.startsWith("VIP Loyalty Bonus")) return@map item
+            val remembered = getCustomerLastRateForItem(customer, item.name)
+            if (remembered != null && remembered.lastRatePkr > 0.0 &&
+                kotlin.math.abs(remembered.lastRatePkr - item.unitPricePkr) > 0.01
+            ) {
+                updatedCount++
+                item.copy(
+                    unitPricePkr = remembered.lastRatePkr,
+                    notes = "Customer Last Rate"
+                )
+            } else {
+                item
+            }
+        }
+        return updatedCount
+    }
+
+    private fun recordCustomerItemRates(
+        context: Context,
+        customer: Customer,
+        items: List<ScrapLotItem>,
+        timestamp: Long
+    ) {
+        if (!_isAdminMode.value) return
+        val custKey = customerMemoryKey(customer)
+        val validItems = items.filter {
+            !it.name.startsWith("VIP Loyalty Bonus") &&
+                it.name.isNotBlank() &&
+                it.unitPricePkr.isFinite() &&
+                it.unitPricePkr > 0.0
+        }
+        if (validItems.isEmpty()) return
+
+        val mutable = _customerLastRates.value.toMutableList()
+        validItems.forEach { item ->
+            val itemKey = normalizeItemRateKey(item.name)
+            mutable.removeAll {
+                recordMatchesCustomer(it, customer) && it.itemKey == itemKey
+            }
+            mutable.add(
+                0,
+                CustomerItemRateRecord(
+                    customerKey = custKey,
+                    itemKey = itemKey,
+                    itemName = item.name.trim(),
+                    unit = item.unit.trim().ifBlank { "Piece" },
+                    lastRatePkr = InputSanitizer.safeFiniteDouble(item.unitPricePkr, fallback = 0.0, min = 0.0, max = 100_000_000.0),
+                    lastDeductionPercent = InputSanitizer.safeFiniteDouble(item.deductionPercent, fallback = 0.0, min = 0.0, max = 90.0),
+                    lastQuantity = InputSanitizer.safeFiniteDouble(item.quantity, fallback = 1.0, min = 0.1, max = 100_000.0),
+                    updatedAt = timestamp
+                )
+            )
+        }
+        val trimmed = mutable.sortedByDescending { it.updatedAt }.take(300)
+        _customerLastRates.value = trimmed
+        PreferencesManager.saveCustomerLastRates(context.applicationContext, trimmed)
+    }
+
     fun loadCustomers(context: Context) {
         if (_isAdminMode.value) {
             val loaded = PreferencesManager.loadCustomers(context)
@@ -1638,12 +2460,14 @@ class ScrapViewModel : ViewModel() {
                 _selectedCustomer.value = loaded.firstOrNull()
             }
             _posInvoices.value = PreferencesManager.loadInvoices(context)
+            _customerLastRates.value = PreferencesManager.loadCustomerLastRates(context)
             _dispatches.value = PreferencesManager.loadDispatches(context)
             _profitEntries.value = PreferencesManager.loadProfitEntries(context)
         } else {
             _customers.value = emptyList()
             _selectedCustomer.value = null
             _posInvoices.value = emptyList()
+            _customerLastRates.value = emptyList()
             _dispatches.value = emptyList()
             _profitEntries.value = emptyList()
         }
@@ -1707,25 +2531,42 @@ class ScrapViewModel : ViewModel() {
         val net = InputSanitizer.safeFiniteDouble(totalNetPkr)
         val safePaid = InputSanitizer.safeFiniteDouble(amountPaid)
         val balance = (net - safePaid).coerceAtLeast(0.0)
+        val overpayment = (safePaid - net).coerceAtLeast(0.0)
 
-        val invoiceId = "MLK-" + (System.currentTimeMillis() % 1000000) + "-" + (100..999).random()
+        val cust = if (_isAdminMode.value) _selectedCustomer.value else null
+        val prevKhata = (cust?.balanceDuePkr ?: 0.0).let {
+            if (it.isFinite() && it > 0.0) it else 0.0
+        }
+        val updatedTotalKhata = if (cust != null) {
+            (prevKhata + balance - overpayment).coerceAtLeast(0.0)
+        } else {
+            balance
+        }
+
+        val isVerifiedAdmin = _isAdminMode.value
+        val nowMs = System.currentTimeMillis()
+        val idPrefix = if (isVerifiedAdmin) "MLK" else "EST"
+        val invoiceId = "$idPrefix-" + (nowMs % 1000000) + "-" + (100..999).random()
         val invoice = PosInvoice(
             invoiceId = invoiceId,
-            customerName = customerName.ifBlank { "Walk-in Scrap Seller" },
+            customerName = customerName.ifBlank { if (isVerifiedAdmin) "Walk-in Scrap Seller" else "Customer Self-Estimate" },
             customerPhone = customerPhone.ifBlank { "N/A" },
             customerCity = customerCity.ifBlank { "Pakpattan" },
             transactionType = transactionType,
-            paymentStatus = paymentStatus,
-            timestamp = System.currentTimeMillis(),
+            paymentStatus = if (isVerifiedAdmin) paymentStatus else "Unverified Estimate (اندازہ)",
+            timestamp = nowMs,
             items = currentItems,
             grossTotalPkr = gross,
             totalDeductionPkr = ded,
             netPayablePkr = net,
             amountPaidPkr = safePaid,
-            balanceDuePkr = balance
+            balanceDuePkr = balance,
+            previousKhataBalancePkr = prevKhata,
+            totalKhataBalancePkr = updatedTotalKhata,
+            isAdminVerified = isVerifiedAdmin
         )
 
-        if (_isAdminMode.value) {
+        if (isVerifiedAdmin) {
             val invList = _posInvoices.value.toMutableList()
             invList.add(0, invoice)
             _posInvoices.value = invList
@@ -1738,26 +2579,43 @@ class ScrapViewModel : ViewModel() {
                 }
             }
 
-            val cust = _selectedCustomer.value
             if (cust != null) {
+                recordCustomerItemRates(context, cust, currentItems, nowMs)
                 val updatedCust = cust.copy(
                     totalPurchasedPkr = cust.totalPurchasedPkr + net,
-                    balanceDuePkr = cust.balanceDuePkr + balance
+                    balanceDuePkr = updatedTotalKhata
                 )
                 addOrUpdateCustomer(context, updatedCust)
             }
+        } else if (net > 0.0) {
+            PreferencesManager.recordEstimateOrShareActivity(context.applicationContext, net)
+            recordAppLaunch(context.applicationContext, force = true)
         }
 
         return invoice
     }
 
     fun shareInvoiceSlipWhatsApp(context: Context, invoice: PosInvoice, toPhone: String? = null) {
+        val isOfficial = invoice.isOfficialVerified()
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+        val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+        val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
         val sb = StringBuilder()
-        sb.append("🧾 *MALIK MOBILE IC SCRAP DEALERS - POS BILL*\n")
-        sb.append("📍 *Location:* ${ScrapRepository.DEALER_LOCATION}\n")
-        sb.append("📞 Ali Malik: ${ScrapRepository.DEALER_PHONE_1} | Ali Shan: ${ScrapRepository.DEALER_PHONE_2} | Malik Rizwan: ${ScrapRepository.DEALER_PHONE_3}\n")
+        if (isOfficial) {
+            sb.append("🧾 *${shopName.uppercase(Locale.US)} - VERIFIED POS BILL*\n")
+        } else {
+            sb.append("📝 *CUSTOMER SELF-ESTIMATE SLIP (کچا اندازہ بل)*\n")
+            sb.append("⚠️ *UNVERIFIED ESTIMATE — NOT AN OFFICIAL DEALER BILL*\n")
+        }
+        sb.append("📍 *Location:* $shopLocation\n")
+        sb.append("📞 $o1Name: $o1Phone | $o2Name: $o2Phone | $o3Name: $o3Phone\n")
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-        sb.append("🔹 *Bill No:* ${invoice.invoiceId}\n")
+        sb.append(if (isOfficial) "✅ *Verified Bill No:* ${invoice.invoiceId}\n" else "⚠️ *Estimate Ref:* ${invoice.invoiceId}\n")
         sb.append("👤 *Customer:* ${invoice.customerName} (${invoice.customerCity})\n")
         sb.append("📱 *Phone:* ${invoice.customerPhone}\n")
         sb.append("📌 *Type:* ${invoice.transactionType} | *Payment:* ${invoice.paymentStatus}\n")
@@ -1778,23 +2636,41 @@ class ScrapViewModel : ViewModel() {
         sb.append("✅ *NET PAYABLE: Rs. ${invoice.netPayablePkr.toInt()} PKR*\n")
         sb.append("💵 *Amount Paid: Rs. ${invoice.amountPaidPkr.toInt()} PKR*\n")
         if (invoice.balanceDuePkr > 0) {
-            sb.append("⚠️ *Balance Due (ادھار): Rs. ${invoice.balanceDuePkr.toInt()} PKR*\n")
+            sb.append("⚠️ *Is Bill Ka Udhaar (اس بل کا بقایا): Rs. ${invoice.balanceDuePkr.toInt()} PKR*\n")
+        }
+        if (invoice.previousKhataBalancePkr > 0) {
+            sb.append("📒 *Previous Khata Udhaar (سابقہ ادھار): Rs. ${invoice.previousKhataBalancePkr.toInt()} PKR*\n")
+        }
+        if (invoice.totalKhataBalancePkr > 0) {
+            sb.append("🚨 *TOTAL KHATA BAKAYA (کل بقایا ادھار): Rs. ${invoice.totalKhataBalancePkr.toInt()} PKR*\n")
+        } else if (invoice.previousKhataBalancePkr > 0) {
+            sb.append("🎉 *Khata Status:* ALL CLEAR (مکمل کھاتہ صاف)\n")
         }
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-        sb.append("Shukriya for trading with Malik IC Scrap! Direct Mandi Rates verified.")
+        if (isOfficial) {
+            sb.append("Shukriya for trading with $shopName! Admin Verified Official Bill (${invoice.invoiceId}).")
+        } else {
+            sb.append("⚠️ Note: Yeh sirf customer ka zaati andaza hisab hai — $shopName ke official bill (MLK-...) ke baghair qabil-e-qabool nahi.")
+        }
 
         val targetPhone = resolveWhatsAppNumber(toPhone.orEmpty())
-        openWhatsApp(context, targetPhone, ScrapRepository.DEALER_PHONE_1, sb.toString())
+        openWhatsApp(context, targetPhone, o1Phone, sb.toString())
     }
 
     fun shareCustomerLedgerWhatsApp(context: Context, customer: Customer) {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
         val customerInvoices = _posInvoices.value.filter {
             it.customerName.equals(customer.name, ignoreCase = true) ||
                 (customer.phone.isNotBlank() && customer.phone != "N/A" && it.customerPhone == customer.phone)
         }
         val sb = StringBuilder()
-        sb.append("📒 *MALIK MOBILE IC - CUSTOMER KHATA STATEMENT*\n")
-        sb.append("📍 *Location:* ${ScrapRepository.DEALER_LOCATION}\n")
+        sb.append("📒 *${shopName.uppercase(Locale.US)} - CUSTOMER KHATA STATEMENT*\n")
+        sb.append("📍 *Location:* $shopLocation\n")
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
         sb.append("👤 *Customer:* ${customer.name}\n")
         if (customer.shopName.isNotBlank()) {
@@ -1820,10 +2696,10 @@ class ScrapViewModel : ViewModel() {
             }
         }
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-        sb.append("📞 Contact: Ali Malik (${ScrapRepository.DEALER_PHONE_1}) / Ali Shan (${ScrapRepository.DEALER_PHONE_2})")
+        sb.append("📞 Contact: $o1Name ($o1Phone) / $o2Name ($o2Phone)")
 
         val waNumber = resolveWhatsAppNumber(customer.phone)
-        openWhatsApp(context, waNumber, customer.phone.ifBlank { ScrapRepository.DEALER_PHONE_1 }, sb.toString())
+        openWhatsApp(context, waNumber, customer.phone.ifBlank { o1Phone }, sb.toString())
     }
 
     fun recordCustomerPayment(
@@ -1851,10 +2727,16 @@ class ScrapViewModel : ViewModel() {
         ).show()
 
         if (sendWhatsAppReceipt) {
+            val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+            val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+            val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+            val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+            val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+            val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
             val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
             val sb = StringBuilder()
-            sb.append("💵 *MALIK MOBILE IC - UDHAAR WASOOLI RECEIPT*\n")
-            sb.append("📍 *Location:* ${ScrapRepository.DEALER_LOCATION}\n")
+            sb.append("💵 *${shopName.uppercase(Locale.US)} - UDHAAR WASOOLI RECEIPT*\n")
+            sb.append("📍 *Location:* $shopLocation\n")
             sb.append("🗓️ *Date:* $dateStr\n")
             sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
             sb.append("👤 *Customer:* ${customer.name}\n")
@@ -1872,51 +2754,68 @@ class ScrapViewModel : ViewModel() {
                 sb.append("🎉 *Balance Status:* ALL CLEAR (مکمل کھاتہ صاف)\n")
             }
             sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-            sb.append("Shukriya! Ali Malik (${ScrapRepository.DEALER_PHONE_1}) | Ali Shan (${ScrapRepository.DEALER_PHONE_2})")
+            sb.append("Shukriya! $o1Name ($o1Phone) | $o2Name ($o2Phone)")
 
             val waNumber = resolveWhatsAppNumber(customer.phone)
-            openWhatsApp(context, waNumber, customer.phone.ifBlank { ScrapRepository.DEALER_PHONE_1 }, sb.toString())
+            openWhatsApp(context, waNumber, customer.phone.ifBlank { o1Phone }, sb.toString())
         }
     }
 
     private fun resolveWhatsAppNumber(phone: String): String {
-        return InputSanitizer.normalizeWhatsAppNumber(phone, ScrapRepository.DEALER_WHATSAPP_1)
+        val fallbackWa = ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
+        return InputSanitizer.normalizeWhatsAppNumber(phone, fallbackWa)
     }
 
 
-    // External Dealer Integrations (Malik Mobile IC Scrap Dealers - Ali Malik & Ali Shan)
+    // External Dealer Integrations (Dynamic Partner Contacts)
     fun contactAliMalikWhatsApp(context: Context, customMessage: String? = null) {
-        val defaultMsg = "Assalam-o-Alaikum Ali Malik bhai (Malik Mobile IC Scrap Dealers),\n\nI am contacting you regarding mobile scrap boards & IC rates at Eid Gah Road, Pakpattan. Please provide today's best purchasing quotation."
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o1Wa = ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
+        val defaultMsg = "Assalam-o-Alaikum $o1Name bhai ($shopName),\n\nI am contacting you regarding mobile scrap boards & IC rates at $shopLocation. Please provide today's best purchasing quotation."
         val message = customMessage ?: defaultMsg
-        openWhatsApp(context, ScrapRepository.DEALER_WHATSAPP_1, ScrapRepository.DEALER_PHONE_1, message)
+        openWhatsApp(context, o1Wa, o1Phone, message)
     }
 
     fun dialAliMalik(context: Context) {
-        dialPhone(context, ScrapRepository.DEALER_PHONE_1)
+        dialPhone(context, ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 })
     }
 
     fun contactAliShanWhatsApp(context: Context, customMessage: String? = null) {
-        val defaultMsg = "Assalam-o-Alaikum Ali Shan bhai (Malik Mobile IC Scrap Dealers),\n\nI am contacting you regarding mobile scrap boards & IC rates at Eid Gah Road, Pakpattan. Please provide today's best purchasing quotation."
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+        val o2Wa = ScrapRepository.dealerWhatsapp2.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_2 }
+        val defaultMsg = "Assalam-o-Alaikum $o2Name bhai ($shopName),\n\nI am contacting you regarding mobile scrap boards & IC rates at $shopLocation. Please provide today's best purchasing quotation."
         val message = customMessage ?: defaultMsg
-        openWhatsApp(context, ScrapRepository.DEALER_WHATSAPP_2, ScrapRepository.DEALER_PHONE_2, message)
+        openWhatsApp(context, o2Wa, o2Phone, message)
     }
 
     fun dialAliShan(context: Context) {
-        dialPhone(context, ScrapRepository.DEALER_PHONE_2)
+        dialPhone(context, ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 })
     }
 
     fun contactMalikRizwanWhatsApp(context: Context, customMessage: String? = null) {
-        val defaultMsg = "Assalam-o-Alaikum Malik Rizwan bhai (Malik Mobile IC Scrap Dealers),\n\nI am contacting you regarding mobile scrap boards & IC rates at Eid Gah Road, Pakpattan. Please provide today's best purchasing quotation."
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+        val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
+        val o3Wa = ScrapRepository.dealerWhatsapp3.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_3 }
+        val defaultMsg = "Assalam-o-Alaikum $o3Name bhai ($shopName),\n\nI am contacting you regarding mobile scrap boards & IC rates at $shopLocation. Please provide today's best purchasing quotation."
         val message = customMessage ?: defaultMsg
-        openWhatsApp(context, ScrapRepository.DEALER_WHATSAPP_3, ScrapRepository.DEALER_PHONE_3, message)
+        openWhatsApp(context, o3Wa, o3Phone, message)
     }
 
     fun dialMalikRizwan(context: Context) {
-        dialPhone(context, ScrapRepository.DEALER_PHONE_3)
+        dialPhone(context, ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 })
     }
 
     private fun openWhatsApp(context: Context, whatsappNumber: String, fallbackPhone: String, message: String) {
-        val safeNumber = InputSanitizer.normalizeWhatsAppNumber(whatsappNumber, ScrapRepository.DEALER_WHATSAPP_1)
+        val fallbackWa = ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
+        val safeNumber = InputSanitizer.normalizeWhatsAppNumber(whatsappNumber, fallbackWa)
         try {
             val encoded = URLEncoder.encode(message, StandardCharsets.UTF_8.toString())
             val uri = Uri.parse("https://wa.me/$safeNumber?text=$encoded")
@@ -1949,10 +2848,19 @@ class ScrapViewModel : ViewModel() {
             return
         }
 
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+        val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+        val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
+
         val sb = StringBuilder()
-        sb.append("📋 *MALIK MOBILE IC SCRAP DEALERS*\n")
-        sb.append("📍 *Location:* ${ScrapRepository.DEALER_LOCATION}\n")
-        sb.append("📞 Ali Malik: ${ScrapRepository.DEALER_PHONE_1} | Ali Shan: ${ScrapRepository.DEALER_PHONE_2} | Malik Rizwan: ${ScrapRepository.DEALER_PHONE_3}\n")
+        sb.append("📋 *${shopName.uppercase(Locale.US)}*\n")
+        sb.append("📍 *Location:* $shopLocation\n")
+        sb.append("📞 $o1Name: $o1Phone | $o2Name: $o2Phone | $o3Name: $o3Phone\n")
         sb.append("━━━━━━━━━━━━━━━━━━━\n\n")
 
         items.forEachIndexed { index, item ->
@@ -1968,7 +2876,12 @@ class ScrapViewModel : ViewModel() {
         sb.append("💰 *Gross Total: Rs. ${totalGrossPkr.toInt()}*\n")
         sb.append("📉 *Total Deductions: Rs. ${totalDeductionPkr.toInt()}*\n")
         sb.append("✅ *NET PAYABLE: Rs. ${totalNetPkr.toInt()} PKR*\n\n")
-        sb.append("Please confirm if you accept this scrap lot for purchase at Eid Gah Road Pakpattan. Thank you!")
+        sb.append("Please confirm if you accept this scrap lot for purchase at $shopLocation. Thank you!")
+
+        if (!_isAdminMode.value && totalNetPkr > 0.0) {
+            PreferencesManager.recordEstimateOrShareActivity(context.applicationContext, totalNetPkr)
+            recordAppLaunch(context.applicationContext, force = true)
+        }
 
         if (toMalikRizwan) {
             contactMalikRizwanWhatsApp(context, sb.toString())
@@ -2087,8 +3000,11 @@ class ScrapViewModel : ViewModel() {
     }
 
     fun shareDispatchBiltyWhatsApp(context: Context, record: DispatchBiltyRecord) {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o1Wa = ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
         val sb = StringBuilder()
-        sb.append("🚚 *MALIK MOBILE IC — DISPATCH & BILTY SLIP*\n")
+        sb.append("🚚 *${shopName.uppercase(Locale.US)} — DISPATCH & BILTY SLIP*\n")
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
         sb.append("📦 *Lot Code:* ${record.lotCode}\n")
         if (record.biltyNumber.isNotBlank()) {
@@ -2108,13 +3024,13 @@ class ScrapViewModel : ViewModel() {
             sb.append("📝 *Note:* ${record.notes}\n")
         }
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-        sb.append("Sent via Malik Mobile IC Scrap Dealers • ${ScrapRepository.DEALER_PHONE_1}")
+        sb.append("Sent via $shopName • $o1Phone")
 
         val targetPhone = InputSanitizer.normalizeWhatsAppNumber(
             record.recipientPhone,
-            ScrapRepository.DEALER_WHATSAPP_1
+            o1Wa
         )
-        openWhatsApp(context, targetPhone, record.recipientPhone.ifBlank { ScrapRepository.DEALER_PHONE_1 }, sb.toString())
+        openWhatsApp(context, targetPhone, record.recipientPhone.ifBlank { o1Phone }, sb.toString())
     }
 
     // Feature 5: Customer Target Rate Watchlist Alerts
@@ -2327,7 +3243,9 @@ class ScrapViewModel : ViewModel() {
         val safeEst = InputSanitizer.safeFiniteDouble(estimatedMidPkr, fallback = 0.0, min = 0.0, max = 50_000_000.0)
         if (safeEst > 0.0) {
             PreferencesManager.addPersonalTradeVolumePkr(appCtx, safeEst)
+            PreferencesManager.recordQuoteActivity(appCtx, safeEst)
             recomputePersonalLoyalty(appCtx)
+            recordAppLaunch(appCtx, force = true)
         }
     }
 
@@ -2350,42 +3268,49 @@ class ScrapViewModel : ViewModel() {
     init {
         viewModelScope.launch(startupExceptionHandler) {
             FirestoreIcRepository.searchResult
-                .catch { t -> android.util.Log.e("ScrapViewModel", "IC search flow error", t) }
                 .collect { result ->
-                    if (result is IcFirestoreSearchResult.Found) {
-                        val liveChip = IcDecoderEngine.applyLiveRates(result.chip)
-                        _decodedChip.value = liveChip
-                        val repo = userDataRepository
-                        if (repo != null && currentFirebaseUser() != null && _isAdminMode.value && liveChip.partNumber.isNotBlank()) {
-                            viewModelScope.launch(startupExceptionHandler) {
-                                repo.saveIcHistory(
-                                    partNumber = liveChip.partNumber,
-                                    manufacturer = liveChip.manufacturer,
-                                    chipType = liveChip.chipType,
-                                    scrapValuePkr = liveChip.scrapValuePkr
-                                )
+                    runCatching {
+                        if (result is IcFirestoreSearchResult.Found) {
+                            val liveChip = IcDecoderEngine.applyLiveRates(result.chip)
+                            _decodedChip.value = liveChip
+                            val repo = userDataRepository
+                            if (repo != null && currentFirebaseUser() != null && _isAdminMode.value && liveChip.partNumber.isNotBlank()) {
+                                viewModelScope.launch(startupExceptionHandler) {
+                                    repo.saveIcHistory(
+                                        partNumber = liveChip.partNumber,
+                                        manufacturer = liveChip.manufacturer,
+                                        chipType = liveChip.chipType,
+                                        scrapValuePkr = liveChip.scrapValuePkr
+                                    )
+                                }
                             }
                         }
+                    }.onFailure { t ->
+                        android.util.Log.e("ScrapViewModel", "IC search flow error", t)
                     }
                 }
         }
         viewModelScope.launch(startupExceptionHandler) {
             ScrapRepository.rates
-                .catch { t -> android.util.Log.e("ScrapViewModel", "Rates flow error", t) }
                 .collect {
                     runCatching {
                         appContextRef?.let { ctx ->
                             evaluatePriceAlerts(ctx)
                             recomputeMarketSignal(ctx)
                         } ?: recomputeMarketSignal(null)
+                    }.onFailure { t ->
+                        android.util.Log.e("ScrapViewModel", "Rates flow error", t)
                     }
                 }
         }
         viewModelScope.launch(startupExceptionHandler) {
             ScrapRepository.remoteReleaseConfig
-                .catch { t -> android.util.Log.e("ScrapViewModel", "Remote config flow error", t) }
                 .collect { config ->
-                    runCatching { evaluateRemoteReleaseUi(appContextRef, config) }
+                    runCatching {
+                        evaluateRemoteReleaseUi(appContextRef, config)
+                    }.onFailure { t ->
+                        android.util.Log.e("ScrapViewModel", "Remote config flow error", t)
+                    }
                 }
         }
     }
@@ -2394,5 +3319,6 @@ class ScrapViewModel : ViewModel() {
         super.onCleared()
         CustomerAnalyticsManager.stopListening()
         CustomerAnalyticsManager.stopHeartbeat()
+        com.example.data.repository.CustomerTargetedOffersManager.stopListeningForCustomerOffers()
     }
 }

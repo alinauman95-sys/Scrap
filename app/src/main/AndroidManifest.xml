@@ -46,7 +46,45 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".ui.QuickIcSearchActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/shortcut_quick_ic_short"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.QuickIcPopup"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <receiver
+            android:name=".widget.QuickIcWidgetProvider"
+            android:exported="true"
+            android:label="@string/shortcut_quick_ic_long">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_REFRESH_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_ic_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".service.QuickIcTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_chip"
+            android:label="@string/tile_quick_ic_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -60,3 +98,4 @@
     </application>
 
 </manifest>
+

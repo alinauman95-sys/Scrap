@@ -4,11 +4,19 @@ import android.content.Context
 import android.util.Log
 import com.example.data.model.DecodedIcChip
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.Locale
@@ -45,8 +53,24 @@ internal sealed class OnlineLookupParseResult {
 object OnlineIcLookupRepository {
 
     private const val TAG = "OnlineIcLookupRepo"
-    private const val MODEL_NAME = "gemini-3.8-flash"
-    private const val TIMEOUT_MS = 45_000L
+    private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
+    private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+    private const val PRIMARY_TIMEOUT_MS = 25_000L
+    private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+    private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+    private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+    private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+        "unavailable",
+        "overloaded",
+        "high demand",
+        "resource exhausted",
+        "resource_exhausted",
+        "quota",
+        "rate limit",
+        "too many requests",
+        "deadline exceeded"
+    )
 
     private val icLookupSchema = Schema.obj(
         properties = mapOf(
@@ -87,15 +111,58 @@ object OnlineIcLookupRepository {
         optionalProperties = listOf("typicalPhones", "description")
     )
 
-    private val model by lazy {
+    private fun createLookupModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
+            modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = icLookupSchema
+                maxOutputTokens = 4096
                 temperature = 0.1f
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
             }
         )
+
+    private val primaryModel by lazy {
+        createLookupModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createLookupModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL)
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase(Locale.ROOT)
+            if ("app check" in message || "appcheck" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { it in message }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary IC lookup timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary IC lookup hit transient error; failing over", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
     private const val MAX_PART_QUERY_LENGTH = 48
@@ -173,7 +240,8 @@ object OnlineIcLookupRepository {
             return OnlineIcLookupResult.Found(
                 chip = savedChip,
                 sourceLabel = "Cloud Database",
-                savedToDatabase = true
+                savedToDatabase = true,
+                syncedToCloud = true
             )
         }
 
@@ -187,11 +255,17 @@ object OnlineIcLookupRepository {
         }
 
         return try {
-            val response = withTimeout(TIMEOUT_MS) {
-                model.generateContent(prompt)
+            val rawText = runWithFallback { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        buffer.append(delta)
+                    }
+                }
+                buffer.toString()
             }
-            val rawText = response.text
-            if (rawText.isNullOrBlank()) {
+            if (rawText.isBlank()) {
                 return OnlineIcLookupResult.Error("Online lookup returned an empty response.")
             }
 
@@ -202,12 +276,11 @@ object OnlineIcLookupRepository {
                         chip = parsed.chip,
                         aliasQuery = cleanQuery
                     )
-                    val cloudSynced = FirestoreIcRepository.saveIcSpecificationSuspend(savedChip)
                     OnlineIcLookupResult.Found(
                         chip = savedChip,
                         sourceLabel = "Online AI Search",
                         savedToDatabase = true,
-                        syncedToCloud = cloudSynced
+                        syncedToCloud = false
                     )
                 }
                 is OnlineLookupParseResult.NotIdentified -> {

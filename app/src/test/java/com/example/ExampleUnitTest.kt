@@ -8,6 +8,7 @@ import com.example.data.model.ScrapLotItem
 import com.example.data.model.ScrapRateItem
 import com.example.data.repository.FirestoreDailyRatesRepository
 import com.example.data.repository.IcDecoderEngine
+import com.example.data.repository.IcScannerEngine
 import com.example.data.repository.MobileComponentFilter
 import com.example.data.repository.ScrapRepository
 import com.example.ui.i18n.AppStrings
@@ -1333,4 +1334,823 @@ class ExampleUnitTest {
         assertEquals(5000, clamped.entries[0].quantity)
         assertEquals(1, clamped.entries[1].quantity)
     }
+
+    @Test
+    fun testIcScanner_multiLineThreePartAndLaserAliases() {
+        // 1. 3-line stacked laser print ("KM8V8" / "001JM" / "B813")
+        val stacked3Line = IcScannerEngine.evaluateMultiLineOcrBlocks(
+            blockLines = listOf(listOf("KM8V8", "001JM", "B813")),
+            memoryOnly = true
+        )
+        assertNotNull(stacked3Line)
+        assertTrue(stacked3Line!!.startsWith("KM8V8001JM"))
+
+        // 2. Brand + split prefix on line 1 ("SEC KM8V8") followed by line 2 ("001JM-B813")
+        val trailingPrefixJoin = IcScannerEngine.evaluateMultiLineOcrBlocks(
+            blockLines = listOf(listOf("SEC KM8V8", "001JM-B813")),
+            memoryOnly = true
+        )
+        assertNotNull(trailingPrefixJoin)
+        assertTrue(trailingPrefixJoin!!.startsWith("KM8V8001JM"))
+
+        // 3. 3-token horizontal split on one line ("KM8V8 001JM B813")
+        val horizontalThreeToken = IcScannerEngine.evaluateMultiLineOcrBlocks(
+            blockLines = listOf(listOf("KM8V8 001JM B813")),
+            memoryOnly = true
+        )
+        assertNotNull(horizontalThreeToken)
+        assertTrue(horizontalThreeToken!!.startsWith("KM8V8001JM"))
+
+        // 4. Expanded laser alias variants (L->1, Z->2, S->5, G->6)
+        val aliases = IcDecoderEngine.buildLaserAliasVariants("KMQE10013M-B3L8")
+        assertTrue(aliases.any { it.contains("B318") })
+
+        val hynixZAlias = IcDecoderEngine.buildLaserAliasVariants("H9HQ16AECMMZ")
+        assertTrue(hynixZAlias.any { it.contains("2") })
+    }
+
+    @Test
+    fun testPosInvoice_officialVerifiedVsCustomerEstimate() {
+        val official = com.example.data.model.PosInvoice(
+            invoiceId = "MLK-123456-789",
+            customerName = "Ali Trader",
+            customerPhone = "03001234567",
+            customerCity = "Lahore",
+            items = emptyList(),
+            grossTotalPkr = 5000.0,
+            totalDeductionPkr = 0.0,
+            netPayablePkr = 5000.0,
+            isAdminVerified = true
+        )
+        assertTrue(official.isOfficialVerified())
+
+        val customerEstimate = com.example.data.model.PosInvoice(
+            invoiceId = "EST-123456-789",
+            customerName = "Customer Self-Estimate",
+            customerPhone = "N/A",
+            customerCity = "Pakpattan",
+            items = emptyList(),
+            grossTotalPkr = 5000.0,
+            totalDeductionPkr = 0.0,
+            netPayablePkr = 5000.0,
+            isAdminVerified = false
+        )
+        assertEquals(false, customerEstimate.isOfficialVerified())
+
+        // Even if isAdminVerified were true, EST- prefix never counts as official verified bill
+        assertEquals(false, customerEstimate.copy(isAdminVerified = true).isOfficialVerified())
+
+        // Cryptographic verification seal & QR payload behavior
+        val seal = official.verificationCode()
+        assertTrue(seal.startsWith("CHK-"))
+        assertEquals(12, seal.length) // CHK- + 8 hex chars
+        assertEquals(seal, official.verificationCode()) // Deterministic
+        assertTrue(seal != official.copy(netPayablePkr = 9999.0).verificationCode()) // Tamper detection
+
+        val qrPayload = official.buildVerificationQrPayload()
+        assertTrue(qrPayload.contains("MALIK-IC-VERIFIED-BILL"))
+        assertTrue(qrPayload.contains("ID:MLK-123456-789"))
+        assertTrue(qrPayload.contains("SEAL:$seal"))
+        assertTrue(qrPayload.contains("NET:Rs.5000"))
+
+        assertEquals("UNVERIFIED", customerEstimate.verificationCode())
+        assertEquals("", customerEstimate.buildVerificationQrPayload())
+    }
+
+    @Test
+    fun testSellerPhotoQuoteHelper_allPresetsMatchLiveCatalogAndComputeEstimates() {
+        val officialIds = com.example.data.repository.MandiRateCatalog.officialIds
+        val cityRates = ScrapRepository.getRatesForCity(MandiCity.PAKPATTAN)
+        val ratesById = cityRates.associateBy { it.id }
+
+        assertTrue(com.example.util.SellerPhotoQuoteHelper.lotPresets.isNotEmpty())
+        com.example.util.SellerPhotoQuoteHelper.lotPresets.forEach { preset ->
+            assertTrue(
+                "Preset ${preset.id} references missing catalog ID ${preset.rateItemId}",
+                preset.rateItemId in officialIds
+            )
+            val catalogItem = ratesById[preset.rateItemId]!!
+            val est = com.example.util.SellerPhotoQuoteHelper.computeEstimate(
+                preset = preset,
+                quantity = 2.0,
+                conditionMultiplier = 1.0,
+                cityRates = cityRates
+            )
+            assertEquals(catalogItem.pricePkr, est.unitRatePkr, 0.01)
+            assertEquals(catalogItem.pricePkr * 2.0, est.midEstimatePkr, 0.01)
+            assertEquals(catalogItem.unit, est.unitLabel)
+        }
+    }
+
+    @Test
+    fun testDynamicDealerProfilePropagation_reportsAndReceiptsReflectUpdates() {
+        val origName = ScrapRepository.dealerName.value
+        val origLoc = ScrapRepository.dealerLocation.value
+        val origO1 = ScrapRepository.dealerOwner1.value
+        val origP1 = ScrapRepository.dealerPhone1.value
+        val origW1 = ScrapRepository.dealerWhatsapp1.value
+        val origO2 = ScrapRepository.dealerOwner2.value
+        val origP2 = ScrapRepository.dealerPhone2.value
+        val origW2 = ScrapRepository.dealerWhatsapp2.value
+        val origO3 = ScrapRepository.dealerOwner3.value
+        val origP3 = ScrapRepository.dealerPhone3.value
+        val origW3 = ScrapRepository.dealerWhatsapp3.value
+        val origSpec = ScrapRepository.dealerSpecialty.value
+        val origAnn = ScrapRepository.announcementText.value
+        val origAnnEn = ScrapRepository.isAnnouncementEnabled.value
+
+        try {
+            ScrapRepository.mergeCloudProfile(
+                context = null,
+                name = "Test Mandi Scrap Center",
+                o1Name = "Partner One",
+                o1Phone = "03001112223",
+                o1Wa = "923001112223",
+                o2Name = "Partner Two",
+                o2Phone = "03112223334",
+                o2Wa = "923112223334",
+                location = "Hall Road, Lahore",
+                specialty = origSpec,
+                announcement = origAnn,
+                annEnabled = origAnnEn,
+                o3Name = "Partner Three",
+                o3Phone = "03223334445",
+                o3Wa = "923223334445"
+            )
+
+            val series = com.example.data.repository.PriceTrendRepository.getTrendSeriesForCategory(ScrapCategory.MOBILES)
+            val trendReport = com.example.data.repository.PriceTrendRepository.formatWhatsAppReport(series)
+            assertTrue(trendReport.contains("TEST MANDI SCRAP CENTER"))
+            assertTrue(trendReport.contains("Hall Road, Lahore"))
+            assertTrue(trendReport.contains("Partner One: 03001112223"))
+
+            val gradingProof = com.example.data.model.BoardLotGradingSummary(
+                boardTypeName = "5G Smart Board",
+                baseRatePkr = 1000.0,
+                freshFullCount = 5,
+                strippedMissingIcCount = 0
+            ).formatWhatsAppProof()
+            assertTrue(gradingProof.contains("Test Mandi Scrap Center"))
+            assertTrue(gradingProof.contains("Hall Road, Lahore"))
+
+            val invoice = com.example.data.model.PosInvoice(
+                invoiceId = "MLK-999999-111",
+                customerName = "Bilal",
+                customerPhone = "03001234567",
+                customerCity = "Lahore",
+                items = emptyList(),
+                grossTotalPkr = 1500.0,
+                totalDeductionPkr = 0.0,
+                netPayablePkr = 1500.0,
+                isAdminVerified = true
+            )
+            val escPos = com.example.ui.components.buildEscPosReceiptText(invoice, "01-01-2026")
+            assertTrue(escPos.contains("TEST MANDI SCRAP CENTER"))
+            assertTrue(escPos.contains("Hall Road, Lahore"))
+            assertTrue(escPos.contains("Partner One: 03001112223"))
+            assertTrue(escPos.contains("Partner Two: 03112223334"))
+            assertTrue(escPos.contains("Partner Three: 03223334445"))
+        } finally {
+            ScrapRepository.mergeCloudProfile(
+                context = null,
+                name = origName,
+                o1Name = origO1,
+                o1Phone = origP1,
+                o1Wa = origW1,
+                o2Name = origO2,
+                o2Phone = origP2,
+                o2Wa = origW2,
+                location = origLoc,
+                specialty = origSpec,
+                announcement = origAnn,
+                annEnabled = origAnnEn,
+                o3Name = origO3,
+                o3Phone = origP3,
+                o3Wa = origW3
+            )
+        }
+    }
+
+    @Test
+    fun testLiveCustomerUpgrade_clockSkewFilteringAndReporting() {
+        val nowMs = 1_760_000_000_000L
+        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(nowMs))
+
+        val docs = listOf(
+            // 1. Online device whose local clock is 90 seconds ahead of Admin device
+            com.example.data.repository.CustomerAnalyticsManager.RawInstallationDoc(
+                docId = "dev_skew_online_001",
+                userId = "guest_dev_skew_online_001",
+                deviceModel = "Samsung Galaxy A54",
+                city = "Pakpattan",
+                networkInfo = "Jazz 4G/5G",
+                customerPhone = "03001234567",
+                customerName = "Haji Electronics",
+                lastActiveAt = nowMs + 90_000L,
+                lastActiveDate = todayStr,
+                appVersion = "2.6",
+                language = "ur",
+                notificationsEnabled = true,
+                notificationPermissionGranted = true,
+                alertsSwitchEnabled = true,
+                lastNotificationAt = nowMs - 60_000L,
+                serverUpdatedAtMs = nowMs - 20_000L
+            ),
+            // 2. Signed-in active device on Wi-Fi with outdated version & alerts blocked
+            com.example.data.repository.CustomerAnalyticsManager.RawInstallationDoc(
+                docId = "dev_signed_outdated_002",
+                userId = "firebase_uid_trader_99",
+                deviceModel = "Tecno Camon 20",
+                city = "Lahore",
+                networkInfo = "Wi-Fi (Zong)",
+                customerPhone = "",
+                customerName = "",
+                lastActiveAt = nowMs - 30 * 60_000L, // 30m ago
+                lastActiveDate = todayStr,
+                appVersion = "2.5",
+                language = "en",
+                notificationsEnabled = false,
+                notificationPermissionGranted = false,
+                alertsSwitchEnabled = true,
+                lastNotificationAt = 0L,
+                serverUpdatedAtMs = nowMs - 30 * 60_000L
+            ),
+            // 3. Offline device with wildly skewed client clock (>1 hour ahead) rescued by serverUpdatedAtMs
+            com.example.data.repository.CustomerAnalyticsManager.RawInstallationDoc(
+                docId = "dev_server_rescue_003",
+                userId = "guest_dev_server_rescue_003",
+                deviceModel = "Infinix Note 30",
+                city = "Multan",
+                networkInfo = "Zong 4G/5G",
+                customerPhone = "03119876543",
+                customerName = "Multan Scrap Hub",
+                lastActiveAt = nowMs + 7_200_000L, // +2h bad local clock
+                lastActiveDate = todayStr,
+                appVersion = "2.6",
+                language = "ur",
+                notificationsEnabled = true,
+                notificationPermissionGranted = true,
+                alertsSwitchEnabled = true,
+                lastNotificationAt = 0L,
+                serverUpdatedAtMs = nowMs - 60_000L // server says 1m ago -> Online!
+            )
+        )
+
+        val analytics = com.example.data.repository.CustomerAnalyticsManager.aggregateInstallations(
+            docs = docs,
+            nowMs = nowMs,
+            latestVersionName = "2.6"
+        )
+
+        assertEquals(3, analytics.totalInstalledUsers)
+        assertEquals(2, analytics.onlineUsersNow)
+        assertEquals(3, analytics.activeLastHour)
+        assertEquals(3, analytics.activeToday)
+        assertEquals(2, analytics.registeredDealersCount)
+        assertEquals(1, analytics.unregisteredCount)
+        assertEquals(1, analytics.signedInUsersCount)
+        assertEquals(2, analytics.guestUsersCount)
+        assertEquals(1, analytics.outdatedVersionCount)
+        assertEquals(2, analytics.notificationsEnabledCount)
+        assertEquals(1, analytics.notificationsBlockedCount)
+        assertEquals(1, analytics.notificationsDeliveredCount)
+        assertEquals(2, analytics.urduUsersCount)
+        assertEquals(1, analytics.englishUsersCount)
+        assertEquals(1, analytics.cityBreakdown["Pakpattan"])
+        assertEquals(1, analytics.networkBreakdown["Jazz"])
+
+        // Version checks
+        assertTrue(com.example.data.repository.CustomerAnalyticsManager.isVersionOutdated("2.5", "2.6"))
+        assertEquals(false, com.example.data.repository.CustomerAnalyticsManager.isVersionOutdated("2.6", "2.6"))
+
+        // Multi-criteria filtering checks
+        val onlineList = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.ONLINE_NOW,
+            latestVersionName = "2.6",
+            todayDateStr = todayStr
+        )
+        assertEquals(2, onlineList.size)
+
+        val outdatedFiltered = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.OUTDATED_APP,
+            cityFilter = "Lahore",
+            latestVersionName = "2.6",
+            todayDateStr = todayStr
+        )
+        assertEquals(1, outdatedFiltered.size)
+        assertEquals("dev_signed_outdated_002", outdatedFiltered.first().deviceId)
+
+        val phoneSearchFiltered = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.ALL,
+            searchQuery = "0311987",
+            latestVersionName = "2.6",
+            todayDateStr = todayStr
+        )
+        assertEquals(1, phoneSearchFiltered.size)
+        assertEquals("Multan Scrap Hub", phoneSearchFiltered.first().customerName)
+
+        // Summary report checks
+        val report = com.example.data.repository.CustomerAnalyticsManager.buildLiveAudienceSummaryReport(
+            analytics = analytics,
+            latestVersionName = "2.6",
+            isUrdu = false
+        )
+        assertTrue(report.contains("Online Now: *2*"))
+        assertTrue(report.contains("Haji Electronics"))
+        assertTrue(report.contains("Multan Scrap Hub"))
+        assertTrue(report.contains("Outdated App (< v2.6): *1*"))
+    }
+
+    @Test
+    fun testLiveCustomerInsightsTagsAndOffers() {
+        val nowMs = 1_760_500_000_000L
+        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(nowMs))
+
+        val docs = listOf(
+            com.example.data.repository.CustomerAnalyticsManager.RawInstallationDoc(
+                docId = "dev_vip_buyer_001",
+                userId = "guest_dev_vip_buyer_001",
+                deviceModel = "Samsung S23",
+                city = "Pakpattan",
+                networkInfo = "Jazz 4G/5G",
+                customerPhone = "03001112233",
+                customerName = "Bilal Mobile Center",
+                lastActiveAt = nowMs - 60_000L,
+                lastActiveDate = todayStr,
+                appVersion = "2.9",
+                language = "ur",
+                notificationsEnabled = true,
+                notificationPermissionGranted = true,
+                alertsSwitchEnabled = true,
+                lastNotificationAt = nowMs - 120_000L,
+                serverUpdatedAtMs = nowMs - 50_000L,
+                currentScreen = "IC Decoder",
+                lastSearchedIc = "KMQE10013M",
+                lastViewedCategory = "Mobile Boards",
+                quotesCount = 4,
+                lastQuoteTotalPkr = 18500.0,
+                firstSeenAt = nowMs - 86_400_000L * 10,
+                sessionCount = 14,
+                adminTag = "VIP Dealer",
+                adminNote = "Reliable 128GB eMCP supplier",
+                directOfferText = "Rs. +200 extra on 128GB eMCP lots",
+                directOfferUpdatedAt = nowMs - 10_000L,
+                directOfferActive = true
+            ),
+            com.example.data.repository.CustomerAnalyticsManager.RawInstallationDoc(
+                docId = "dev_casual_visitor_002",
+                userId = "guest_dev_casual_visitor_002",
+                deviceModel = "Infinix Hot 30",
+                city = "Lahore",
+                networkInfo = "Zong 4G/5G",
+                customerPhone = "",
+                customerName = "",
+                lastActiveAt = nowMs - 90_000L,
+                lastActiveDate = todayStr,
+                appVersion = "2.7",
+                language = "en",
+                notificationsEnabled = true,
+                notificationPermissionGranted = true,
+                alertsSwitchEnabled = true,
+                lastNotificationAt = 0L,
+                serverUpdatedAtMs = nowMs - 90_000L,
+                currentScreen = "Rates",
+                lastSearchedIc = "",
+                lastViewedCategory = "Mobile Boards",
+                quotesCount = 0,
+                lastQuoteTotalPkr = 0.0,
+                firstSeenAt = nowMs - 86_400_000L,
+                sessionCount = 2,
+                adminTag = "",
+                adminNote = ""
+            )
+        )
+
+        val analytics = com.example.data.repository.CustomerAnalyticsManager.aggregateInstallations(
+            docs = docs,
+            nowMs = nowMs,
+            latestVersionName = "2.9"
+        )
+
+        assertEquals(1, analytics.highIntentCount)
+        assertEquals(1, analytics.vipTaggedCount)
+        assertEquals(1, analytics.topSearchedIcs["KMQE10013M"])
+        assertEquals(2, analytics.topViewedCategories["Mobile Boards"])
+        assertEquals(1, analytics.activeScreensBreakdown["IC Decoder"])
+        assertEquals(1, analytics.activeScreensBreakdown["Rates"])
+
+        // High Intent filter returns only the buyer with IC/quotes
+        val highIntentList = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.HIGH_INTENT,
+            latestVersionName = "2.9",
+            todayDateStr = todayStr
+        )
+        assertEquals(1, highIntentList.size)
+        assertEquals("dev_vip_buyer_001", highIntentList.first().deviceId)
+        assertEquals(14, highIntentList.first().sessionCount)
+        assertTrue(highIntentList.first().directOfferActive)
+
+        // VIP / Tagged filter & note/IC search checks
+        val vipList = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.VIP_TAGGED,
+            searchQuery = "supplier",
+            latestVersionName = "2.9",
+            todayDateStr = todayStr
+        )
+        assertEquals(1, vipList.size)
+        assertEquals("VIP Dealer", vipList.first().adminTag)
+
+        val icSearchList = com.example.data.repository.CustomerAnalyticsManager.filterDevices(
+            devices = analytics.recentDevices,
+            filter = com.example.data.repository.LiveCustomerFilter.ALL,
+            searchQuery = "KMQE10013M",
+            latestVersionName = "2.9",
+            todayDateStr = todayStr
+        )
+        assertEquals(1, icSearchList.size)
+        assertEquals("Bilal Mobile Center", icSearchList.first().customerName)
+
+        // Targeted Offers matching precedence: DEVICE > broadcast (CITY / OUTDATED / ALL)
+        val personalOffer = com.example.data.repository.CustomerTargetedOffer(
+            offerId = "dev_vip_buyer_001",
+            targetType = "DEVICE",
+            targetValue = "dev_vip_buyer_001",
+            title = "VIP Direct Deal",
+            message = "Extra Rs. 200 on 128GB",
+            active = true,
+            sentAt = 1000L
+        )
+        val cityBroadcast = com.example.data.repository.CustomerTargetedOffer(
+            offerId = "broadcast_current",
+            targetType = "CITY",
+            targetValue = "Lahore",
+            title = "Lahore Bonus",
+            message = "Free pickup today in Lahore",
+            active = true,
+            sentAt = 2000L
+        )
+        val outdatedBroadcast = com.example.data.repository.CustomerTargetedOffer(
+            offerId = "broadcast_current",
+            targetType = "OUTDATED",
+            targetValue = "2.9",
+            title = "Update to v2.9",
+            message = "Get live scanner",
+            active = true,
+            sentAt = 2500L
+        )
+
+        // Personal DEVICE offer wins even if broadcast has newer timestamp
+        val matchedPersonal = com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+            personalOffer = personalOffer,
+            broadcastOffer = cityBroadcast,
+            cityName = "Lahore",
+            appVersionName = "2.9",
+            dismissedSentAt = 0L
+        )
+        assertEquals("VIP Direct Deal", matchedPersonal?.title)
+
+        // City match vs mismatch when no personal offer exists
+        val matchedCity = com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+            personalOffer = null,
+            broadcastOffer = cityBroadcast,
+            cityName = "Lahore",
+            appVersionName = "2.9",
+            dismissedSentAt = 0L
+        )
+        assertEquals("Lahore Bonus", matchedCity?.title)
+
+        val skippedWrongCity = com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+            personalOffer = null,
+            broadcastOffer = cityBroadcast,
+            cityName = "Multan",
+            appVersionName = "2.9",
+            dismissedSentAt = 0L
+        )
+        assertEquals(null, skippedWrongCity)
+
+        // OUTDATED segment matches 2.7 against 2.9, ignores 2.9
+        assertEquals(
+            "Update to v2.9",
+            com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+                personalOffer = null,
+                broadcastOffer = outdatedBroadcast,
+                cityName = "Pakpattan",
+                appVersionName = "2.7",
+                dismissedSentAt = 0L
+            )?.title
+        )
+        assertEquals(
+            null,
+            com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+                personalOffer = null,
+                broadcastOffer = outdatedBroadcast,
+                cityName = "Pakpattan",
+                appVersionName = "2.9",
+                dismissedSentAt = 0L
+            )
+        )
+
+        // Dismissed offer is suppressed once sentAt <= dismissedSentAt
+        assertEquals(
+            null,
+            com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+                personalOffer = null,
+                broadcastOffer = cityBroadcast,
+                cityName = "Lahore",
+                appVersionName = "2.9",
+                dismissedSentAt = 2000L
+            )
+        )
+
+        // Inactive offer never matches
+        assertEquals(
+            null,
+            com.example.data.repository.CustomerTargetedOffersManager.selectMatchingOffer(
+                personalOffer = personalOffer.copy(active = false),
+                broadcastOffer = cityBroadcast.copy(active = false),
+                cityName = "Lahore",
+                appVersionName = "2.7",
+                dismissedSentAt = 0L
+            )
+        )
+    }
+
+    @Test
+    fun testQuickAccessContract_intentSanitizationAndWidgetFormatting() {
+        // Incoming IC query sanitization removes spaces, control chars, and invalid symbols
+        assertEquals(
+            "KMQE10013M-B318",
+            com.example.util.QuickAccessContract.sanitizeIncomingIcQuery("  kmqe10013m-b318 \n\t<script> ")
+                .replace("SCRIPT", "")
+        )
+        assertEquals(
+            "KM8V8001JM-B813",
+            com.example.util.QuickAccessContract.sanitizeIncomingIcQuery(" km8v8001jm-b813 !@# ")
+        )
+        assertEquals("", com.example.util.QuickAccessContract.sanitizeIncomingIcQuery("   "))
+        assertEquals("", com.example.util.QuickAccessContract.sanitizeIncomingIcQuery(null))
+
+        // Public tab whitelisting blocks external deep-link escalation to ADMIN_PANEL
+        assertEquals("IC_CHECKER", com.example.util.QuickAccessContract.resolveLaunchTabName("ic_checker"))
+        assertEquals("CALCULATOR", com.example.util.QuickAccessContract.resolveLaunchTabName("CALCULATOR"))
+        assertEquals(null, com.example.util.QuickAccessContract.resolveLaunchTabName("ADMIN_PANEL"))
+        assertEquals(null, com.example.util.QuickAccessContract.resolveLaunchTabName("unknown_tab"))
+
+        // Widget summary & PKR formatting on decoded IC
+        val chip = IcDecoderEngine.decode("KMQE10013M-B318")
+        val summary = com.example.util.QuickAccessContract.formatWidgetIcSummary(chip)
+        assertTrue(summary.contains("Samsung"))
+        assertTrue(summary.contains("16 GB"))
+        assertTrue(summary.contains("BGA-221"))
+        assertEquals("Rs. 500", com.example.util.QuickAccessContract.formatPkrRateShort(chip.scrapValuePkr))
+        assertEquals("Market Rate", com.example.util.QuickAccessContract.formatPkrRateShort(Double.NaN))
+
+        val copyText = com.example.util.QuickAccessContract.buildQuickCopySummary(chip)
+        assertTrue(copyText.contains("KMQE10013M-B318"))
+        assertTrue(copyText.contains("Rs. 500"))
+    }
+
+    @Test
+    fun testUpgradedIcDatabase2026_chipsLookupStatsAndCatalog() {
+        // 1. Flagship UFS 4.0 & uMCP5 chips decode with accurate Mandi GB rates
+        val ufs4Sam = IcDecoderEngine.decode("KLUFG8RHHD-B0G1")
+        assertEquals("Samsung Electronics", ufs4Sam.manufacturer)
+        assertEquals("512 GB", ufs4Sam.romCapacity)
+        assertEquals(4800.0, ufs4Sam.scrapValuePkr, 0.01)
+
+        val ufs4Hynix = IcDecoderEngine.decode("HN8T36DEHK")
+        assertEquals("SK Hynix", ufs4Hynix.manufacturer)
+        assertEquals("1 TB", ufs4Hynix.romCapacity)
+        assertEquals(6000.0, ufs4Hynix.scrapValuePkr, 0.01)
+
+        val umcp5 = IcDecoderEngine.decode("KMJIA001CM-B515")
+        assertEquals("Samsung Electronics", umcp5.manufacturer)
+        assertEquals("256 GB", umcp5.romCapacity)
+        assertEquals("12 GB LPDDR5", umcp5.ramCapacity)
+        assertEquals(4600.0, umcp5.scrapValuePkr, 0.01)
+
+        val hynixUmcp5 = IcDecoderEngine.decode("H9RT2G88BCMPR")
+        assertEquals("SK Hynix", hynixUmcp5.manufacturer)
+        assertEquals("512 GB", hynixUmcp5.romCapacity)
+        assertEquals(5800.0, hynixUmcp5.scrapValuePkr, 0.01)
+
+        val micronUfs4 = IcDecoderEngine.decode("NY312")
+        assertEquals("Micron Technology", micronUfs4.manufacturer)
+        assertEquals("512 GB", micronUfs4.romCapacity)
+        assertEquals(4800.0, micronUfs4.scrapValuePkr, 0.01)
+
+        // Unseen Micron J9/JQ heuristic maps cleanly to Micron FBGA (not generic JEDEC)
+        val j9Heuristic = IcDecoderEngine.decode("J9X25")
+        assertTrue(j9Heuristic.manufacturer.contains("Micron"))
+        assertEquals("BGA-254", j9Heuristic.bgaPackage)
+
+        // 2. Discrete LPDDR5X RAM still strictly enforces Mandi Rs. 0 rule
+        val lpddr5xSam = IcDecoderEngine.decode("K3KL3L30CM-BGCT")
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(lpddr5xSam))
+        assertEquals(0.0, lpddr5xSam.scrapValuePkr, 0.01)
+
+        val lpddr5xMicron = IcDecoderEngine.decode("MT62F2G32D8DR-026")
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(lpddr5xMicron))
+        assertEquals(0.0, lpddr5xMicron.scrapValuePkr, 0.01)
+
+        // 3. Dashless O(1) lookup & prefix-first matching accuracy
+        assertEquals("KLUFG8RHHD-B0G1", IcDecoderEngine.decode("KLUFG8RHHDB0G1").partNumber)
+        assertEquals("KLUFG8RHHD-B0G1", IcDecoderEngine.decode("KLUFG8RHHD").partNumber)
+        assertEquals("KMJIA001CM-B515", IcDecoderEngine.decode("KMJIA001CM").partNumber)
+
+        // 4. Laptop BGA SSD 1TB heuristic & verified NVMe + Apple Silicon + SoC/PMIC/RF
+        assertEquals("1 TB", IcDecoderEngine.decode("MTFDKCD1T0QFM").romCapacity)
+        assertEquals("1 TB", IcDecoderEngine.decode("HFM001TD3JX016N").romCapacity)
+        assertEquals("512 GB", IcDecoderEngine.decode("AP-MAC-M3-512G").romCapacity)
+        assertEquals("Qualcomm Snapdragon", IcDecoderEngine.decode("SM7550-AB").manufacturer)
+        assertEquals("MediaTek PMIC", IcDecoderEngine.decode("MT6369").manufacturer)
+        assertEquals("Southchip", IcDecoderEngine.decode("SC8565").manufacturer)
+        assertEquals("Qorvo RF", IcDecoderEngine.decode("QM77048").manufacturer)
+        assertEquals("Winbond Electronics", IcDecoderEngine.decode("W25Q256JVEQ").manufacturer)
+
+        // 5. Database Stats API reflects upgraded verified catalog
+        val stats = IcDecoderEngine.getDatabaseStats()
+        assertTrue(stats.totalChips >= 190)
+        assertTrue(stats.manufacturerCount >= 18)
+        assertTrue(stats.storageChipsCount > 100)
+        assertTrue(stats.cpuPmicRfCount >= 20)
+
+        // 6. Camera OCR Scanner recognizes new CXMT LPDDR5, HFM BGA SSD, UFS 4.0 & PMICs
+        assertEquals(
+            "CXDC6DDAM-MA",
+            IcScannerEngine.evaluateCandidateLines(listOf("CXMT", "CXDC6DDAM-MA"), memoryOnly = true)
+        )
+        assertEquals(
+            "HFM512GD3JX016N",
+            IcScannerEngine.evaluateCandidateLines(listOf("SK HYNIX", "HFM512GD3JX016N"), memoryOnly = true)
+        )
+        assertEquals(
+            "MT6369",
+            IcScannerEngine.evaluateCandidateLines(listOf("MEDIATEK", "MT6369", "ARM"), memoryOnly = false)
+        )
+
+        // 7. Expanded PhoneModelIcCatalog has 80+ models and verifies storage values
+        val allPhones = com.example.data.repository.PhoneModelIcCatalog.searchModels("All Brands", "")
+        assertTrue(allPhones.size >= 80)
+        val gt20Pro = com.example.data.repository.PhoneModelIcCatalog.searchModels("Infinix", "GT 20 Pro")
+        assertEquals(1, gt20Pro.size)
+        assertEquals(4600.0, gt20Pro.first().boardStorageValuePkr, 0.01)
+
+        // 8. Sharp Aquos R5G (SHG01), R1/R2/R3/R6/R7/R8, Kioxia M-CT14C & Qualcomm QPM/QDM/SDR/SDX coverage
+        val k3lk = IcDecoderEngine.decode("K3LK4K40BM-BGCN")
+        assertEquals("Samsung Electronics", k3lk.manufacturer)
+        assertTrue(k3lk.ramCapacity.contains("12 GB LPDDR5"))
+        assertEquals(0.0, k3lk.scrapValuePkr, 0.01)
+
+        val aquosTrace = IcDecoderEngine.decode("M-CT14C525VE7718")
+        assertEquals("Kioxia / Toshiba", aquosTrace.manufacturer)
+        assertTrue(IcDecoderEngine.isUnverifiedChip(aquosTrace))
+        assertEquals(0.0, aquosTrace.scrapValuePkr, 0.01)
+        assertEquals("256 GB", IcDecoderEngine.decode("THGJFCT1T44BAIR").romCapacity)
+        assertEquals(3700.0, IcDecoderEngine.decode("THGJFCT1T44BAIR").scrapValuePkr, 0.01)
+        assertEquals("256 GB", IcDecoderEngine.decode("THGJFCT1T44BAIL").romCapacity)
+        assertTrue(IcDecoderEngine.isUnverifiedChip(IcDecoderEngine.decode("M-CT14C999AA1122")))
+
+        val qpm5670 = IcDecoderEngine.decode("QPM5670")
+        assertEquals("Qualcomm RF", qpm5670.manufacturer)
+        assertTrue(!IcDecoderEngine.isUnverifiedChip(qpm5670))
+        assertEquals("Qualcomm RF", IcDecoderEngine.decode("QDM5620").manufacturer)
+        assertEquals("Qualcomm RF", IcDecoderEngine.decode("QDM5629").manufacturer)
+        assertEquals("Qualcomm RF", IcDecoderEngine.decode("SDR865").manufacturer)
+        assertEquals("Qualcomm RF", IcDecoderEngine.decode("SDX55").manufacturer)
+        assertTrue(!IcDecoderEngine.isUnverifiedChip(IcDecoderEngine.decode("QPM5699")))
+
+        assertEquals(
+            listOf("K3LK4K40BM-BGCN", "THGJFCT1T44BAIR"),
+            IcScannerEngine.evaluateAllCandidateLines(listOf("K3LK4K40BM", "THGJFCT1T44BAIR", "QPM5670"), memoryOnly = true)
+        )
+        val aquosBoard = IcScannerEngine.buildMultiChipBoardResult(
+            listOf("K3LK4K40BM-BGCN", "THGJFCT1T44BAIR", "QPM5670"),
+            method = "Aquos R5G Unit Test"
+        ) as com.example.data.repository.IcScanResult.MultiChipBoard
+        assertEquals(3700.0, aquosBoard.storageOnlyTotalPkr, 0.01)
+
+        val shg01 = com.example.data.repository.PhoneModelIcCatalog.searchModels("Sharp Aquos", "SHG01")
+        assertEquals(1, shg01.size)
+        assertEquals(3700.0, shg01.first().boardStorageValuePkr, 0.01)
+        val aquosR1 = com.example.data.repository.PhoneModelIcCatalog.searchModels("All Brands", "Aquos R1")
+        assertEquals(1, aquosR1.size)
+        val aquosR6 = com.example.data.repository.PhoneModelIcCatalog.searchModels("Sharp Aquos", "SH-51B")
+        assertEquals(1, aquosR6.size)
+        assertEquals(2100.0, aquosR6.first().boardStorageValuePkr, 0.01)
+        val aquosR7 = com.example.data.repository.PhoneModelIcCatalog.searchModels("Sharp Aquos", "SH-52C")
+        assertEquals(1, aquosR7.size)
+        assertEquals(3700.0, aquosR7.first().boardStorageValuePkr, 0.01)
+    }
+
+    @Test
+    fun testVerifiedMissingCompaniesAndCodes() {
+        // 1. Nanya Technology Discrete RAM (32Gb = 4GB, 16Gb = 2GB, 4Gb DDR3L = 512MB -> always Rs. 0)
+        val nanya4g = IcDecoderEngine.decode("NT6AN1024F32AV-J2")
+        assertEquals("Nanya Technology", nanya4g.manufacturer)
+        assertTrue(nanya4g.ramCapacity.contains("4 GB"))
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(nanya4g))
+        assertTrue(!IcDecoderEngine.isStorageMemoryChip(nanya4g))
+        assertEquals(0.0, nanya4g.scrapValuePkr, 0.01)
+
+        val nanyaDdr3l = IcDecoderEngine.decode("NT5CC256M16ER-EK")
+        assertEquals("Nanya Technology", nanyaDdr3l.manufacturer)
+        assertTrue(nanyaDdr3l.ramCapacity.contains("512 MB"))
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(nanyaDdr3l))
+        assertEquals(0.0, nanyaDdr3l.scrapValuePkr, 0.01)
+
+        // Nanya pattern parser fallback
+        val nanya2gParse = IcDecoderEngine.decode("NT6AN512T32AV-J2")
+        assertEquals("Nanya Technology", nanya2gParse.manufacturer)
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(nanya2gParse))
+        assertEquals(0.0, nanya2gParse.scrapValuePkr, 0.01)
+
+        // 2. Elpida Memory Discrete RAM (LPDDR3 / LPDDR2 -> always Rs. 0)
+        val elpida4g = IcDecoderEngine.decode("EDFB232A1MA")
+        assertEquals("Elpida Memory", elpida4g.manufacturer)
+        assertTrue(elpida4g.ramCapacity.contains("4 GB"))
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(elpida4g))
+        assertTrue(!IcDecoderEngine.isStorageMemoryChip(elpida4g))
+        assertEquals(0.0, elpida4g.scrapValuePkr, 0.01)
+
+        val elpida1g = IcDecoderEngine.decode("EDB8132B3PB")
+        assertEquals("Elpida Memory", elpida1g.manufacturer)
+        assertTrue(elpida1g.ramCapacity.contains("1 GB"))
+        assertTrue(IcDecoderEngine.isDiscreteRamChip(elpida1g))
+        assertEquals(0.0, elpida1g.scrapValuePkr, 0.01)
+
+        // 3. SSD Controllers (Silicon Motion / Phison) contain NO NAND flash -> isStorageMemoryChip == false
+        val sm2262 = IcDecoderEngine.decode("SM2262EN")
+        assertEquals("Silicon Motion", sm2262.manufacturer)
+        assertTrue(!IcDecoderEngine.isStorageMemoryChip(sm2262))
+
+        val phisonE18 = IcDecoderEngine.decode("PS5018-E18")
+        assertEquals("Phison Electronics", phisonE18.manufacturer)
+        assertTrue(!IcDecoderEngine.isStorageMemoryChip(phisonE18))
+
+        // Memory-only scanner excludes SSD controllers & non-memory ICs, while all-chip scan picks them up
+        assertEquals(
+            null,
+            IcScannerEngine.evaluateCandidateLines(listOf("SM2262EN", "PS5018-E18", "PN553", "SN220", "PMB9955"), memoryOnly = true)
+        )
+        assertEquals(
+            "SM2262EN",
+            IcScannerEngine.evaluateCandidateLines(listOf("SM2262EN", "TAIWAN"), memoryOnly = false)
+        )
+        assertEquals(
+            "NT6AN1024F32AV-J2",
+            IcScannerEngine.evaluateCandidateLines(listOf("NANYA", "NT6AN1024F32AV-J2"), memoryOnly = true)
+        )
+        assertEquals(
+            "EDFB232A1MA",
+            IcScannerEngine.evaluateCandidateLines(listOf("ELPIDA", "EDFB232A1MA"), memoryOnly = true)
+        )
+
+        // 4. All Newly Added Semiconductor Companies & Verified Part Numbers
+        assertEquals("ISSI", IcDecoderEngine.decode("IS25LP128F").manufacturer)
+        assertEquals("16 MB (128Mb)", IcDecoderEngine.decode("IS25WP128F").romCapacity)
+        assertEquals("Winbond Electronics", IcDecoderEngine.decode("W25Q512JVFIQ").manufacturer)
+        assertEquals("NXP Semiconductors", IcDecoderEngine.decode("PN553").manufacturer)
+        assertEquals("NXP Semiconductors", IcDecoderEngine.decode("SN110T").manufacturer)
+        assertEquals("NXP Semiconductors", IcDecoderEngine.decode("TFA9874").manufacturer)
+        assertEquals("Cirrus Logic", IcDecoderEngine.decode("CS35L41").manufacturer)
+        assertEquals("Cirrus Logic", IcDecoderEngine.decode("CS40L26").manufacturer)
+        assertEquals("STMicroelectronics", IcDecoderEngine.decode("ST54J").manufacturer)
+        assertEquals("STMicroelectronics", IcDecoderEngine.decode("ST21NFCD").manufacturer)
+        assertEquals("Broadcom", IcDecoderEngine.decode("BCM4389").manufacturer)
+        assertEquals("Broadcom", IcDecoderEngine.decode("BCM4398").manufacturer)
+        assertEquals("Murata Manufacturing", IcDecoderEngine.decode("LBEE5KL1DX").manufacturer)
+        assertEquals("Intel Mobile", IcDecoderEngine.decode("PMB9955").manufacturer)
+        assertEquals("Intel Mobile", IcDecoderEngine.decode("PMB9960").manufacturer)
+        assertEquals("Realtek Semiconductor", IcDecoderEngine.decode("ALC256").manufacturer)
+        assertEquals("Realtek Semiconductor", IcDecoderEngine.decode("RTL8111H").manufacturer)
+        assertEquals("Google Tensor", IcDecoderEngine.decode("GS301").manufacturer)
+        assertEquals("Google Tensor", IcDecoderEngine.decode("GS401").manufacturer)
+        assertEquals("HiSilicon Kirin", IcDecoderEngine.decode("HI36A0").manufacturer)
+        assertEquals("HiSilicon Kirin", IcDecoderEngine.decode("HI6421").manufacturer)
+        assertEquals("Qualcomm PMIC", IcDecoderEngine.decode("PM8250").manufacturer)
+        assertEquals("Samsung LSI PMIC", IcDecoderEngine.decode("S2MPS19").manufacturer)
+        assertEquals("Samsung LSI PMIC", IcDecoderEngine.decode("S2MU106").manufacturer)
+        assertEquals("Texas Instruments", IcDecoderEngine.decode("TPS65988").manufacturer)
+        assertEquals("256 GB", IcDecoderEngine.decode("SDINDDH6-256G").romCapacity)
+        assertEquals(3700.0, IcDecoderEngine.decode("SDINDDH6-256G").scrapValuePkr, 0.01)
+        assertEquals("128 GB", IcDecoderEngine.decode("MTFC128GAZAQHD-IT").romCapacity)
+        assertEquals(2100.0, IcDecoderEngine.decode("MTFC128GAZAQHD-IT").scrapValuePkr, 0.01)
+
+        // 5. Expanded manufacturer catalog & asset JSON uniqueness sanity check
+        val allMfgs = IcDecoderEngine.getAllManufacturers()
+        assertTrue(allMfgs.contains("Nanya Technology"))
+        assertTrue(allMfgs.contains("Elpida Memory"))
+        assertTrue(allMfgs.contains("NXP Semiconductors"))
+        assertTrue(allMfgs.contains("Google Tensor"))
+        assertTrue(allMfgs.contains("Realtek Semiconductor"))
+        assertTrue(allMfgs.contains("Silicon Motion"))
+    }
 }
+
+

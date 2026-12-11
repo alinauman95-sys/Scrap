@@ -187,8 +187,10 @@ data class BoardLotGradingSummary(
         }
 
     fun formatWhatsAppProof(): String {
+        val shopName = com.example.data.repository.ScrapRepository.dealerName.value
+        val shopLocation = com.example.data.repository.ScrapRepository.dealerLocation.value
         return buildString {
-            append("🔍 *MALIK MOBILE IC — DEAD BOARD GRADING SLIP*\n")
+            append("🔍 *${shopName.uppercase()} — DEAD BOARD GRADING SLIP*\n")
             append("━━━━━━━━━━━━━━━━━━━━━━\n")
             append("📱 *Lot Type:* $boardTypeName\n")
             append("💵 *Fresh Full Rate:* Rs. ${baseRatePkr.roundToInt()} / Pc\n\n")
@@ -204,7 +206,7 @@ data class BoardLotGradingSummary(
             append("📊 *Effective Avg Rate:* Rs. ${effectiveAverageRatePkr.roundToInt()} / Pc\n")
             append("💰 *NET LOT PAYOUT: Rs. ${netPayablePkr.roundToInt()} PKR*\n")
             append("━━━━━━━━━━━━━━━━━━━━━━\n")
-            append("Malik Mobile IC Scrap Dealers • Pakpattan Mandi")
+            append("$shopName • $shopLocation")
         }
     }
 }

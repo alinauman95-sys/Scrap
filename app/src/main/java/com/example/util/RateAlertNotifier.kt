@@ -156,6 +156,20 @@ object RateAlertNotifier {
         showNotification(context, 4004, title, body)
     }
 
+    fun notifyTargetedOffer(
+        context: Context,
+        offerTitle: String,
+        offerMessage: String,
+        isUrdu: Boolean = PreferencesManager.getAppLanguage(context) == "ur"
+    ) {
+        if (offerMessage.isBlank() || !PreferencesManager.isPriceAlertsEnabled(context)) return
+        if (!hasNotificationPermission(context)) return
+        val title = offerTitle.trim().ifBlank {
+            if (isUrdu) "⭐ ملک موبائل آئی سی خاص آفر" else "⭐ Special Offer — Malik Mobile IC"
+        }
+        showNotification(context, 4005, title, offerMessage.trim())
+    }
+
     private fun showNotification(
         context: Context,
         notificationId: Int,

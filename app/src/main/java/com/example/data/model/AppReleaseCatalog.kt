@@ -151,12 +151,12 @@ object AppReleaseCatalog {
             titleEn = "Core Offline IC Decoder, Cloud Sync & POS Billing",
             titleUr = "آف لائن آئی سی ڈیکوڈر، کلاؤڈ ریٹس اور پی او ایس بلنگ",
             highlightsEn = listOf(
-                "Offline Datasheet Decoder covering 1,400+ eMCP, uMCP, UFS & eMMC chips",
+                "Offline Datasheet Decoder covering 1,500+ eMCP, uMCP, UFS & eMMC chips",
                 "Verified Google Admin Login with encrypted Khata, 58mm Thermal & PDF receipts",
                 "Live 5-city Mandi rates & bilingual Urdu / English support"
             ),
             highlightsUr = listOf(
-                "1,400 سے زائد میموری آئی سی نمبرز کا آف لائن ڈیٹاشیٹ ڈیکوڈر",
+                "1,500 سے زائد میموری آئی سی نمبرز کا آف لائن ڈیٹاشیٹ ڈیکوڈر",
                 "تصدیق شدہ ایڈمن کھاتہ، 58mm تھرمل پرنٹ اور پی ڈی ایف رسید",
                 "5 شہروں کے لائیو منڈی ریٹس اور مکمل اردو و انگلش انٹرفیس"
             )

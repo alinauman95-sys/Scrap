@@ -328,7 +328,7 @@ object FirestoreRateSyncManager {
                         "dealerName" to ScrapRepository.dealerName.value,
                         "dealerOwner1" to ScrapRepository.dealerOwner1.value,
                         "dealerPhone1" to ScrapRepository.dealerPhone1.value,
-                        "dealerPhone1Wa" to ScrapRepository.DEALER_WHATSAPP_1,
+                        "dealerPhone1Wa" to ScrapRepository.dealerWhatsapp1.value,
                         "dealerOwner2" to ScrapRepository.dealerOwner2.value,
                         "dealerPhone2" to ScrapRepository.dealerPhone2.value,
                         "dealerPhone2Wa" to ScrapRepository.dealerWhatsapp2.value,

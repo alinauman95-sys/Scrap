@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,10 +25,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -70,8 +74,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -97,6 +105,7 @@ import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.ScrapViewModel
 import com.example.util.RateAlertNotifier
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,12 +126,32 @@ fun SettingsBottomSheet(
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val priceAlertsEnabled by viewModel.priceAlertsEnabled.collectAsState()
     val textScaleFactor by viewModel.textScaleFactor.collectAsState()
+    val displayScaleFactor by viewModel.displayScaleFactor.collectAsState()
+    val openInPosByDefault by viewModel.openInPosByDefault.collectAsState()
+    val isQuickBubbleNotifEnabled by viewModel.isQuickBubbleNotifEnabled.collectAsState()
+    val isInAppFloatingBubbleEnabled by viewModel.isInAppFloatingBubbleEnabled.collectAsState()
     val isAdminMode by viewModel.isAdminMode.collectAsState()
     val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
     val hasRemoteUpdate = remoteReleaseConfig.isUpdateAvailable()
+    val dealerName by viewModel.dealerName.collectAsState()
+    val dealerOwner1 by viewModel.dealerOwner1.collectAsState()
+    val dealerPhone1 by viewModel.dealerPhone1.collectAsState()
+    val dealerOwner2 by viewModel.dealerOwner2.collectAsState()
+    val dealerPhone2 by viewModel.dealerPhone2.collectAsState()
+    val dealerOwner3 by viewModel.dealerOwner3.collectAsState()
+    val dealerPhone3 by viewModel.dealerPhone3.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
-    val currentUser = remember { runCatching { Firebase.auth.currentUser }.getOrNull() }
+    var currentUser by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        runCatching { Firebase.auth.addAuthStateListener(listener) }
+        onDispose {
+            runCatching { Firebase.auth.removeAuthStateListener(listener) }
+        }
+    }
 
     var customerName by remember { mutableStateOf(viewModel.getRegisteredCustomerName(context)) }
     var customerPhone by remember { mutableStateOf(viewModel.getRegisteredCustomerPhone(context)) }
@@ -147,6 +176,25 @@ fun SettingsBottomSheet(
             Toast.makeText(
                 context,
                 if (isUrdu) "نوٹیفکیشن اجازت درکار ہے" else "Notification permission required for live alerts",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val quickBubblePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.setQuickBubbleNotifEnabled(granted, context)
+        if (granted) {
+            Toast.makeText(
+                context,
+                if (isUrdu) "فوری سرچ ببل آن ہو گیا!" else "Quick Search Bubble enabled!",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                if (isUrdu) "نوٹیفکیشن اجازت درکار ہے" else "Notification permission required for Quick Bubble",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -425,8 +473,10 @@ fun SettingsBottomSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             // ========================================================
-            // 1B. TEXT SIZE ADJUSTMENT (لکھائی کا سائز بڑھائیں / کم کریں)
+            // 1B. DISPLAY & FONT SIZE (ڈسپلے زوم اور لکھائی کا سائز)
             // ========================================================
+            val isCustomizedScale = kotlin.math.abs(displayScaleFactor - 1.0f) > 0.02f ||
+                kotlin.math.abs(textScaleFactor - 1.0f) > 0.02f
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -434,7 +484,8 @@ fun SettingsBottomSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.TextFields,
@@ -443,29 +494,46 @@ fun SettingsBottomSheet(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = if (isUrdu) "لکھائی کا سائز (Text Size)" else "Text Size",
+                        text = if (isUrdu) "ڈسپلے اور فونٹ سائز (Display & Font)" else "Display & Font Size",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = titleTextColor
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = EmeraldPrimary.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = "${kotlin.math.round(textScaleFactor * 100).toInt()}%",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = EmeraldPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                if (isCustomizedScale) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = EmeraldPrimary.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { viewModel.resetDisplayAndTextSize(context) }
+                            .testTag("settings_display_font_reset")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Reset Display and Font Size",
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isUrdu) "ری سیٹ 100%" else "Reset 100%",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary
+                            )
+                        }
+                    }
                 }
             }
             Text(
-                text = if (isUrdu) "ایپ کی تمام تحریر اور ریٹس کو بڑا یا چھوٹا کریں"
-                       else "Adjust text size across rates, decoder, and calculator",
+                text = if (isUrdu) "ڈسپلے سائز سے بٹن، آئیکن اور اسکرین زوم بدلتا ہے؛ فونٹ سائز سے صرف تحریر بڑی یا چھوٹی ہوتی ہے"
+                       else "Display Size scales icons, cards & screen density; Font Size adjusts text only",
                 fontSize = 11.sp,
                 color = subtitleTextColor,
                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
@@ -483,6 +551,155 @@ fun SettingsBottomSheet(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Display Size (Screen Zoom)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isUrdu) "ڈسپلے سائز (Screen Zoom)" else "Display Size (Screen Zoom)",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = titleTextColor
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EmeraldPrimary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "${kotlin.math.round(displayScaleFactor * 100).toInt()}%",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .testTag("settings_display_size_value")
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.decreaseDisplaySize(context) },
+                            enabled = displayScaleFactor > 0.81f,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("settings_display_size_decrease")
+                        ) {
+                            Text(
+                                text = "−",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isUrdu) "کم جگہ (Compact)" else "Compact",
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Button(
+                            onClick = { viewModel.increaseDisplaySize(context) },
+                            enabled = displayScaleFactor < 1.29f,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("settings_display_size_increase")
+                        ) {
+                            Text(
+                                text = "+",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isUrdu) "بڑا ڈسپلے" else "Zoom In",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val displayPresets = listOf(
+                            0.85f to (if (isUrdu) "85% کم" else "85%"),
+                            1.00f to "100%",
+                            1.15f to "115%",
+                            1.30f to (if (isUrdu) "130% بڑا" else "130% Max")
+                        )
+                        displayPresets.forEach { (presetScale, label) ->
+                            val isSelected = kotlin.math.abs(displayScaleFactor - presetScale) < 0.03f
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) EmeraldPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { viewModel.setDisplayScaleFactor(presetScale, context) }
+                                    .testTag("settings_display_preset_${kotlin.math.round(presetScale * 100).toInt()}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) EmeraldPrimary else titleTextColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = dividerColor, thickness = 1.dp)
+
+                    // Font Size (Text Only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isUrdu) "فونٹ سائز (Font Size)" else "Font Size (Text Only)",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = titleTextColor
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EmeraldPrimary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "${kotlin.math.round(textScaleFactor * 100).toInt()}%",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .testTag("settings_text_size_value")
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -511,7 +728,7 @@ fun SettingsBottomSheet(
 
                         Button(
                             onClick = { viewModel.increaseTextSize(context) },
-                            enabled = textScaleFactor < 1.39f,
+                            enabled = textScaleFactor < 1.54f,
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = EmeraldPrimary,
@@ -538,12 +755,13 @@ fun SettingsBottomSheet(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val presets = listOf(
-                            1.0f to (if (isUrdu) "عام (100%)" else "Normal"),
-                            1.15f to (if (isUrdu) "بڑا (115%)" else "Large"),
-                            1.30f to (if (isUrdu) "بہت بڑا (130%)" else "Extra Large")
+                            1.0f to (if (isUrdu) "100%" else "100%"),
+                            1.20f to (if (isUrdu) "بڑا 120%" else "120%"),
+                            1.35f to (if (isUrdu) "135%" else "135%"),
+                            1.55f to (if (isUrdu) "زیادہ 155%" else "155% Max")
                         )
                         presets.forEach { (presetScale, label) ->
                             val isSelected = kotlin.math.abs(textScaleFactor - presetScale) < 0.04f
@@ -785,6 +1003,170 @@ fun SettingsBottomSheet(
                 tag = "settings_switch_compact_numbers"
             )
 
+            // Switch 4: Open App directly on Billing POS / Lot Hisab
+            SettingsSwitchRow(
+                title = if (isAdminMode) {
+                    if (isUrdu) "ایپ کھولتے ہی فوری بلنگ (POS) کھولیں" else "Direct Billing Screen on Launch"
+                } else {
+                    if (isUrdu) "ایپ کھولتے ہی سیدھا لاٹ حساب کھولیں" else "Open Lot Calculator on Launch"
+                },
+                subtitle = if (isAdminMode) {
+                    if (isUrdu) "ایپ کھلتے ہی سیدھا بلنگ کاؤنٹر اسکرین آئے گی" else "Open POS Billing Counter first when launching app"
+                } else {
+                    if (isUrdu) "ایپ کھلتے ہی سیدھا لاٹ حساب اسکرین آئے گی" else "Open Lot Hisab estimator first when launching app"
+                },
+                checked = openInPosByDefault,
+                isDarkMode = isDarkMode,
+                onCheckedChange = { viewModel.setOpenInPosByDefault(it, context) },
+                tag = "settings_start_in_pos_switch"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = dividerColor, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // ========================================================
+            // 3B. QUICK BUBBLE & HOME SCREEN IC SEARCH WIDGET
+            // ========================================================
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AddToHomeScreen,
+                    contentDescription = null,
+                    tint = EmeraldPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (isUrdu) "فوری ببل اور ہوم اسکرین آئی سی ویجٹ" else "Quick Bubble & Home Screen Widget",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleTextColor
+                )
+            }
+            Text(
+                text = if (isUrdu) {
+                    "بغیر ایپ کھولے ہوم اسکرین یا کسی بھی اسکرین سے فوراً آئی سی سرچ کریں اور ایپ کھولیں۔"
+                } else {
+                    "Search ICs or open Malik Mobile IC anytime from your Home Screen widget, notification bubble, or Quick Settings tile."
+                },
+                fontSize = 11.sp,
+                color = subtitleTextColor,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val pinned = com.example.widget.QuickIcWidgetProvider.pinQuickWidget(context)
+                        Toast.makeText(
+                            context,
+                            if (pinned) {
+                                if (isUrdu) "ہوم اسکرین ویجٹ شامل کرنے کی منظوری دیں" else "Confirm on your Home Screen to add widget!"
+                            } else {
+                                if (isUrdu) "ہوم اسکرین پر خالی جگہ دبا کر 'Malik Mobile IC' ویجٹ لگائیں"
+                                else "Long-press Home Screen -> Widgets -> add 'Malik Mobile IC'"
+                            },
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_pin_widget_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddToHomeScreen,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isUrdu) "ہوم ویجٹ لگائیں" else "Add Home Widget",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        viewModel.closeSettings()
+                        val popupIntent = Intent(context, com.example.ui.QuickIcSearchActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        }
+                        context.startActivity(popupIntent)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_open_quick_ic_popup")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isUrdu) "فوری سرچ پاپ اپ" else "Quick IC Popup",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldPrimary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            SettingsSwitchRow(
+                title = if (isUrdu) "نوٹیفکیشن فوری ببل (ہر جگہ سے)" else "Notification Quick Bubble (Anywhere)",
+                subtitle = if (isUrdu) "نوٹیفکیشن پینل سے فوراً آئی سی سرچ یا ایپ کھولیں" else "Pin quick 'Search IC' & 'Open App' buttons in notification shade",
+                checked = isQuickBubbleNotifEnabled,
+                isDarkMode = isDarkMode,
+                onCheckedChange = { enabled ->
+                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !RateAlertNotifier.hasNotificationPermission(context)
+                    ) {
+                        quickBubblePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.setQuickBubbleNotifEnabled(enabled, context)
+                    }
+                },
+                tag = "settings_quick_bubble_notif_switch"
+            )
+
+            SettingsSwitchRow(
+                title = if (isUrdu) "فلوٹنگ ان-ایپ ببل" else "Floating In-App Bubble",
+                subtitle = if (isUrdu) "ایپ میں کہیں بھی حرکت پذیر ببل سے فوری سرچ و اسکین" else "Draggable floating shortcut inside the app for 1-tap IC lookup",
+                checked = isInAppFloatingBubbleEnabled,
+                isDarkMode = isDarkMode,
+                onCheckedChange = { viewModel.setInAppFloatingBubbleEnabled(it, context) },
+                tag = "settings_inapp_bubble_switch"
+            )
+
+            Text(
+                text = if (isUrdu) {
+                    "💡 ٹپ: فون کا Quick Settings پینل نیچے کھینچ کر 'Quick IC Search' بٹن شامل کریں یا ایپ آئیکن دبا کر رکھیں۔"
+                } else {
+                    "💡 Tip: Pull down Quick Settings to add 'Quick IC Search' tile, or long-press app icon to drag shortcuts."
+                },
+                fontSize = 10.5.sp,
+                color = EmeraldPrimary,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = dividerColor, thickness = 1.dp)
             Spacer(modifier = Modifier.height(14.dp))
@@ -819,6 +1201,16 @@ fun SettingsBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PreferredDealer.values().forEach { dealer ->
                     val isDealerSelected = preferredDealer == dealer
+                    val dynamicTitle = when (dealer) {
+                        PreferredDealer.ALI_MALIK -> dealerOwner1
+                        PreferredDealer.ALI_SHAN -> dealerOwner2
+                        PreferredDealer.MALIK_RIZWAN -> dealerOwner3
+                    }
+                    val dynamicPhone = when (dealer) {
+                        PreferredDealer.ALI_MALIK -> dealerPhone1
+                        PreferredDealer.ALI_SHAN -> dealerPhone2
+                        PreferredDealer.MALIK_RIZWAN -> dealerPhone3
+                    }
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
@@ -834,7 +1226,7 @@ fun SettingsBottomSheet(
                                 viewModel.setPreferredDealer(dealer, context)
                                 Toast.makeText(
                                     context,
-                                    if (isUrdu) "${dealer.urduTitle} کو مرکزی رابطہ بنایا گیا" else "${dealer.title} set as default dealer",
+                                    if (isUrdu) "$dynamicTitle کو مرکزی رابطہ بنایا گیا" else "$dynamicTitle set as default dealer",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -850,21 +1242,21 @@ fun SettingsBottomSheet(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (isUrdu) dealer.urduTitle else dealer.title,
+                                        text = dynamicTitle,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDarkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "• Malik Mobile IC",
+                                        text = "• $dealerName",
                                         fontSize = 10.5.sp,
                                         color = EmeraldPrimary,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Text(
-                                    text = "Phone: ${dealer.phone} (WhatsApp)",
+                                    text = "Phone: $dynamicPhone (WhatsApp)",
                                     fontSize = 11.sp,
                                     color = subtitleTextColor
                                 )
@@ -1074,12 +1466,111 @@ fun SettingsBottomSheet(
                 border = BorderStroke(1.dp, if (isDarkMode) Color(0xFF334155) else Color(0xFFE2E8F0)),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val hasOsNotifPermission = RateAlertNotifier.hasNotificationPermission(context)
+                val alertsFullyActive = hasOsNotifPermission && priceAlertsEnabled
+                val phoneDigitsCount = customerPhone.filter { it.isDigit() }.length
+                val isPhonePotentiallyShort = customerPhone.isNotBlank() && phoneDigitsCount in 1..9
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Live Connection & Alert Readiness Strip for Customer
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (alertsFullyActive) {
+                            EmeraldPrimary.copy(alpha = 0.10f)
+                        } else {
+                            Color(0xFFF59E0B).copy(alpha = 0.12f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (alertsFullyActive) EmeraldPrimary.copy(alpha = 0.35f)
+                            else Color(0xFFF59E0B).copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldPrimary)
+                                    )
+                                    Text(
+                                        text = if (currentUser != null) {
+                                            if (isUrdu) "لائیو گوگل اکاؤنٹ سنک ✓" else "Live Google Sync Active ✓"
+                                        } else {
+                                            if (isUrdu) "لائیو گیسٹ ہارٹ بیٹ فعال ✓" else "Live Guest Heartbeat Active ✓"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldPrimary
+                                    )
+                                }
+                                Text(
+                                    text = "${selectedCity.cityName} • v${BuildConfig.VERSION_NAME}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = subtitleTextColor
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (alertsFullyActive) {
+                                        if (isUrdu) "🔔 لائیو ریٹ الرٹس: آن ہیں" else "🔔 Live Rate Alerts: ON"
+                                    } else {
+                                        if (isUrdu) "🔕 ریٹ الرٹس بند ہیں — آن کریں" else "🔕 Rate Alerts paused — tap to enable"
+                                    },
+                                    fontSize = 10.5.sp,
+                                    color = if (alertsFullyActive) EmeraldPrimary else Color(0xFFD97706),
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (!alertsFullyActive) {
+                                    Text(
+                                        text = if (isUrdu) "آن کریں" else "Enable",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFD97706),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                if (!hasOsNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                } else {
+                                                    viewModel.setPriceAlertsEnabled(true, context)
+                                                }
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("settings_customer_enable_alerts_btn")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = customerName,
                         onValueChange = {
@@ -1104,6 +1595,16 @@ fun SettingsBottomSheet(
                         label = { Text(if (isUrdu) "موبائل یا واٹس ایپ نمبر" else "Mobile / WhatsApp Number", fontSize = 12.sp) },
                         placeholder = { Text("e.g. 03001234567", fontSize = 11.sp) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        isError = isPhonePotentiallyShort,
+                        supportingText = if (isPhonePotentiallyShort) {
+                            {
+                                Text(
+                                    text = if (isUrdu) "مکمل 11 ہندسوں کا نمبر لکھیں (مثلاً 03001234567)" else "Enter complete 11-digit mobile number (e.g. 03001234567)",
+                                    fontSize = 10.sp
+                                )
+                            }
+                        } else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_customer_phone_input"),
@@ -1119,7 +1620,7 @@ fun SettingsBottomSheet(
                                 if (currentUser != null) {
                                     if (isUrdu) "پروفائل اور نمبر لائیو سنک ہو گیا!" else "Profile saved & synced live!"
                                 } else {
-                                    if (isUrdu) "نمبر محفوظ ہو گیا! لائیو لسٹ کے لیے نیچے گوگل کنیکٹ کریں" else "Saved locally! Tap Google Connect below for Live Sync"
+                                    if (isUrdu) "نمبر محفوظ ہو گیا اور ملک آئی سی لائیو سسٹم میں اپڈیٹ ہو گیا ✓" else "Saved & synced live with Malik IC ✓"
                                 },
                                 Toast.LENGTH_SHORT
                             ).show()
@@ -1144,6 +1645,35 @@ fun SettingsBottomSheet(
                             },
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // 1-Tap Direct WhatsApp Dealer Card Registration
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.updateCustomerRegistration(context, customerName, customerPhone)
+                            isSavedSuccess = true
+                            viewModel.shareCustomerSelfRegistrationWhatsApp(context, customerName, customerPhone)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF16A34A)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_customer_whatsapp_share_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            contentDescription = "Send Registration on WhatsApp",
+                            tint = Color(0xFF16A34A),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isUrdu) "میری تفصیل واٹس ایپ پر بھیجیں" else "Send My Info on WhatsApp",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF16A34A)
                         )
                     }
 
@@ -1176,7 +1706,7 @@ fun SettingsBottomSheet(
                                         color = EmeraldPrimary
                                     )
                                     Text(
-                                        text = currentUser.email ?: "Google Synced",
+                                        text = currentUser?.email ?: "Google Synced",
                                         fontSize = 10.sp,
                                         color = subtitleTextColor
                                     )
@@ -1205,7 +1735,7 @@ fun SettingsBottomSheet(
                                     onAuthSuccess = {
                                         isCustomerConnecting = false
                                         viewModel.updateCustomerRegistration(context, customerName, customerPhone)
-                                        viewModel.recordAppLaunch(context)
+                                        viewModel.recordAppLaunch(context, force = true)
                                         isSavedSuccess = true
                                         Toast.makeText(
                                             context,
@@ -1416,37 +1946,39 @@ fun SettingsBottomSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            // ========================================================
+            // 9. ADMIN CONTROL PANEL SHORTCUT (Visible only when Admin is signed in)
+            // ========================================================
+            if (isAdminMode) {
+                Spacer(modifier = Modifier.height(10.dp))
 
-            // ========================================================
-            // 9. ADMIN CONTROL PANEL SHORTCUT
-            // ========================================================
-            Button(
-                onClick = {
-                    viewModel.closeSettings()
-                    viewModel.navigateToAdminPanel()
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isAdminMode) EmeraldPrimary else (if (isDarkMode) Color(0xFF1E293B) else Color(0xFF0F172A)),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("settings_open_admin_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AdminPanelSettings,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isUrdu) "مکمل ایڈمن کنٹرول سنٹر کھولیں" else "Open Full Admin Control Center",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = {
+                        viewModel.closeSettings()
+                        viewModel.navigateToAdminPanel()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("settings_open_admin_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AdminPanelSettings,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isUrdu) "مکمل ایڈمن کنٹرول سنٹر کھولیں" else "Open Full Admin Control Center",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -1523,6 +2055,8 @@ fun SettingsBottomSheet(
                             }
                         }
 
+                        var versionTapCount by remember { mutableIntStateOf(0) }
+                        var lastVersionTapMs by remember { mutableLongStateOf(0L) }
                         Surface(
                             color = if (hasRemoteUpdate) Color(0xFFF59E0B).copy(alpha = 0.16f) else EmeraldPrimary.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp),
@@ -1530,7 +2064,21 @@ fun SettingsBottomSheet(
                                 1.dp,
                                 if (hasRemoteUpdate) Color(0xFFF59E0B) else EmeraldPrimary.copy(alpha = 0.35f)
                             ),
-                            modifier = Modifier.testTag("settings_app_version_badge")
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (!isAdminMode) {
+                                        val now = System.currentTimeMillis()
+                                        versionTapCount = if (now - lastVersionTapMs < 1500L) versionTapCount + 1 else 1
+                                        lastVersionTapMs = now
+                                        if (versionTapCount >= 5) {
+                                            versionTapCount = 0
+                                            viewModel.closeSettings()
+                                            viewModel.requestAdminAccess()
+                                        }
+                                    }
+                                }
+                                .testTag("settings_app_version_badge")
                         ) {
                             Text(
                                 text = if (hasRemoteUpdate) {

@@ -171,6 +171,7 @@ fun RatesScreen(
     val showWhatsNewBanner by viewModel.showWhatsNewBanner.collectAsState()
     val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
     val showRemoteUpdateBanner by viewModel.showRemoteUpdateBanner.collectAsState()
+    val activeCustomerOffer by viewModel.activeCustomerOffer.collectAsState()
 
     val filteredRates = remember(selectedCity, selectedCategory, searchQuery, favorites, onlyFavorites, allRatesList, sortOrder) {
         viewModel.getFilteredRates()
@@ -292,7 +293,7 @@ fun RatesScreen(
                                         onClick = { viewModel.openRemoteUpdateDialog() },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = EmeraldPrimary,
-                                            contentColor = PureWhite
+                                            contentColor = Color.White
                                         ),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                         shape = RoundedCornerShape(8.dp),
@@ -406,6 +407,93 @@ fun RatesScreen(
                         }
                     }
 
+                    // Targeted Special Rate Offer Banner (sent from Admin Live Customers)
+                    AnimatedVisibility(
+                        visible = activeCustomerOffer != null,
+                        enter = FastMotion.fastFadeScaleIn(),
+                        exit = FastMotion.fastFadeScaleOut()
+                    ) {
+                        activeCustomerOffer?.let { offer ->
+                            val isDirectPersonal = offer.targetType.equals("DEVICE", ignoreCase = true)
+                            val accentBg = if (isDirectPersonal) Color(0xFFD97706) else Color(0xFF0284C7)
+                            Column {
+                                Surface(
+                                    color = accentBg.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.2.dp, accentBg.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("targeted_customer_offer_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = "Special Dealer Offer",
+                                            tint = accentBg,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isDirectPersonal) {
+                                                    if (isUrdu) "⭐ آپ کے لیے خاص آفر: ${offer.title}" else "⭐ PERSONAL OFFER: ${offer.title}"
+                                                } else {
+                                                    "🎯 ${offer.title}"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = accentBg,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = offer.message,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { viewModel.replyTargetedOfferWhatsApp(context, offer) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF16A34A),
+                                                contentColor = Color.White
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("targeted_offer_reply_btn")
+                                        ) {
+                                            Text(
+                                                text = if (isUrdu) "رابطہ" else "Accept",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.dismissTargetedCustomerOffer(context, offer) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("dismiss_targeted_offer_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = if (isUrdu) "بند کریں" else "Dismiss Offer",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                    }
+
                     // Persistent Live Mandi Bulletin & Urgent Buying Strip
                     AnimatedVisibility(
                         visible = isBroadcastVisible && announcementText.isNotBlank(),
@@ -437,12 +525,12 @@ fun RatesScreen(
                                             text = if (isUrdu) "📢 لائیو منڈی بلیٹن" else "📢 MANDI BULLETIN",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Black,
-                                            color = GoldAccent
+                                            color = Color(0xFFFEF08A)
                                         )
                                         Text(
                                             text = announcementText,
                                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = Color.White,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -459,7 +547,7 @@ fun RatesScreen(
                                             text = if (isUrdu) "مال بیچیں" else "Sell Lot",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = GoldAccent
+                                            color = Color(0xFFFEF08A)
                                         )
                                     }
                                     IconButton(
@@ -731,69 +819,61 @@ fun RatesScreen(
                         Icon(
                             imageVector = if (onlyFavorites) Icons.Default.Star else Icons.Outlined.StarBorder,
                             contentDescription = "Favorites",
-                            tint = if (onlyFavorites) PureWhite else TextMutedDark
+                            tint = if (onlyFavorites) Color.White else TextMutedDark
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    if (isAdminMode) {
+                        Spacer(modifier = Modifier.width(6.dp))
 
-                    // Admin Rate Update Mode Button (Google Sign-In gated for Admin only)
-                    Box {
-                        IconButton(
-                            onClick = {
-                                if (isAdminMode) {
-                                    showAdminActionMenu = true
-                                } else {
-                                    viewModel.requestAdminAccess()
-                                }
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isAdminMode) EmeraldPrimary else GlassCardBg)
-                                .border(
-                                    1.dp,
-                                    if (isAdminMode) EmeraldPrimary else GlassCardBorder,
-                                    RoundedCornerShape(12.dp)
+                        // Admin Rate Update Mode Button (Visible only when Admin is signed in)
+                        Box {
+                            IconButton(
+                                onClick = { showAdminActionMenu = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(EmeraldPrimary)
+                                    .border(1.dp, EmeraldPrimary, RoundedCornerShape(12.dp))
+                                    .testTag("admin_rate_edit_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LockOpen,
+                                    contentDescription = "Dealer Rate Editor",
+                                    tint = Color.White
                                 )
-                                .testTag("admin_rate_edit_button")
-                        ) {
-                            Icon(
-                                imageVector = if (isAdminMode) Icons.Default.LockOpen else Icons.Default.AdminPanelSettings,
-                                contentDescription = "Dealer Rate Editor",
-                                tint = if (isAdminMode) PureWhite else NeonMint
-                            )
-                        }
+                            }
 
-                        DropdownMenu(
-                            expanded = showAdminActionMenu,
-                            onDismissRequest = { showAdminActionMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Admin Control Center (ایڈمن سیٹنگز)") },
-                                leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, tint = EmeraldPrimary) },
-                                onClick = {
-                                    showAdminActionMenu = false
-                                    viewModel.navigateToAdminPanel()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Add New Scrap Item (نیا آئٹم)") },
-                                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, tint = EmeraldPrimary) },
-                                onClick = {
-                                    showAdminActionMenu = false
-                                    showAddRateDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Sign Out & Lock Admin (لاگ آؤٹ کریں)") },
-                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = RateDownRed) },
-                                onClick = {
-                                    showAdminActionMenu = false
-                                    viewModel.lockAdminMode(context, credentialManager, coroutineScope)
-                                    Toast.makeText(context, "Admin signed out & locked.", Toast.LENGTH_SHORT).show()
-                                }
-                            )
+                            DropdownMenu(
+                                expanded = showAdminActionMenu,
+                                onDismissRequest = { showAdminActionMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Admin Control Center (ایڈمن سیٹنگز)") },
+                                    leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, tint = EmeraldPrimary) },
+                                    onClick = {
+                                        showAdminActionMenu = false
+                                        viewModel.navigateToAdminPanel()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Add New Scrap Item (نیا آئٹم)") },
+                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, tint = EmeraldPrimary) },
+                                    onClick = {
+                                        showAdminActionMenu = false
+                                        showAddRateDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Sign Out & Lock Admin (لاگ آؤٹ کریں)") },
+                                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = RateDownRed) },
+                                    onClick = {
+                                        showAdminActionMenu = false
+                                        viewModel.lockAdminMode(context, credentialManager, coroutineScope)
+                                        Toast.makeText(context, "Admin signed out & locked.", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -1846,7 +1926,7 @@ fun MarketStatusGaugeHero(
                             fontSize = 11.sp,
                             letterSpacing = 0.5.sp
                         ),
-                        color = PureWhite
+                        color = Color.White
                     )
                     Text(
                         text = "READY",

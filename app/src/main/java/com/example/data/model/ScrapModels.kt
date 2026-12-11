@@ -112,6 +112,17 @@ data class Customer(
     val notes: String = ""
 )
 
+data class CustomerItemRateRecord(
+    val customerKey: String,
+    val itemKey: String,
+    val itemName: String,
+    val unit: String = "Piece",
+    val lastRatePkr: Double,
+    val lastDeductionPercent: Double = 0.0,
+    val lastQuantity: Double = 1.0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 data class PosInvoice(
     val invoiceId: String,
     val customerName: String,
@@ -125,8 +136,48 @@ data class PosInvoice(
     val totalDeductionPkr: Double,
     val netPayablePkr: Double,
     val amountPaidPkr: Double = netPayablePkr,
-    val balanceDuePkr: Double = 0.0
-)
+    val balanceDuePkr: Double = 0.0,
+    val previousKhataBalancePkr: Double = 0.0,
+    val totalKhataBalancePkr: Double = balanceDuePkr,
+    val isAdminVerified: Boolean = true
+) {
+    fun isOfficialVerified(): Boolean =
+        isAdminVerified && !invoiceId.startsWith("EST-", ignoreCase = true)
+
+    fun verificationCode(): String {
+        if (!isOfficialVerified()) return "UNVERIFIED"
+        val canonical = listOf(
+            invoiceId.trim(),
+            customerName.trim(),
+            netPayablePkr.toInt().toString(),
+            amountPaidPkr.toInt().toString(),
+            totalKhataBalancePkr.toInt().toString(),
+            timestamp.toString()
+        ).joinToString("|")
+        return try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+            val hex = digest.take(4).joinToString("") { "%02X".format(it) }
+            "CHK-$hex"
+        } catch (_: Exception) {
+            val code = kotlin.math.abs(canonical.hashCode()).toString(16).uppercase().padStart(6, '0').take(6)
+            "CHK-$code"
+        }
+    }
+
+    fun buildVerificationQrPayload(): String {
+        if (!isOfficialVerified()) return ""
+        return buildString {
+            append("MALIK-IC-VERIFIED-BILL\n")
+            append("ID:").append(invoiceId.trim()).append('\n')
+            append("SEAL:").append(verificationCode()).append('\n')
+            append("CUST:").append(customerName.trim().take(36)).append('\n')
+            append("NET:Rs.").append(netPayablePkr.toInt()).append('\n')
+            append("PAID:Rs.").append(amountPaidPkr.toInt()).append('\n')
+            append("KHATA:Rs.").append(totalKhataBalancePkr.toInt())
+        }
+    }
+}
 
 data class PcbMetalGrade(
     val id: String,

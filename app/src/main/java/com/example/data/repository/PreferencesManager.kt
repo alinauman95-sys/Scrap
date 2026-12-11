@@ -94,6 +94,7 @@ object PreferencesManager {
                 remove(KEY_INVOICES_JSON)
                 remove(KEY_DISPATCHES_JSON)
                 remove(KEY_PROFIT_ENTRIES_JSON)
+                remove(KEY_CUSTOMER_LAST_RATES_JSON)
                 apply()
             }
         }
@@ -342,6 +343,8 @@ object PreferencesManager {
     private const val KEY_RATE_ALERTS_JSON = "user_rate_alerts_json_v1"
     private const val KEY_DISPATCHES_JSON = "admin_dispatches_bilty_json_v1"
     private const val KEY_PROFIT_ENTRIES_JSON = "admin_profit_entries_json_v1"
+    private const val KEY_CUSTOMER_LAST_RATES_JSON = "admin_customer_last_item_rates_v1"
+    private const val KEY_AUTO_APPLY_CUSTOMER_RATE = "admin_auto_apply_customer_last_rate_v1"
 
     fun saveCustomers(context: Context, customers: List<com.example.data.model.Customer>) {
         try {
@@ -409,6 +412,8 @@ object PreferencesManager {
                     put("netPayablePkr", inv.netPayablePkr)
                     put("amountPaidPkr", inv.amountPaidPkr)
                     put("balanceDuePkr", inv.balanceDuePkr)
+                    put("previousKhataBalancePkr", inv.previousKhataBalancePkr)
+                    put("totalKhataBalancePkr", inv.totalKhataBalancePkr)
                     val itemsArr = JSONArray()
                     inv.items.forEach { item ->
                         val iObj = JSONObject().apply {
@@ -455,6 +460,9 @@ object PreferencesManager {
                         )
                     )
                 }
+                val balDue = obj.optDouble("balanceDuePkr", 0.0).let { if (it.isFinite() && it >= 0.0) it else 0.0 }
+                val prevKhata = obj.optDouble("previousKhataBalancePkr", 0.0).let { if (it.isFinite() && it >= 0.0) it else 0.0 }
+                val totalKhata = obj.optDouble("totalKhataBalancePkr", balDue).let { if (it.isFinite() && it >= 0.0) it else balDue }
                 list.add(
                     com.example.data.model.PosInvoice(
                         invoiceId = obj.getString("invoiceId"),
@@ -469,7 +477,76 @@ object PreferencesManager {
                         totalDeductionPkr = obj.getDouble("totalDeductionPkr"),
                         netPayablePkr = obj.getDouble("netPayablePkr"),
                         amountPaidPkr = obj.optDouble("amountPaidPkr", obj.getDouble("netPayablePkr")),
-                        balanceDuePkr = obj.optDouble("balanceDuePkr", 0.0)
+                        balanceDuePkr = balDue,
+                        previousKhataBalancePkr = prevKhata,
+                        totalKhataBalancePkr = totalKhata
+                    )
+                )
+            }
+            list
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun isAutoApplyCustomerLastRate(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_AUTO_APPLY_CUSTOMER_RATE, true)
+    }
+
+    fun setAutoApplyCustomerLastRate(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_AUTO_APPLY_CUSTOMER_RATE, enabled).apply()
+    }
+
+    fun saveCustomerLastRates(
+        context: Context,
+        records: List<com.example.data.model.CustomerItemRateRecord>
+    ) {
+        try {
+            val arr = JSONArray()
+            records.take(300).forEach { r ->
+                val cleanCustomerKey = r.customerKey.trim().take(160)
+                val cleanItemKey = r.itemKey.trim().take(160)
+                val safeRate = com.example.util.InputSanitizer.safeFiniteDouble(r.lastRatePkr, fallback = 0.0, min = 0.0, max = 100_000_000.0)
+                if (cleanCustomerKey.isNotBlank() && cleanItemKey.isNotBlank() && safeRate > 0.0) {
+                    arr.put(
+                        JSONObject().apply {
+                            put("customerKey", cleanCustomerKey)
+                            put("itemKey", cleanItemKey)
+                            put("itemName", r.itemName.trim().take(140))
+                            put("unit", r.unit.trim().ifBlank { "Piece" }.take(24))
+                            put("lastRatePkr", safeRate)
+                            put("lastDeductionPercent", com.example.util.InputSanitizer.safeFiniteDouble(r.lastDeductionPercent, fallback = 0.0, min = 0.0, max = 90.0))
+                            put("lastQuantity", com.example.util.InputSanitizer.safeFiniteDouble(r.lastQuantity, fallback = 1.0, min = 0.1, max = 100_000.0))
+                            put("updatedAt", r.updatedAt.coerceAtLeast(0L))
+                        }
+                    )
+                }
+            }
+            getPrefs(context).edit().putString(KEY_CUSTOMER_LAST_RATES_JSON, arr.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    fun loadCustomerLastRates(context: Context): List<com.example.data.model.CustomerItemRateRecord> {
+        val raw = safeGetString(context, KEY_CUSTOMER_LAST_RATES_JSON, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<com.example.data.model.CustomerItemRateRecord>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val customerKey = obj.optString("customerKey", "").trim()
+                val itemKey = obj.optString("itemKey", "").trim()
+                val rate = obj.optDouble("lastRatePkr", 0.0)
+                if (customerKey.isBlank() || itemKey.isBlank() || !rate.isFinite() || rate <= 0.0) continue
+                list.add(
+                    com.example.data.model.CustomerItemRateRecord(
+                        customerKey = customerKey,
+                        itemKey = itemKey,
+                        itemName = obj.optString("itemName", itemKey).ifBlank { itemKey },
+                        unit = obj.optString("unit", "Piece").ifBlank { "Piece" },
+                        lastRatePkr = rate,
+                        lastDeductionPercent = com.example.util.InputSanitizer.safeFiniteDouble(obj.optDouble("lastDeductionPercent", 0.0), fallback = 0.0, min = 0.0, max = 90.0),
+                        lastQuantity = com.example.util.InputSanitizer.safeFiniteDouble(obj.optDouble("lastQuantity", 1.0), fallback = 1.0, min = 0.1, max = 100_000.0),
+                        updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()).coerceAtLeast(0L)
                     )
                 )
             }
@@ -696,12 +773,40 @@ object PreferencesManager {
         getPrefs(context).edit().putInt(KEY_LAST_NOTIFIED_REMOTE_VER, versionCode).apply()
     }
 
+    private const val KEY_OPEN_IN_POS_BY_DEFAULT = "open_in_pos_by_default"
+    private const val KEY_POS_FOCUS_MODE = "pos_focus_mode_v1"
+    private const val KEY_DISPLAY_SCALE_FACTOR = "app_display_scale_factor"
+
     fun getTextScaleFactor(context: Context): Float {
-        return safeGetFloat(context, KEY_TEXT_SCALE_FACTOR, 1.0f).coerceIn(0.85f, 1.40f)
+        return safeGetFloat(context, KEY_TEXT_SCALE_FACTOR, 1.0f).coerceIn(0.85f, 1.55f)
     }
 
     fun setTextScaleFactor(context: Context, scaleFactor: Float) {
-        getPrefs(context).edit().putFloat(KEY_TEXT_SCALE_FACTOR, scaleFactor.coerceIn(0.85f, 1.40f)).apply()
+        getPrefs(context).edit().putFloat(KEY_TEXT_SCALE_FACTOR, scaleFactor.coerceIn(0.85f, 1.55f)).apply()
+    }
+
+    fun getDisplayScaleFactor(context: Context): Float {
+        return safeGetFloat(context, KEY_DISPLAY_SCALE_FACTOR, 1.0f).coerceIn(0.80f, 1.30f)
+    }
+
+    fun setDisplayScaleFactor(context: Context, scaleFactor: Float) {
+        getPrefs(context).edit().putFloat(KEY_DISPLAY_SCALE_FACTOR, scaleFactor.coerceIn(0.80f, 1.30f)).apply()
+    }
+
+    fun isOpenInPosByDefault(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_OPEN_IN_POS_BY_DEFAULT, false)
+    }
+
+    fun setOpenInPosByDefault(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_OPEN_IN_POS_BY_DEFAULT, enabled).apply()
+    }
+
+    fun isPosFocusMode(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_POS_FOCUS_MODE, false)
+    }
+
+    fun setPosFocusMode(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_POS_FOCUS_MODE, enabled).apply()
     }
 
     private const val KEY_DEVICE_UUID = "device_installation_uuid"
@@ -732,6 +837,106 @@ object PreferencesManager {
 
     fun setRegisteredCustomerName(context: Context, name: String) {
         getPrefs(context).edit().putString(KEY_REGISTERED_CUSTOMER_NAME, name.trim().take(120)).apply()
+    }
+
+    // --- Live Customer Insights Telemetry (Privacy-Safe Local Cache) ---
+    private const val KEY_FIRST_SEEN_AT = "live_cust_first_seen_at_v1"
+    private const val KEY_SESSION_COUNT = "live_cust_session_count_v1"
+    private const val KEY_LAST_SEARCHED_IC = "live_cust_last_searched_ic_v1"
+    private const val KEY_LAST_VIEWED_CATEGORY = "live_cust_last_viewed_category_v1"
+    private const val KEY_QUOTES_COUNT = "live_cust_quotes_count_v1"
+    private const val KEY_LAST_QUOTE_TOTAL_PKR = "live_cust_last_quote_total_pkr_v1"
+    private const val KEY_LAST_QUOTE_RECORDED_AT = "live_cust_last_quote_recorded_at_v1"
+    private const val KEY_DISMISSED_OFFER_SENT_AT = "live_cust_dismissed_offer_sent_at_v1"
+
+    fun getOrCreateFirstSeenAt(context: Context): Long {
+        val existing = safeGetLong(context, KEY_FIRST_SEEN_AT, 0L)
+        if (existing > 0L) return existing
+        val now = System.currentTimeMillis()
+        runCatching { getPrefs(context).edit().putLong(KEY_FIRST_SEEN_AT, now).apply() }
+        return now
+    }
+
+    fun getSessionCount(context: Context): Int {
+        return safeGetInt(context, KEY_SESSION_COUNT, 1).coerceIn(1, 1_000_000)
+    }
+
+    fun incrementSessionCount(context: Context): Int {
+        val next = (safeGetInt(context, KEY_SESSION_COUNT, 0) + 1).coerceIn(1, 1_000_000)
+        runCatching { getPrefs(context).edit().putInt(KEY_SESSION_COUNT, next).apply() }
+        getOrCreateFirstSeenAt(context)
+        return next
+    }
+
+    fun getLastSearchedIc(context: Context): String {
+        return safeGetString(context, KEY_LAST_SEARCHED_IC, "") ?: ""
+    }
+
+    fun setLastSearchedIc(context: Context, partCode: String) {
+        val clean = cleanPrefText(partCode, 64)
+        runCatching { getPrefs(context).edit().putString(KEY_LAST_SEARCHED_IC, clean).apply() }
+    }
+
+    fun getLastViewedCategory(context: Context): String {
+        return safeGetString(context, KEY_LAST_VIEWED_CATEGORY, "") ?: ""
+    }
+
+    fun setLastViewedCategory(context: Context, categoryName: String) {
+        val clean = cleanPrefText(categoryName, 60)
+        runCatching { getPrefs(context).edit().putString(KEY_LAST_VIEWED_CATEGORY, clean).apply() }
+    }
+
+    fun getQuotesCount(context: Context): Int {
+        return safeGetInt(context, KEY_QUOTES_COUNT, 0).coerceIn(0, 100_000)
+    }
+
+    fun getLastQuoteTotalPkr(context: Context): Double {
+        val raw = safeGetString(context, KEY_LAST_QUOTE_TOTAL_PKR, "0.0")?.toDoubleOrNull() ?: 0.0
+        return com.example.util.InputSanitizer.safeFiniteDouble(raw, fallback = 0.0, min = 0.0, max = 1_000_000_000.0)
+    }
+
+    fun recordQuoteActivity(context: Context, estimatedTotalPkr: Double): Int {
+        val nextCount = (getQuotesCount(context) + 1).coerceIn(1, 100_000)
+        val safeVal = com.example.util.InputSanitizer.safeFiniteDouble(estimatedTotalPkr, fallback = 0.0, min = 0.0, max = 1_000_000_000.0)
+        val now = System.currentTimeMillis()
+        runCatching {
+            getPrefs(context).edit()
+                .putInt(KEY_QUOTES_COUNT, nextCount)
+                .putString(KEY_LAST_QUOTE_TOTAL_PKR, safeVal.toString())
+                .putLong(KEY_LAST_QUOTE_RECORDED_AT, now)
+                .apply()
+        }
+        return nextCount
+    }
+
+    fun recordEstimateOrShareActivity(
+        context: Context,
+        estimatedTotalPkr: Double,
+        dedupeWindowMs: Long = 60_000L
+    ): Int {
+        val safeVal = com.example.util.InputSanitizer.safeFiniteDouble(estimatedTotalPkr, fallback = 0.0, min = 0.0, max = 1_000_000_000.0)
+        if (safeVal <= 0.0) return getQuotesCount(context)
+        val now = System.currentTimeMillis()
+        val prevCount = getQuotesCount(context)
+        val prevTotal = getLastQuoteTotalPkr(context)
+        val lastAt = safeGetLong(context, KEY_LAST_QUOTE_RECORDED_AT, 0L)
+        val isRecentSameLot = prevCount > 0 &&
+            (now - lastAt) in 0L..dedupeWindowMs &&
+            kotlin.math.abs(prevTotal - safeVal) < 1.0
+        if (isRecentSameLot) {
+            return prevCount
+        }
+        return recordQuoteActivity(context, safeVal)
+    }
+
+    fun getLastDismissedOfferSentAt(context: Context): Long {
+        return safeGetLong(context, KEY_DISMISSED_OFFER_SENT_AT, 0L).coerceAtLeast(0L)
+    }
+
+    fun setLastDismissedOfferSentAt(context: Context, sentAt: Long) {
+        runCatching {
+            getPrefs(context).edit().putLong(KEY_DISMISSED_OFFER_SENT_AT, sentAt.coerceAtLeast(0L)).apply()
+        }
     }
 
     // --- Feature 5: Customer Rate Alert Watchlist ---
@@ -1176,4 +1381,70 @@ object PreferencesManager {
             emptyList()
         }
     }
+
+    // --- Quick Access Bubble & Home Screen Widget Preferences ---
+    private const val KEY_QUICK_BUBBLE_NOTIF_ENABLED = "quick_bubble_notif_enabled_v1"
+    private const val KEY_IN_APP_FLOATING_BUBBLE_ENABLED = "in_app_floating_bubble_enabled_v1"
+    private const val KEY_LAST_WIDGET_IC_CODE = "last_widget_ic_code_v1"
+    private const val KEY_LAST_WIDGET_IC_SUMMARY = "last_widget_ic_summary_v1"
+    private const val KEY_LAST_WIDGET_IC_PRICE = "last_widget_ic_price_v1"
+    private const val KEY_LAST_WIDGET_IC_UPDATED_AT = "last_widget_ic_updated_at_v1"
+
+    data class WidgetIcSnapshot(
+        val code: String,
+        val summary: String,
+        val pricePkr: Double,
+        val updatedAtMillis: Long
+    )
+
+    fun isQuickBubbleNotifEnabled(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_QUICK_BUBBLE_NOTIF_ENABLED, false)
+    }
+
+    fun setQuickBubbleNotifEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_QUICK_BUBBLE_NOTIF_ENABLED, enabled).apply()
+    }
+
+    fun isInAppFloatingBubbleEnabled(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_IN_APP_FLOATING_BUBBLE_ENABLED, true)
+    }
+
+    fun setInAppFloatingBubbleEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_IN_APP_FLOATING_BUBBLE_ENABLED, enabled).apply()
+    }
+
+    fun saveLastWidgetIcResult(
+        context: Context,
+        code: String,
+        summary: String,
+        pricePkr: Double
+    ) {
+        val cleanCode = cleanPrefText(code, 64).replace(" ", "").uppercase()
+        if (cleanCode.isBlank()) return
+        val cleanSummary = cleanPrefText(summary, 140)
+        val safePrice = com.example.util.InputSanitizer.safeFiniteDouble(pricePkr, fallback = 0.0, min = 0.0)
+        runCatching {
+            getPrefs(context).edit()
+                .putString(KEY_LAST_WIDGET_IC_CODE, cleanCode)
+                .putString(KEY_LAST_WIDGET_IC_SUMMARY, cleanSummary)
+                .putString(KEY_LAST_WIDGET_IC_PRICE, safePrice.toString())
+                .putLong(KEY_LAST_WIDGET_IC_UPDATED_AT, System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    fun loadLastWidgetIcResult(context: Context): WidgetIcSnapshot? {
+        val code = safeGetString(context, KEY_LAST_WIDGET_IC_CODE, null)?.trim()
+        if (code.isNullOrBlank()) return null
+        val summary = safeGetString(context, KEY_LAST_WIDGET_IC_SUMMARY, "") ?: ""
+        val price = safeGetString(context, KEY_LAST_WIDGET_IC_PRICE, "0.0")?.toDoubleOrNull() ?: 0.0
+        val updatedAt = safeGetLong(context, KEY_LAST_WIDGET_IC_UPDATED_AT, 0L).coerceAtLeast(0L)
+        return WidgetIcSnapshot(
+            code = code,
+            summary = summary,
+            pricePkr = com.example.util.InputSanitizer.safeFiniteDouble(price, fallback = 0.0, min = 0.0),
+            updatedAtMillis = updatedAt
+        )
+    }
 }
+

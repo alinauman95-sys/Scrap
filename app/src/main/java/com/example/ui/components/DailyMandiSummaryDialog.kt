@@ -76,11 +76,19 @@ fun DailyMandiSummaryDialog(
     val totalItemsCount = invoices.sumOf { it.items.size }
 
     fun generateSummaryText(): String {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+        val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+        val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+        val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+        val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
         val sb = StringBuilder()
-        sb.append("📊 *MALIK MOBILE IC SCRAP - DAILY MANDI LEDGER*\n")
-        sb.append("📍 *Location:* ${ScrapRepository.DEALER_LOCATION}\n")
+        sb.append("📊 *${shopName.uppercase(Locale.US)} - DAILY MANDI LEDGER*\n")
+        sb.append("📍 *Location:* $shopLocation\n")
         sb.append("📅 *Date:* $todayDateStr\n")
-        sb.append("📞 Ali Malik: ${ScrapRepository.DEALER_PHONE_1} | Ali Shan: ${ScrapRepository.DEALER_PHONE_2} | Malik Rizwan: ${ScrapRepository.DEALER_PHONE_3}\n")
+        sb.append("📞 $o1Name: $o1Phone | $o2Name: $o2Phone | $o3Name: $o3Phone\n")
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
         sb.append("📦 *Total Deals Logged:* ${invoices.size}\n")
         sb.append("🏷️ *Total Items/Lots Traded:* $totalItemsCount\n")
@@ -95,7 +103,7 @@ fun DailyMandiSummaryDialog(
             sb.append("${index + 1}. ${inv.customerName} (${inv.customerCity}) - Rs. ${inv.netPayablePkr.toInt()} [${inv.paymentStatus}]\n")
         }
         sb.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-        sb.append("Mandi Daily Closing Verified at Eid Gah Road, Pakpattan.")
+        sb.append("Mandi Daily Closing Verified at $shopLocation.")
         return sb.toString()
     }
 
@@ -258,7 +266,7 @@ fun DailyMandiSummaryDialog(
                 ) {
                     Icon(imageVector = Icons.Default.Chat, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Send Ali Malik", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Send ${ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         },

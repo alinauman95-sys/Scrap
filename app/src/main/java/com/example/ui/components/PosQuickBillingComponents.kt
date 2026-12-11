@@ -1,0 +1,826 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.Customer
+import com.example.data.model.CustomerItemRateRecord
+import com.example.data.model.ScrapLotItem
+import com.example.data.model.ScrapRateItem
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.GlassCardBg
+import com.example.ui.theme.GlassCardBorder
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.NeonMint
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RateDownRed
+import java.util.Locale
+
+private fun normalizePosKey(name: String): String =
+    name.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+@Composable
+fun QuickBillSearchCard(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    mandiRates: List<ScrapRateItem>,
+    rememberedItems: List<CustomerItemRateRecord>,
+    selectedCustomer: Customer?,
+    isAdminMode: Boolean,
+    autoApplyLastRate: Boolean,
+    onToggleAutoApplyLastRate: (Boolean) -> Unit,
+    onAddRateItem: (ScrapRateItem) -> Unit,
+    onAddRememberedCustomItem: (CustomerItemRateRecord) -> Unit,
+    onAddCustomFromQuery: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val rememberedMap = remember(rememberedItems) {
+        rememberedItems.associateBy { normalizePosKey(it.itemName) }
+    }
+
+    val matchingRates = remember(query, mandiRates) {
+        val clean = query.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) {
+            emptyList()
+        } else {
+            mandiRates.filter {
+                it.name.lowercase(Locale.ROOT).contains(clean) ||
+                    it.urduName.lowercase(Locale.ROOT).contains(clean) ||
+                    it.purityOrGrade.lowercase(Locale.ROOT).contains(clean)
+            }.take(6)
+        }
+    }
+
+    val matchingCustomRemembered = remember(query, rememberedItems, matchingRates) {
+        val clean = query.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) {
+            emptyList()
+        } else {
+            val catalogKeys = matchingRates.map { normalizePosKey(it.name) }.toSet()
+            rememberedItems.filter {
+                it.itemName.lowercase(Locale.ROOT).contains(clean) &&
+                    normalizePosKey(it.itemName) !in catalogKeys
+            }.take(4)
+        }
+    }
+
+    val featuredQuickItems = remember(mandiRates) {
+        mandiRates.filter { it.isFeatured || it.isHotDemand }.take(6).ifEmpty { mandiRates.take(6) }
+    }
+
+    Surface(
+        color = GlassCardBg,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, GlassCardBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Quick Bill (فوری بل)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = PureWhite
+                    )
+                }
+
+                if (isAdminMode && selectedCustomer != null) {
+                    Surface(
+                        color = if (autoApplyLastRate) CyberCyan.copy(alpha = 0.2f) else PureWhite.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (autoApplyLastRate) CyberCyan else PureWhite.copy(alpha = 0.15f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggleAutoApplyLastRate(!autoApplyLastRate) }
+                            .testTag("pos_auto_last_rate_toggle")
+                    ) {
+                        Text(
+                            text = if (autoApplyLastRate) "📌 Last Rate: AUTO" else "📊 Mandi Rate",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (autoApplyLastRate) CyberCyan else PureWhite.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(
+                        text = "Search board, IC, RAM, copper to 1-tap add...",
+                        fontSize = 12.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = NeonMint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                tint = PureWhite.copy(alpha = 0.6f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pos_quick_search_input")
+            )
+
+            // Customer's Remembered Frequent Items Strip (Admin Mode)
+            if (isAdminMode && selectedCustomer != null && rememberedItems.isNotEmpty() && query.isBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = CyberCyan,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${selectedCustomer.name} — Last Rates (پچھلے ریٹس)",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CyberCyan
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rememberedItems.take(10).forEach { rec ->
+                            Surface(
+                                color = CyberCyan.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onAddRememberedCustomItem(rec) }
+                                    .testTag("quick_customer_item_${rec.itemKey}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Add ${rec.itemName}",
+                                        tint = NeonMint,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${rec.itemName.take(22)} • Rs. ${rec.lastRatePkr.toInt()}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PureWhite,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Search Results OR Top Featured Quick-Add Chips
+            if (query.isNotBlank()) {
+                val trimmedQuery = query.trim()
+                val hasExactMatch = matchingRates.any { it.name.equals(trimmedQuery, ignoreCase = true) } ||
+                    matchingCustomRemembered.any { it.itemName.equals(trimmedQuery, ignoreCase = true) }
+
+                if (matchingRates.isEmpty() && matchingCustomRemembered.isEmpty()) {
+                    Surface(
+                        color = NeonMint.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NeonMint.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onAddCustomFromQuery(trimmedQuery) }
+                            .testTag("quick_search_add_custom_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Not in list — Add \"$trimmedQuery\"",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PureWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = NeonMint,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "+ Custom",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        matchingCustomRemembered.forEach { rec ->
+                            Surface(
+                                color = CyberCyan.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onAddRememberedCustomItem(rec) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = rec.itemName,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PureWhite,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "📌 Customer Last Rate: Rs. ${rec.lastRatePkr.toInt()} / ${rec.unit}",
+                                            fontSize = 10.5.sp,
+                                            color = CyberCyan
+                                        )
+                                    }
+                                    Surface(
+                                        color = NeonMint,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "+ Add",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        matchingRates.forEach { rateItem ->
+                            val remembered = rememberedMap[normalizePosKey(rateItem.name)]
+                            val displayPrice = if (autoApplyLastRate && remembered != null) {
+                                remembered.lastRatePkr
+                            } else {
+                                rateItem.pricePkr
+                            }
+                            Surface(
+                                color = PureWhite.copy(alpha = 0.05f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, PureWhite.copy(alpha = 0.1f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onAddRateItem(rateItem) }
+                                    .testTag("quick_search_add_${rateItem.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = rateItem.name,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PureWhite,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Mandi: Rs. ${rateItem.pricePkr.toInt()}/${rateItem.unit}",
+                                                fontSize = 10.5.sp,
+                                                color = PureWhite.copy(alpha = 0.65f)
+                                            )
+                                            if (remembered != null) {
+                                                Text(
+                                                    text = "📌 Last: Rs. ${remembered.lastRatePkr.toInt()}",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = CyberCyan
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Surface(
+                                        color = NeonMint.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, NeonMint.copy(alpha = 0.55f))
+                                    ) {
+                                        Text(
+                                            text = "+ Rs. ${displayPrice.toInt()}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NeonMint,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!hasExactMatch) {
+                            Surface(
+                                color = PureWhite.copy(alpha = 0.04f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, NeonMint.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onAddCustomFromQuery(trimmedQuery) }
+                                    .testTag("quick_search_add_custom_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "+ Add Custom \"$trimmedQuery\"",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NeonMint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Quick-Tap Popular Mandi Shortcuts
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    featuredQuickItems.forEach { item ->
+                        val remembered = rememberedMap[normalizePosKey(item.name)]
+                        val effectiveRate = if (autoApplyLastRate && remembered != null) {
+                            remembered.lastRatePkr
+                        } else {
+                            item.pricePkr
+                        }
+                        Surface(
+                            color = PureWhite.copy(alpha = 0.05f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (remembered != null) CyberCyan.copy(alpha = 0.45f) else PureWhite.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onAddRateItem(item) }
+                                .testTag("quick_popular_${item.id}")
+                        ) {
+                            Text(
+                                text = "+ ${item.name.take(18)} • ${effectiveRate.toInt()}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (remembered != null) CyberCyan else PureWhite.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditLotItemDialog(
+    item: ScrapLotItem,
+    customerLastRate: CustomerItemRateRecord?,
+    mandiRatePkr: Double?,
+    onSave: (unitPricePkr: Double, quantity: Double, deductionPercent: Double, unit: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var rateInput by remember(item.id) {
+        mutableStateOf(
+            if (item.unitPricePkr % 1.0 == 0.0) item.unitPricePkr.toInt().toString() else item.unitPricePkr.toString()
+        )
+    }
+    var qtyInput by remember(item.id) {
+        mutableStateOf(
+            if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString()
+        )
+    }
+    var unitInput by remember(item.id) { mutableStateOf(item.unit) }
+    var dedInput by remember(item.id) {
+        mutableStateOf(
+            if (item.deductionPercent % 1.0 == 0.0) item.deductionPercent.toInt().toString() else item.deductionPercent.toString()
+        )
+    }
+
+    val previewPrice = rateInput.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: item.unitPricePkr
+    val previewQty = qtyInput.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: item.quantity
+    val previewDed = (dedInput.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0).coerceIn(0.0, 90.0)
+    val previewNet = (previewPrice * previewQty) * (1.0 - previewDed / 100.0)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, GlassCardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 500.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Edit Item: ${item.name.take(28)}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close Edit Item",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                if (customerLastRate != null || (mandiRatePkr != null && mandiRatePkr > 0.0)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (customerLastRate != null) {
+                            FilterChip(
+                                selected = previewPrice.toInt() == customerLastRate.lastRatePkr.toInt(),
+                                onClick = { rateInput = customerLastRate.lastRatePkr.toInt().toString() },
+                                label = { Text("📌 Last: Rs. ${customerLastRate.lastRatePkr.toInt()}", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = CyberCyan.copy(alpha = 0.22f),
+                                    selectedLabelColor = CyberCyan
+                                )
+                            )
+                        }
+                        if (mandiRatePkr != null && mandiRatePkr > 0.0) {
+                            FilterChip(
+                                selected = previewPrice.toInt() == mandiRatePkr.toInt(),
+                                onClick = { rateInput = mandiRatePkr.toInt().toString() },
+                                label = { Text("📊 Mandi: Rs. ${mandiRatePkr.toInt()}", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NeonMint.copy(alpha = 0.2f),
+                                    selectedLabelColor = NeonMint
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = rateInput,
+                        onValueChange = { rateInput = it },
+                        label = { Text("Rate (PKR)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .testTag("edit_item_rate_input")
+                    )
+                    OutlinedTextField(
+                        value = unitInput,
+                        onValueChange = { unitInput = it },
+                        label = { Text("Unit") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = qtyInput,
+                        onValueChange = { qtyInput = it },
+                        label = { Text("Qty / Weight") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("edit_item_qty_input")
+                    )
+                    OutlinedTextField(
+                        value = dedInput,
+                        onValueChange = { dedInput = it },
+                        label = { Text("Cut %") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("edit_item_deduction_input")
+                    )
+                }
+
+                // Quick Qty & Cut Chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf(0.5, 1.0, 5.0, 10.0).forEach { addDelta ->
+                        Surface(
+                            color = PureWhite.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    val base = qtyInput.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                                    val next = (base + addDelta).coerceIn(0.1, 100_000.0)
+                                    qtyInput = if (next % 1.0 == 0.0) next.toInt().toString() else String.format(Locale.US, "%.2f", next).trimEnd('0').trimEnd('.')
+                                }
+                        ) {
+                            Text(
+                                text = "+${if (addDelta % 1.0 == 0.0) addDelta.toInt() else addDelta}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonMint,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    listOf(0, 2, 5, 10).forEach { cutPct ->
+                        Surface(
+                            color = if (previewDed.toInt() == cutPct) RateDownRed.copy(alpha = 0.2f) else PureWhite.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { dedInput = cutPct.toString() }
+                        ) {
+                            Text(
+                                text = "${cutPct}% cut",
+                                fontSize = 10.5.sp,
+                                color = if (cutPct == 0) NeonMint else RateDownRed,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = NeonMint.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Updated Net: Rs. ${previewNet.toInt()} PKR",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = NeonMint,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val finalPrice = rateInput.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: item.unitPricePkr
+                            val finalQty = qtyInput.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: item.quantity
+                            val finalDed = (dedInput.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0).coerceIn(0.0, 90.0)
+                            onSave(finalPrice, finalQty, finalDed, unitInput.ifBlank { item.unit })
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
+                        modifier = Modifier.testTag("save_edited_lot_item_btn")
+                    ) {
+                        Text("Update Item", color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun KhataBakayaSummaryBanner(
+    totalCustomers: Int,
+    udhaarCustomersCount: Int,
+    totalBakayaUdhaarPkr: Double,
+    onlyUdhaarFilter: Boolean,
+    onToggleUdhaarFilter: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (totalBakayaUdhaarPkr > 0) RateDownRed.copy(alpha = 0.12f) else NeonMint.copy(alpha = 0.1f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            1.dp,
+            if (totalBakayaUdhaarPkr > 0) RateDownRed.copy(alpha = 0.45f) else NeonMint.copy(alpha = 0.4f)
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "کل بقایا کھاتہ ادھار (Total Bakaya Udhaar)",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PureWhite.copy(alpha = 0.8f)
+                    )
+                    Text(
+                        text = "Rs. ${totalBakayaUdhaarPkr.toInt()} PKR",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (totalBakayaUdhaarPkr > 0) RateDownRed else NeonMint,
+                        modifier = Modifier.testTag("khata_total_bakaya_text")
+                    )
+                }
+                Text(
+                    text = "$udhaarCustomersCount Udhaar Parties",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GoldAccent
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(
+                    selected = !onlyUdhaarFilter,
+                    onClick = { onToggleUdhaarFilter(false) },
+                    label = { Text("All ($totalCustomers)", fontSize = 11.sp) },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = onlyUdhaarFilter,
+                    onClick = { onToggleUdhaarFilter(true) },
+                    label = { Text("Udhaar Bakaya ($udhaarCustomersCount)", fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = RateDownRed.copy(alpha = 0.25f),
+                        selectedLabelColor = RateDownRed
+                    ),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .testTag("khata_filter_udhaar_chip")
+                )
+            }
+        }
+    }
+}

@@ -100,10 +100,13 @@ class MainActivity : ComponentActivity() {
 
         runCatching { activeViewModel.loadLocalPreferences(this) }
             .onFailure { Log.e("MainActivity", "Local preferences init failed", it) }
+        runCatching { activeViewModel.handleLaunchIntent(this, intent) }
+            .onFailure { Log.e("MainActivity", "Launch intent routing skipped", it) }
 
         setContent {
             val isDarkMode by activeViewModel.isDarkMode.collectAsStateWithLifecycle()
             val textScaleFactor by activeViewModel.textScaleFactor.collectAsStateWithLifecycle()
+            val displayScaleFactor by activeViewModel.displayScaleFactor.collectAsStateWithLifecycle()
             val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
             val currentUser by if (firebaseAuth != null) {
                 firebaseAuth.authStateFlow()
@@ -123,7 +126,7 @@ class MainActivity : ComponentActivity() {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(
-                    density = baseDensity.density,
+                    density = baseDensity.density * displayScaleFactor,
                     fontScale = baseDensity.fontScale * textScaleFactor
                 )
             ) {
@@ -137,6 +140,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        runCatching { scrapViewModel.handleLaunchIntent(this, intent) }
+            .onFailure { Log.e("MainActivity", "New intent routing skipped", it) }
     }
 
     private fun renderRecoveryScreen(report: String) {

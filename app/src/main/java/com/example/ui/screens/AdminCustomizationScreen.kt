@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -34,28 +36,16 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PriceChange
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.AlertDialog
@@ -79,7 +69,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -133,6 +122,7 @@ fun AdminCustomizationScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val isAdminMode by viewModel.isAdminMode.collectAsState()
+    val liveAnalytics by viewModel.customerAnalytics.collectAsState()
     var selectedSection by remember { mutableStateOf(AdminSection.PROFILE) }
 
     // Start listening to live customer analytics whenever Admin mode is active
@@ -198,7 +188,7 @@ fun AdminCustomizationScreen(
                         Toast.makeText(context, "Signed out & locked Admin mode", Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.height(34.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
@@ -238,12 +228,32 @@ fun AdminCustomizationScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = section.title,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = section.title,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (section == AdminSection.ANALYTICS && liveAnalytics.onlineUsersNow > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) Color.White else EmeraldPrimary)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "${liveAnalytics.onlineUsersNow}",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (isSelected) EmeraldPrimary else Color.White
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = section.urduTitle,
                             fontSize = 9.5.sp,
@@ -303,36 +313,12 @@ private fun AdminBusinessProfileSection(viewModel: ScrapViewModel) {
 
     var o1Name by remember(currentO1Name) { mutableStateOf(currentO1Name) }
     var o1Phone by remember(currentO1Phone) { mutableStateOf(currentO1Phone) }
-    var o1Wa by remember(currentO1Phone) {
-        mutableStateOf(
-            com.example.util.InputSanitizer.normalizeWhatsAppNumber(
-                currentO1Phone,
-                com.example.data.repository.ScrapRepository.DEALER_WHATSAPP_1
-            )
-        )
-    }
 
     var o2Name by remember(currentO2Name) { mutableStateOf(currentO2Name) }
     var o2Phone by remember(currentO2Phone) { mutableStateOf(currentO2Phone) }
-    var o2Wa by remember(currentO2Phone) {
-        mutableStateOf(
-            com.example.util.InputSanitizer.normalizeWhatsAppNumber(
-                currentO2Phone,
-                com.example.data.repository.ScrapRepository.DEALER_WHATSAPP_2
-            )
-        )
-    }
 
     var o3Name by remember(currentO3Name) { mutableStateOf(currentO3Name) }
     var o3Phone by remember(currentO3Phone) { mutableStateOf(currentO3Phone) }
-    var o3Wa by remember(currentO3Phone) {
-        mutableStateOf(
-            com.example.util.InputSanitizer.normalizeWhatsAppNumber(
-                currentO3Phone,
-                com.example.data.repository.ScrapRepository.DEALER_WHATSAPP_3
-            )
-        )
-    }
 
     var announcement by remember(currentAnnouncement) { mutableStateOf(currentAnnouncement) }
     var announcementEnabled by remember(currentAnnouncementEnabled) { mutableStateOf(currentAnnouncementEnabled) }
@@ -1192,7 +1178,7 @@ private fun AdminCityMarginsSection(viewModel: ScrapViewModel) {
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            modifier = Modifier.height(40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text("Set", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -2322,921 +2308,6 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
 
 @Composable
 internal fun AdminCustomerAnalyticsSection(viewModel: ScrapViewModel) {
-    val context = LocalContext.current
-    val isUrdu by viewModel.isUrdu.collectAsState()
-    val analytics by viewModel.customerAnalytics.collectAsState()
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .testTag("admin_customer_analytics_list"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // 1. Live Pulse Header Banner
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (analytics.onlineUsersNow > 0) Color(0xFF0F172A) else MaterialTheme.colorScheme.surface
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (analytics.onlineUsersNow > 0) Color(0xFF10B981) else MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(if (analytics.onlineUsersNow > 0) Color(0xFF10B981) else Color(0xFF94A3B8))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isUrdu) "لائیو آن لائن کسٹمرز (LIVE)" else "LIVE ONLINE CUSTOMERS",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (analytics.onlineUsersNow > 0) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { viewModel.refreshAnalytics(context) },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("analytics_refresh_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh Customer Analytics",
-                                tint = if (analytics.onlineUsersNow > 0) Color.White else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = if (isUrdu) "${analytics.onlineUsersNow} کسٹمرز ابھی لائیو ہیں" else "${analytics.onlineUsersNow} Customers Online Now",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (analytics.onlineUsersNow > 0) Color.White else MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Text(
-                        text = if (isUrdu) {
-                            "کل ${analytics.totalInstalledUsers} کسٹمرز کے پاس ایپ ہے • آخری 5 منٹ میں لائیو • سنک: ${analytics.lastRefreshedTime}"
-                        } else {
-                            "Total ${analytics.totalInstalledUsers} installs (Guest + Registered) • Active in past 5 min • Refreshed: ${analytics.lastRefreshedTime}"
-                        },
-                        fontSize = 11.sp,
-                        color = if (analytics.onlineUsersNow > 0) Color(0xFF94A3B8) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // 2. Metrics Bar: 4 Cards (Total Installs, Active Today, Online Users, Registered Numbers)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Card 1: Total Installs (Guest + Registered)
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("analytics_total_installs")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Smartphone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isUrdu) "کل انسٹال شدہ" else "Total Installs",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${analytics.totalInstalledUsers}",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = if (isUrdu) "کل کسٹمر موبائلز" else "Guest + Signed-In",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // Card 2: Active Today
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("analytics_active_today")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.People,
-                                    contentDescription = null,
-                                    tint = Color(0xFF059669),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isUrdu) "آج کے کسٹمرز" else "Active Today",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${analytics.activeToday}",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color(0xFF059669)
-                            )
-                            Text(
-                                text = if (isUrdu) "آج ایپ کھولی" else "Opened Today",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Card 3: Online Right Now
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("analytics_online_now")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.FlashOn,
-                                    contentDescription = null,
-                                    tint = Color(0xFFEAB308),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isUrdu) "ابھی لائیو" else "Online Now",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${analytics.onlineUsersNow}",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color(0xFFEAB308)
-                            )
-                            Text(
-                                text = if (isUrdu) "ایپ میں موجود (5m)" else "In-app now (5m)",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // Card 4: Registered Customer Numbers
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("analytics_registered_numbers")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Phone,
-                                    contentDescription = null,
-                                    tint = Color(0xFF2563EB),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isUrdu) "رجسٹرڈ نمبرز" else "Saved Numbers",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${analytics.registeredDealersCount}",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color(0xFF2563EB)
-                            )
-                            Text(
-                                text = if (isUrdu) "ڈیلر موبائل و دکان" else "Registered Dealers",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2B. App Notification Reach & Delivery Tracker Card
-        item {
-            val total = analytics.totalInstalledUsers
-            val reachRatio = if (total > 0) (analytics.notificationsEnabledCount.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-            val reachPercent = (reachRatio * 100).toInt()
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("analytics_notification_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = null,
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isUrdu) "🔔 ایپ نوٹیفکیشن صورتحال (Reach)" else "🔔 App Notification Reach",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = "$reachPercent%",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Receiving Alerts
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.08f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("analytics_notif_active")
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = if (isUrdu) "نوٹیفکیشن جا رہے ہیں" else "Alerts Active",
-                                    fontSize = 10.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${analytics.notificationsEnabledCount} / $total",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = EmeraldPrimary
-                                )
-                                Text(
-                                    text = if (isUrdu) "بند / بلاک: ${analytics.notificationsBlockedCount}" else "Blocked/Off: ${analytics.notificationsBlockedCount}",
-                                    fontSize = 9.5.sp,
-                                    color = if (analytics.notificationsBlockedCount > 0) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("analytics_notif_blocked")
-                                )
-                            }
-                        }
-
-                        // Alerts Delivered
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF2563EB).copy(alpha = 0.08f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2563EB).copy(alpha = 0.3f)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("analytics_notif_delivered")
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = if (isUrdu) "نوٹیفکیشن پہنچ چکے" else "Alerts Delivered",
-                                    fontSize = 10.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${analytics.notificationsDeliveredCount}",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color(0xFF2563EB)
-                                )
-                                Text(
-                                    text = if (isUrdu) "ڈیوائسز پر الرٹ آیا" else "Confirmed Devices",
-                                    fontSize = 9.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { reachRatio },
-                        color = EmeraldPrimary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-
-                    Text(
-                        text = if (isUrdu) {
-                            "جن کسٹمرز کے پاس 🔔 آن ہے ان سب کو آپ کے ریٹ اپڈیٹ اور منڈی اعلان نوٹیفکیشن فوراً جا رہے ہیں۔"
-                        } else {
-                            "Devices with 🔔 ON automatically receive live rate updates and admin announcements."
-                        },
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // 3. Network & SIM Breakdown Card
-        item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.SignalCellularAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isUrdu) "📶 کسٹمرز نیٹ ورک و سم (SIM / Network)" else "📶 SIM & Network Distribution",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (analytics.networkBreakdown.isEmpty()) {
-                        Text(
-                            text = if (isUrdu) "کوئی نیٹ ورک ڈیٹا ابھی موجود نہیں ہے" else "No network data recorded yet.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            analytics.networkBreakdown.forEach { (networkName, count) ->
-                                val badgeColor = when {
-                                    networkName.contains("Jazz", ignoreCase = true) -> Color(0xFFDC2626)
-                                    networkName.contains("Zong", ignoreCase = true) -> Color(0xFF16A34A)
-                                    networkName.contains("Telenor", ignoreCase = true) -> Color(0xFF0284C7)
-                                    networkName.contains("Ufone", ignoreCase = true) -> Color(0xFFEA580C)
-                                    networkName.contains("Wi-Fi", ignoreCase = true) -> Color(0xFF7C3AED)
-                                    else -> Color(0xFF059669)
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = badgeColor.copy(alpha = 0.1f),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, badgeColor.copy(alpha = 0.3f)),
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = networkName,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = badgeColor
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(badgeColor)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "$count",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. City Breakdown Card
-        item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = if (isUrdu) "🏙️ منڈیوں / شہروں کے مطابق کسٹمرز" else "🏙️ Mandi Cities Distribution",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (analytics.cityBreakdown.isEmpty()) {
-                        Text(
-                            text = if (isUrdu) "ابھی تک کوئی شہر کا ڈیٹا ریکارڈ نہیں ہوا" else "No city activity recorded yet.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            analytics.cityBreakdown.forEach { (city, count) ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(text = city, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "$count",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Privacy & Number Sync Explanation Banner
-        item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = if (isUrdu) "موبائل نمبر اور نیٹ ورک کیسے کام کرتا ہے؟" else "How Customer Network & Phone Works",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isUrdu)
-                                "اینڈرائیڈ اور پلے سٹور سکیورٹی پالیسی کے تحت سم نمبر خودکار چوری کرنا منع ہے۔ کسٹمرز جب ایپ کی سیٹنگز سے اپنا موبائل نمبر اور دکان کا نام درج کرتے ہیں تو وہ یہاں ڈائریکٹ کال اور واٹس ایپ بٹن کے ساتھ ظاہر ہو جاتا ہے۔ نیٹ ورک (Jazz, Zong, Wi-Fi) خودکار طور پر لائیو ڈیٹیکٹ ہوتا ہے۔"
-                            else
-                                "Android OS privacy safeguards prevent silent phone extraction. When customers save their contact info in Settings, their name and number appear here with 1-tap Call and WhatsApp buttons. Network operator (Jazz, Zong, Wi-Fi) is detected live automatically.",
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // 6. Recent Customer Devices List Header
-        item {
-            Text(
-                text = if (isUrdu) "📋 لائیو کسٹمر ڈیوائسز اور رابطے (Live Devices & Contacts)" else "📋 Live Customer Devices & Contacts",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-
-        if (analytics.recentDevices.isEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(modifier = Modifier.padding(20.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (isUrdu) "کسٹمرز کے ایپ کھولنے پر ڈیٹا یہاں لائیو نظر آئے گا..." else "Customer device data will appear here as users open the app...",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            items(analytics.recentDevices, key = { it.deviceId }) { device ->
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (device.isOnline) EmeraldPrimary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (device.isOnline) EmeraldPrimary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Top Row: Model, City & Online Status
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = device.deviceModel,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "• ${device.city}",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Text(
-                                    text = "ID: ${device.deviceId.take(8)}... | v${device.appVersion} | ${if (device.language == "ur") "Urdu" else "English"}",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (device.isOnline) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                val offlineTimeText = when {
-                                    device.lastActiveAgoMinutes <= 0L -> if (isUrdu) "ابھی" else "Just now"
-                                    device.lastActiveAgoMinutes < 60L -> "${device.lastActiveAgoMinutes}m ago"
-                                    device.lastActiveAgoMinutes < 1440L -> "${device.lastActiveAgoMinutes / 60}h ago"
-                                    else -> "${device.lastActiveAgoMinutes / 1440}d ago"
-                                }
-                                Text(
-                                    text = if (device.isOnline) {
-                                        if (isUrdu) "آن لائن" else "Online"
-                                    } else {
-                                        offlineTimeText
-                                    },
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (device.isOnline) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        // Middle Row: Network, Notification Reach & Guest/Signed-In Badges
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (device.networkInfo.contains("Wi-Fi", ignoreCase = true)) Icons.Default.Wifi else Icons.Default.SignalCellularAlt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = device.networkInfo,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            val notifChipColor = when {
-                                device.notificationsEnabled -> EmeraldPrimary
-                                !device.notificationPermissionGranted -> Color(0xFFDC2626)
-                                else -> Color(0xFFD97706)
-                            }
-                            val notifLabel = when {
-                                device.notificationsEnabled -> if (isUrdu) "🔔 الرٹس آن" else "🔔 Alerts ON"
-                                !device.notificationPermissionGranted -> if (isUrdu) "🔕 پرمیشن بند" else "🔕 OS Blocked"
-                                else -> if (isUrdu) "🔕 سوئچ بند" else "🔕 Alerts Off"
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = notifChipColor.copy(alpha = 0.12f),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, notifChipColor.copy(alpha = 0.35f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (device.notificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                                        contentDescription = null,
-                                        tint = notifChipColor,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = notifLabel,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = notifChipColor
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (device.isGuestDevice) Color(0xFF64748B).copy(alpha = 0.12f) else Color(0xFF2563EB).copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    text = if (device.isGuestDevice) {
-                                        if (isUrdu) "کسٹمر ایپ" else "Customer App"
-                                    } else {
-                                        if (isUrdu) "سائن ان" else "Signed-In"
-                                    },
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (device.isGuestDevice) Color(0xFF475569) else Color(0xFF2563EB),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
-                            }
-
-                            if (device.lastNotificationAt > 0L) {
-                                val lastAlertFormatted = remember(device.lastNotificationAt) {
-                                    java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
-                                        .format(java.util.Date(device.lastNotificationAt))
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF2563EB).copy(alpha = 0.10f)
-                                ) {
-                                    Text(
-                                        text = if (isUrdu) "آخری الرٹ: $lastAlertFormatted" else "Last Alert: $lastAlertFormatted",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF1D4ED8),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Bottom Row: Customer Name, Phone & Quick Contact Buttons
-                        if (device.customerPhone.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Default.Person,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = device.customerName.ifBlank { "Registered Customer" },
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        Text(
-                                            text = "📞 ${device.customerPhone}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = EmeraldPrimary
-                                        )
-                                    }
-
-                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        // Quick Call Button
-                                        IconButton(
-                                            onClick = {
-                                                val safePhone = com.example.util.InputSanitizer.sanitizeDialPhone(device.customerPhone)
-                                                if (safePhone.isBlank()) {
-                                                    Toast.makeText(context, "Invalid customer phone number", Toast.LENGTH_SHORT).show()
-                                                    return@IconButton
-                                                }
-                                                try {
-                                                    val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safePhone, null))
-                                                    context.startActivity(intent)
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(context, "Phone: $safePhone", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF2563EB)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Phone,
-                                                    contentDescription = "Call Customer",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // Quick WhatsApp Button
-                                        IconButton(
-                                            onClick = {
-                                                try {
-                                                    val waNumber = com.example.util.InputSanitizer.normalizeWhatsAppNumber(
-                                                        device.customerPhone,
-                                                        com.example.data.repository.ScrapRepository.DEALER_WHATSAPP_1
-                                                    )
-                                                    val uri = Uri.parse("https://wa.me/$waNumber?text=Assalam-o-Alaikum!%20Malik%20Mobile%20IC%20Scrap%20Dealers%20Pakpattan%20here.")
-                                                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                                                    context.startActivity(intent)
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(context, "WhatsApp unavailable", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF059669)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Chat,
-                                                    contentDescription = "WhatsApp Customer",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
-                                text = if (isUrdu) "⚠️ کسٹمر نمبر: سیٹنگز میں ابھی درج نہیں کیا گیا (Unregistered)" else "⚠️ Contact: Unregistered (User hasn't entered phone in settings yet)",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    com.example.ui.components.AdminLiveCustomersSection(viewModel = viewModel)
 }
+

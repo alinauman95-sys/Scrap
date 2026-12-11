@@ -42,14 +42,24 @@ object PdfManualHelper {
                 file
             )
 
+            val shopName = com.example.data.repository.ScrapRepository.dealerName.value.ifBlank {
+                com.example.data.repository.ScrapRepository.DEALER_NAME
+            }
+            val o1Name = com.example.data.repository.ScrapRepository.dealerOwner1.value
+            val o1Phone = com.example.data.repository.ScrapRepository.dealerPhone1.value
+            val o2Name = com.example.data.repository.ScrapRepository.dealerOwner2.value
+            val o2Phone = com.example.data.repository.ScrapRepository.dealerPhone2.value
+            val o3Name = com.example.data.repository.ScrapRepository.dealerOwner3.value
+            val o3Phone = com.example.data.repository.ScrapRepository.dealerPhone3.value
+
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Malik Mobile IC Scrap Dealers - Complete User Manual (PDF)")
+                putExtra(Intent.EXTRA_SUBJECT, "$shopName - Complete User Manual (PDF)")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Malik Mobile IC Scrap Dealers (Pakpattan Mandi) - Complete Features & User Manual PDF.\n" +
-                    "Contacts: Ali Malik (0301-4243420) / Ali Shan (0305-7377774) / Malik Rizwan (0309-6990628)"
+                    "$shopName - Complete Features & User Manual PDF.\n" +
+                    "Contacts: $o1Name ($o1Phone) / $o2Name ($o2Phone) / $o3Name ($o3Phone)"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

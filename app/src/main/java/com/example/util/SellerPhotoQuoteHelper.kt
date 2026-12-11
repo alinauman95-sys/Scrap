@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import com.example.data.model.LoyaltyTier
 import com.example.data.model.MandiCity
 import com.example.data.model.ScrapRateItem
+import com.example.data.repository.ScrapRepository
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -39,50 +40,50 @@ object SellerPhotoQuoteHelper {
     val lotPresets: List<SellerLotPreset> = listOf(
         SellerLotPreset(
             id = "preset_5g_boards",
-            titleEn = "5G Dead Boards",
-            titleUr = "5G ڈیڈ بورڈز",
-            rateItemId = "rate_5g_boards",
-            fallbackPricePkr = 1450.0,
+            titleEn = "5G / 128GB eMCP Boards",
+            titleUr = "5G / 128GB ڈیڈ بورڈز",
+            rateItemId = "rate_emcp_128g",
+            fallbackPricePkr = 5700.0,
             defaultUnit = "Piece"
         ),
         SellerLotPreset(
             id = "preset_4g_boards",
-            titleEn = "4G Smartphone Boards",
-            titleUr = "4G اسمارٹ فون بورڈ",
-            rateItemId = "rate_4g_boards",
-            fallbackPricePkr = 780.0,
+            titleEn = "4G / 64GB eMCP Boards",
+            titleUr = "4G / 64GB اسمارٹ فون بورڈ",
+            rateItemId = "rate_emcp_64g",
+            fallbackPricePkr = 4700.0,
             defaultUnit = "Piece"
         ),
         SellerLotPreset(
             id = "preset_iphone_boards",
             titleEn = "iPhone Logic Boards",
             titleUr = "آئی فون لاجک بورڈ",
-            rateItemId = "rate_iphone_sandwich",
-            fallbackPricePkr = 2100.0,
+            rateItemId = "rate_iphone",
+            fallbackPricePkr = 650.0,
             defaultUnit = "Piece"
         ),
         SellerLotPreset(
             id = "preset_memory_ics",
-            titleEn = "eMCP / UFS ICs",
-            titleUr = "میموری آئی سی (eMCP/UFS)",
-            rateItemId = "rate_ufs_256",
-            fallbackPricePkr = 520.0,
+            titleEn = "eMCP / UFS / 3ic ICs",
+            titleUr = "میموری آئی سی (eMCP/3ic)",
+            rateItemId = "rate_3ic_256g",
+            fallbackPricePkr = 4600.0,
             defaultUnit = "Piece"
         ),
         SellerLotPreset(
             id = "preset_keypad_kg",
-            titleEn = "Keypad Boards (KG)",
-            titleUr = "کی پیڈ بورڈ (کلو)",
-            rateItemId = "rate_keypad_kg",
-            fallbackPricePkr = 12500.0,
+            titleEn = "Nokia / Keypad Boards (KG)",
+            titleUr = "نوکیا / کی پیڈ بورڈ (کلو)",
+            rateItemId = "rate_nokia_kg",
+            fallbackPricePkr = 25500.0,
             defaultUnit = "KG"
         ),
         SellerLotPreset(
             id = "preset_mixed_lot",
-            titleEn = "Mixed Scrap Lot",
-            titleUr = "مکس اسکریپ لاٹ",
-            rateItemId = "rate_mixed_smart_kg",
-            fallbackPricePkr = 24000.0,
+            titleEn = "Mixed Paka Circuit (KG)",
+            titleUr = "مکس پکا سرکٹ / اسکریپ لاٹ",
+            rateItemId = "rate_comp_paka_circuit",
+            fallbackPricePkr = 1200.0,
             defaultUnit = "KG"
         )
     )
@@ -102,6 +103,16 @@ object SellerPhotoQuoteHelper {
         val safeQty = InputSanitizer.safeFiniteDouble(quantity, fallback = 1.0, min = 0.5, max = 50_000.0)
         val safeMult = InputSanitizer.safeFiniteDouble(conditionMultiplier, fallback = 1.0, min = 0.25, max = 1.2)
         val matched = cityRates.firstOrNull { it.id == preset.rateItemId }
+            ?: cityRates.firstOrNull { rate ->
+                when (preset.id) {
+                    "preset_5g_boards" -> rate.name.contains("128GB", ignoreCase = true) && rate.name.contains("EMCP", ignoreCase = true)
+                    "preset_4g_boards" -> rate.name.contains("64GB", ignoreCase = true) && rate.name.contains("EMCP", ignoreCase = true)
+                    "preset_iphone_boards" -> rate.name.contains("iPHONE", ignoreCase = true)
+                    "preset_memory_ics" -> rate.name.contains("3ic", ignoreCase = true) || rate.name.contains("256GB", ignoreCase = true)
+                    "preset_keypad_kg" -> rate.name.contains("Nokia", ignoreCase = true) && rate.unit.equals("KG", ignoreCase = true)
+                    else -> rate.name.contains("Circuit", ignoreCase = true) && rate.unit.equals("KG", ignoreCase = true)
+                }
+            }
         val baseRate = matched?.let {
             InputSanitizer.safeFiniteDouble(it.pricePkr, fallback = preset.fallbackPricePkr, min = 10.0, max = 10_000_000.0)
         } ?: preset.fallbackPricePkr
@@ -194,8 +205,11 @@ object SellerPhotoQuoteHelper {
         val lowStr = String.format(Locale.US, "%,d", estimate.lowEstimatePkr.roundToInt())
         val highStr = String.format(Locale.US, "%,d", estimate.highEstimatePkr.roundToInt())
 
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
+
         return buildString {
-            append("📸 *MALIK MOBILE IC — SELL LOT QUOTE REQUEST*\n")
+            append("📸 *${shopName.uppercase(Locale.US)} — SELL LOT QUOTE REQUEST*\n")
             append("━━━━━━━━━━━━━━━━━━━━━━\n")
             append("📦 *Item:* ${preset.titleEn} (${preset.titleUr})\n")
             append("🔢 *Quantity:* $qtyStr ${estimate.unitLabel}\n")
@@ -212,7 +226,7 @@ object SellerPhotoQuoteHelper {
                 append("📝 *Note:* $cleanNotes\n")
             }
             append("━━━━━━━━━━━━━━━━━━━━━━\n")
-            append("Please confirm final cash / JazzCash offer at Eid Gah Road, Pakpattan.")
+            append("Please confirm final cash / JazzCash offer at $shopLocation.")
         }.take(1950)
     }
 

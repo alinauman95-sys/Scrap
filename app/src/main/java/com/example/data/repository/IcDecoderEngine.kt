@@ -127,7 +127,7 @@ object IcDecoderEngine {
             scrapValuePkr = 175.0,
             scrapRangePkr = "Rs. 150 - Rs. 200",
             scrapGrade = "Grade A",
-            typicalPhones = "Galaxy S8, OnePlus 5, Xiaomi Mi 6",
+            typicalPhones = "Sharp Aquos R1 / R2 (SH-03J / SH-03K), Galaxy S8, OnePlus 5, Xiaomi Mi 6",
             description = "First generation UFS 2.1 discrete high-speed flash.",
             deviceCategory = "Mobile Phone",
             generationEra = "Standard (32GB-64GB)"
@@ -862,7 +862,7 @@ object IcDecoderEngine {
             scrapValuePkr = 250.0,
             scrapRangePkr = "Rs. 220 - Rs. 280",
             scrapGrade = "Grade A",
-            typicalPhones = "Xiaomi Mi 9, Huawei Mate 20, Sony Xperia 1",
+            typicalPhones = "Sharp Aquos R3 / R6 (SH-04L / SH-51B), Xiaomi Mi 9, Huawei Mate 20, Sony Xperia 1",
             description = "Toshiba high performance 128GB UFS memory.",
             deviceCategory = "Mobile Phone",
             generationEra = "Mainstream (128GB-256GB)"
@@ -1415,7 +1415,7 @@ object IcDecoderEngine {
             scrapValuePkr = 450.0,
             scrapRangePkr = "Rs. 400 - Rs. 500",
             scrapGrade = "Grade A+ (Gold Wire Bond CPU)",
-            typicalPhones = "Mi 10T, OnePlus 8, Galaxy S20 FE 5G",
+            typicalPhones = "Sharp Aquos R5G (SHG01 / SH-51A), Mi 10T, OnePlus 8, Galaxy S20 FE 5G",
             description = "Flagship 7nm Qualcomm SoC. Heavy gold bond wire density.",
             deviceCategory = "Mobile Phone",
             generationEra = "Mainstream (128GB-256GB)"
@@ -2372,12 +2372,1629 @@ object IcDecoderEngine {
             description = "Skyworks 5G cellular Power Amplifier module (gold internal substrate).",
             deviceCategory = "RF / Modem",
             generationEra = "Mainstream (128GB-256GB)"
+        ),
+        // ==========================================
+        // 2024-2026 UFS 4.0 / uMCP5 / FBGA / BGA SSD / SoC / PMIC EXPANSION
+        // ==========================================
+        DecodedIcChip(
+            partNumber = "KLUFG8RHHD-B0G1",
+            manufacturer = "Samsung Electronics",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Galaxy S24 Ultra, S25 Ultra, Xiaomi 14 Ultra, OnePlus 12",
+            description = "Samsung V-NAND V7 512GB UFS 4.0 flagship high-speed flash.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KLUEG8UHGC-B0E1",
+            manufacturer = "Samsung Electronics",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Galaxy S23/S24, Xiaomi 13/14, Galaxy A55/Z Flip 5",
+            description = "Samsung V-NAND 256GB UFS 4.0 flagship mobile flash.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KLUFG4UHGC-B0E1",
+            manufacturer = "Samsung Electronics",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Galaxy Z Fold 5/6, Galaxy S24+, Motorola Edge 50 Ultra",
+            description = "Samsung V7 512GB UFS 4.0 discrete storage IC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KMJIA001CM-B515",
+            manufacturer = "Samsung Electronics",
+            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+            romCapacity = "256 GB",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Poco F5, Redmi Note 13 Pro, Vivo V30 Pro, Realme 12 Pro+",
+            description = "Samsung uMCP5 256GB UFS 3.1 + 12GB LPDDR5 BGA-254 combo IC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KMJS9001DM-B515",
+            manufacturer = "Samsung Electronics",
+            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+            romCapacity = "512 GB",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 5800.0,
+            scrapRangePkr = "Rs. 5452 - Rs. 6148",
+            scrapGrade = "512GB 3ic / uMCP",
+            typicalPhones = "OnePlus Nord 4, Realme GT Neo 5, Motorola Edge 50 Pro",
+            description = "Samsung uMCP5 512GB UFS 3.1 + 12GB LPDDR5 package.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KM8B9001JM-B813",
+            manufacturer = "Samsung Electronics",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "256 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Tecno Camon 30, Infinix Note 40, Galaxy A25/A35, Vivo V30e",
+            description = "High-volume 256GB uMCP BGA-254 in 2024-2026 Pakistan mid-range boards.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KM8L9001JM-B624",
+            manufacturer = "Samsung Electronics",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "128 GB",
+            ramCapacity = "6 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 3500.0,
+            scrapRangePkr = "Rs. 3290 - Rs. 3710",
+            scrapGrade = "128GB 3ic LPDDR",
+            typicalPhones = "Galaxy A15 5G, Redmi Note 13 4G, Infinix Hot 40 Pro",
+            description = "Common 128GB + 6GB uMCP package on mid-range boards.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KMWV6001DM-B620",
+            manufacturer = "Samsung Electronics",
+            chipType = "eMCP (eMMC 5.1 + LPDDR4X)",
+            romCapacity = "128 GB",
+            ramCapacity = "4 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 5700.0,
+            scrapRangePkr = "Rs. 5358 - Rs. 6042",
+            scrapGrade = "128GB EMCP Rate",
+            typicalPhones = "Infinix Hot 40i, Tecno Spark 20C, Samsung A05s, Redmi 13C",
+            description = "High-recovery 128GB BGA-254 eMCP in Pakistani entry-mid boards.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "K3KL3L30CM-BGCT",
+            manufacturer = "Samsung Electronics",
+            chipType = "LPDDR5X RAM",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "12 GB LPDDR5X",
+            bgaPackage = "BGA-315",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Galaxy S24/S25, Xiaomi 14, Vivo X100 (PoP/Discrete RAM)",
+            description = "Discrete 12GB LPDDR5X DRAM. Mobile boards price strictly by ROM storage.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KUS040205M-B001",
+            manufacturer = "Samsung Electronics",
+            chipType = "PM9C1a BGA NVMe PCIe 4.0 SSD",
+            romCapacity = "512 GB",
+            ramCapacity = "Host Memory Buffer",
+            bgaPackage = "BGA SSD (16x20mm)",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "Dell XPS 13 9340, Surface Pro 10, Lenovo Yoga Slim",
+            description = "Samsung PM9C1a PCIe 4.0 x4 512GB BGA SSD.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HN8T16DEHK",
+            manufacturer = "SK Hynix",
+            chipType = "UFS 4.0 4D NAND Flash",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "OnePlus 12R, Poco F6, iQOO Neo 9, Xiaomi 14",
+            description = "SK Hynix 176-layer 4D NAND 256GB UFS 4.0 IC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HN8T26DEHK",
+            manufacturer = "SK Hynix",
+            chipType = "UFS 4.0 4D NAND Flash",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Vivo X100, iQOO 12, OnePlus 12, Realme GT 6",
+            description = "SK Hynix 512GB UFS 4.0 high-speed mobile NAND.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HN8T36DEHK",
+            manufacturer = "SK Hynix",
+            chipType = "UFS 4.0 4D NAND Flash",
+            romCapacity = "1 TB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 6000.0,
+            scrapRangePkr = "Rs. 5640 - Rs. 6360",
+            scrapGrade = "1TB Discrete Flash",
+            typicalPhones = "Vivo X200 Pro, OnePlus 13 1TB, Xiaomi 15 Pro",
+            description = "SK Hynix 1TB UFS 4.0 4D NAND flagship chip.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "H9RT1G66ABMPR",
+            manufacturer = "SK Hynix",
+            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+            romCapacity = "256 GB",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Poco X6 Pro, Redmi Note 13 Pro+, Realme GT Neo 6 SE",
+            description = "SK Hynix 256GB UFS 3.1 + 12GB LPDDR5 uMCP5.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "H9RT2G88BCMPR",
+            manufacturer = "SK Hynix",
+            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+            romCapacity = "512 GB",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 5800.0,
+            scrapRangePkr = "Rs. 5452 - Rs. 6148",
+            scrapGrade = "512GB 3ic / uMCP",
+            typicalPhones = "Poco F6 Pro, Motorola Edge 50 Pro, Redmi K70E",
+            description = "SK Hynix 512GB UFS 3.1 + 12GB LPDDR5 uMCP5.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "H9QT1G6ECN6X146",
+            manufacturer = "SK Hynix",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "256 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Infinix Zero 30 5G, Tecno Camon 30 Pro, Vivo V30 Lite",
+            description = "SK Hynix 256GB + 8GB LPDDR4X BGA-254 uMCP.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "H58G66BK8BX067",
+            manufacturer = "SK Hynix",
+            chipType = "LPDDR5X RAM",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "12 GB LPDDR5X",
+            bgaPackage = "BGA-315",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Dimensity 9300/9400 & Snapdragon 8 Gen 3 PoP RAM",
+            description = "SK Hynix 12GB LPDDR5X discrete DRAM (Rs. 0 extra).",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HFM512GD3JX016N",
+            manufacturer = "SK Hynix",
+            chipType = "BC901 BGA NVMe PCIe 4.0 SSD",
+            romCapacity = "512 GB",
+            ramCapacity = "NVMe Controller",
+            bgaPackage = "BGA SSD (16x20mm)",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "HP Spectre x360, Dell Inspiron/Latitude, Asus Zenbook",
+            description = "SK Hynix BC901 512GB single-chip BGA NVMe SSD.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "THGJFGT1E45BAIL",
+            manufacturer = "Kioxia",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Google Pixel 8 Pro/9 Pro, OnePlus 12R, Xiaomi 14",
+            description = "Kioxia BiCS6 256GB UFS 4.0 mobile storage.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "THGJFGT2T85BAIL",
+            manufacturer = "Kioxia",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Xiaomi 14 Pro/15, Sony Xperia 1 VI, Pixel 9 Pro XL",
+            description = "Kioxia BiCS6 512GB UFS 4.0 flagship NAND.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KBG60ZNS1T02",
+            manufacturer = "Kioxia",
+            chipType = "BG6 BGA NVMe PCIe 4.0 SSD",
+            romCapacity = "1 TB",
+            ramCapacity = "Host Memory Buffer",
+            bgaPackage = "BGA SSD (16x20mm)",
+            scrapValuePkr = 5000.0,
+            scrapRangePkr = "Rs. 4700 - Rs. 5300",
+            scrapGrade = "SSD 1TB Rate",
+            typicalPhones = "Surface Laptop 6, Lenovo ThinkPad Z13/X1, Handheld PCs",
+            description = "Kioxia BG6 1TB PCIe 4.0 BGA SSD.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "JZ034",
+            manufacturer = "Micron Technology",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "64 GB",
+            ramCapacity = "4 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 2250.0,
+            scrapRangePkr = "Rs. 2115 - Rs. 2385",
+            scrapGrade = "64GB 3ic LPDDR",
+            typicalPhones = "Moto G Power, Nokia G21, Redmi 10",
+            description = "Micron FBGA JZ034 64GB uMCP BGA-254.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "JZ169",
+            manufacturer = "Micron Technology",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "128 GB",
+            ramCapacity = "6 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 3500.0,
+            scrapRangePkr = "Rs. 3290 - Rs. 3710",
+            scrapGrade = "128GB 3ic LPDDR",
+            typicalPhones = "Moto G54, Redmi Note 11/12, Infinix Hot 30",
+            description = "Micron FBGA JZ169 128GB + 6GB uMCP.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "JZ223",
+            manufacturer = "Micron Technology",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "256 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Infinix Note 30/40, Tecno Spark 20 Pro, Moto G84",
+            description = "Micron FBGA JZ223 256GB + 8GB uMCP.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "JZ261",
+            manufacturer = "Micron Technology",
+            chipType = "uMCP (UFS 3.1 + LPDDR5)",
+            romCapacity = "256 GB",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Motorola Edge 40/50, Realme 12 Pro+, Poco X6",
+            description = "Micron FBGA JZ261 256GB + 12GB LPDDR5 uMCP5.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NY281",
+            manufacturer = "Micron Technology",
+            chipType = "UFS 3.1 Flash Storage",
+            romCapacity = "128 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 2100.0,
+            scrapRangePkr = "Rs. 1974 - Rs. 2226",
+            scrapGrade = "128GB 2ic Rate",
+            typicalPhones = "Google Pixel 7a, Xiaomi Redmi 12, Oppo Reno 10",
+            description = "Micron FBGA NY281 128GB Discrete UFS 3.1.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NY282",
+            manufacturer = "Micron Technology",
+            chipType = "UFS 3.1 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Google Pixel 7/8, Realme GT2, Motorola Edge 30",
+            description = "Micron FBGA NY282 256GB Discrete UFS 3.1.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NY312",
+            manufacturer = "Micron Technology",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Honor Magic 6 Pro, Motorola Edge 50 Ultra, Nubia Z60",
+            description = "Micron FBGA NY312 232-Layer 512GB UFS 4.0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MTFDKCD512QFM",
+            manufacturer = "Micron Technology",
+            chipType = "Micron 2450 BGA NVMe SSD",
+            romCapacity = "512 GB",
+            ramCapacity = "PCIe 4.0 Controller",
+            bgaPackage = "BGA SSD (16x20mm)",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "Dell XPS 13, Lenovo ThinkPad X1 Nano, ROG Ally",
+            description = "Micron 2450 512GB BGA NVMe SSD.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT62F2G32D8DR-026",
+            manufacturer = "Micron Technology",
+            chipType = "LPDDR5X RAM",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "16 GB LPDDR5X",
+            bgaPackage = "BGA-315",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Google Pixel 9 Pro, ASUS Zenfone 11 Ultra",
+            description = "Micron 16GB LPDDR5X discrete DRAM.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SDBPNPZ-512G",
+            manufacturer = "SanDisk / Western Digital",
+            chipType = "WD PC SN740 BGA NVMe SSD",
+            romCapacity = "512 GB",
+            ramCapacity = "BiCS5 Controller",
+            bgaPackage = "BGA SSD (16x20mm)",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "Surface Pro 9, Steam Deck, Lenovo Yoga, Dell Latitude",
+            description = "WD SN740 512GB BGA PCIe 4.0 SSD.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "FEMDNN128G-C2E04",
+            manufacturer = "FORESEE / Longsys",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "128 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 3500.0,
+            scrapRangePkr = "Rs. 3290 - Rs. 3710",
+            scrapGrade = "128GB 3ic LPDDR",
+            typicalPhones = "Infinix Hot 40 Pro, Tecno Spark 20 Pro, itel S24",
+            description = "High-volume Transsion 128GB + 8GB uMCP IC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "FEPQ25664-C2E08",
+            manufacturer = "FORESEE / Longsys",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "256 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Tecno Pova 6, Infinix Note 40, Realme C65",
+            description = "FORESEE 256GB + 8GB BGA-254 uMCP.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BWMZ8XX512G",
+            manufacturer = "BIWIN Storage",
+            chipType = "UFS 3.1 Flash Storage",
+            romCapacity = "512 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 4800.0,
+            scrapRangePkr = "Rs. 4512 - Rs. 5088",
+            scrapGrade = "512GB 2ic / UFS",
+            typicalPhones = "Infinix GT 20 Pro 512GB, Tecno Camon 30 Premier",
+            description = "BIWIN 512GB discrete UFS 3.1 flash.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "YMUS9A4TB3A2C1",
+            manufacturer = "YMTC (Yangtze Memory)",
+            chipType = "UFS 3.1 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Honor X9b, Redmi Note 13, Oppo A60",
+            description = "YMTC Xtacking 256GB UFS 3.1 discrete flash.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HBE09-2560BRAC",
+            manufacturer = "Hosin Global",
+            chipType = "uMCP (UFS 2.2 + LPDDR4X)",
+            romCapacity = "256 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4600.0,
+            scrapRangePkr = "Rs. 4324 - Rs. 4876",
+            scrapGrade = "256GB 3ic LPDDR",
+            typicalPhones = "Infinix Hot 40/50, Tecno Spark 20/30, itel RS4",
+            description = "Hosin Global 256GB uMCP package.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "AP-MAC-M3-512G",
+            manufacturer = "Apple Custom Silicon",
+            chipType = "Apple M-Series Logic Board NAND",
+            romCapacity = "512 GB",
+            ramCapacity = "Apple M3/M4 Fabric",
+            bgaPackage = "BGA-110",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "MacBook Air M3, MacBook Pro 14 M3/M4",
+            description = "Apple Silicon M3/M4 512GB board-soldered NAND IC.",
+            deviceCategory = "MacBook / Apple",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "K6A4RF6912",
+            manufacturer = "Apple Custom Silicon",
+            chipType = "Apple PCIe 4.0 NVMe NAND",
+            romCapacity = "256 GB",
+            ramCapacity = "A16/A17 Interface",
+            bgaPackage = "BGA-315",
+            scrapValuePkr = 1800.0,
+            scrapRangePkr = "Rs. 1692 - Rs. 1908",
+            scrapGrade = "SSD 256GB Rate",
+            typicalPhones = "iPhone 14 Pro, iPhone 15 / 15 Pro",
+            description = "Apple 256GB BGA-315 NVMe NAND.",
+            deviceCategory = "MacBook / Apple",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "K6A5RF7924",
+            manufacturer = "Apple Custom Silicon",
+            chipType = "Apple PCIe 4.0 NVMe NAND",
+            romCapacity = "512 GB",
+            ramCapacity = "A17/A18 Pro Interface",
+            bgaPackage = "BGA-315",
+            scrapValuePkr = 3000.0,
+            scrapRangePkr = "Rs. 2820 - Rs. 3180",
+            scrapGrade = "SSD 512GB Rate",
+            typicalPhones = "iPhone 15 Pro Max, iPhone 16 Pro (512GB)",
+            description = "Apple 512GB BGA-315 NVMe NAND.",
+            deviceCategory = "MacBook / Apple",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SDMAL0128G",
+            manufacturer = "SanDisk / Western Digital",
+            chipType = "Apple BGA-110 OEM NVMe NAND",
+            romCapacity = "128 GB",
+            ramCapacity = "Apple Controller",
+            bgaPackage = "BGA-110",
+            scrapValuePkr = 440.0,
+            scrapRangePkr = "Rs. 396 - Rs. 506",
+            scrapGrade = "Grade A+ (Apple Harvest)",
+            typicalPhones = "iPhone X, iPhone XR, iPhone 11",
+            description = "SanDisk Apple OEM 128GB BGA-110 NVMe NAND.",
+            deviceCategory = "MacBook / Apple",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "KLUGG8UHGC-B0E1",
+            manufacturer = "Samsung Electronics",
+            chipType = "UFS 4.0 Flash Storage",
+            romCapacity = "1 TB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 6000.0,
+            scrapRangePkr = "Rs. 5640 - Rs. 6360",
+            scrapGrade = "1TB Discrete Flash",
+            typicalPhones = "Galaxy S24 Ultra (1TB), Galaxy S25 Ultra (1TB)",
+            description = "Samsung V-NAND 1TB UFS 4.0 ultra-flagship mobile flash.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BWCTASC21P64G",
+            manufacturer = "BIWIN Storage",
+            chipType = "eMCP (eMMC 5.1 + LPDDR4X)",
+            romCapacity = "64 GB",
+            ramCapacity = "4 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 4700.0,
+            scrapRangePkr = "Rs. 4418 - Rs. 4982",
+            scrapGrade = "64GB EMCP Rate",
+            typicalPhones = "Tecno Pop 9, Spark Go 1, Infinix Smart 8",
+            description = "Very common BIWIN 64GB + 4GB eMCP in Pakistan.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BWCTAKJ21X128G",
+            manufacturer = "BIWIN Storage",
+            chipType = "eMCP / UFS Multi-Chip Package",
+            romCapacity = "128 GB",
+            ramCapacity = "8 GB LPDDR4X",
+            bgaPackage = "BGA-254",
+            scrapValuePkr = 5700.0,
+            scrapRangePkr = "Rs. 5358 - Rs. 6042",
+            scrapGrade = "128GB EMCP Rate",
+            typicalPhones = "Infinix Hot 40i, Hot 40, Tecno Spark 20",
+            description = "BIWIN 128GB BGA-254 combo IC used in Transsion phones.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "APL1W22",
+            manufacturer = "Apple Custom Silicon",
+            chipType = "Apple A18 Pro 3nm SoC",
+            romCapacity = "SoC (PoP)",
+            ramCapacity = "8 GB Unified Memory",
+            bgaPackage = "BGA-PoP CPU",
+            scrapValuePkr = 820.0,
+            scrapRangePkr = "Rs. 720 - Rs. 950",
+            scrapGrade = "Grade A+ (Apple Harvest)",
+            typicalPhones = "iPhone 16 Pro, iPhone 16 Pro Max",
+            description = "Apple A18 Pro 3nm PoP flagship processor.",
+            deviceCategory = "MacBook / Apple",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SM7550-AB",
+            manufacturer = "Qualcomm Snapdragon",
+            chipType = "Snapdragon 7 Gen 3 5G SoC",
+            romCapacity = "SoC (No internal flash)",
+            ramCapacity = "LPDDR5 Interface",
+            bgaPackage = "BGA CPU",
+            scrapValuePkr = 360.0,
+            scrapRangePkr = "Rs. 315 - Rs. 415",
+            scrapGrade = "Grade A+",
+            typicalPhones = "Vivo V30, Vivo V40, OnePlus Nord CE 4, Honor 200",
+            description = "Qualcomm Snapdragon 7 Gen 3 popular Pakistan mid-range 5G SoC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT6989",
+            manufacturer = "MediaTek",
+            chipType = "Dimensity 9300+ 5G Flagship SoC",
+            romCapacity = "SoC Processor",
+            ramCapacity = "PoP LPDDR5X",
+            bgaPackage = "BGA-PoP CPU",
+            scrapValuePkr = 520.0,
+            scrapRangePkr = "Rs. 440 - Rs. 600",
+            scrapGrade = "Grade A+ (Flagship)",
+            typicalPhones = "Vivo X100, Xiaomi 14T Pro, iQOO Neo 9S Pro",
+            description = "MediaTek Dimensity 9300 all-big-core flagship SoC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT6835",
+            manufacturer = "MediaTek",
+            chipType = "Dimensity 6100+ / 6300 5G SoC",
+            romCapacity = "SoC Processor",
+            ramCapacity = "LPDDR4X Interface",
+            bgaPackage = "BGA CPU",
+            scrapValuePkr = 320.0,
+            scrapRangePkr = "Rs. 270 - Rs. 370",
+            scrapGrade = "Grade A",
+            typicalPhones = "Samsung A15 5G, Realme 12x, Oppo A3 Pro, Infinix Note 40X",
+            description = "Entry 5G Dimensity 6100+/6300 SoC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT6789",
+            manufacturer = "MediaTek",
+            chipType = "Helio G99 / G100 SoC Processor",
+            romCapacity = "SoC Processor",
+            ramCapacity = "External LPDDR4X",
+            bgaPackage = "BGA CPU",
+            scrapValuePkr = 240.0,
+            scrapRangePkr = "Rs. 205 - Rs. 275",
+            scrapGrade = "Grade A",
+            typicalPhones = "Infinix Note 30/40, Tecno Spark 20 Pro/Camon 30, Samsung A15/A16",
+            description = "Pakistan market #1 mid-range 4G processor (Helio G99/G100).",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "UMS9620",
+            manufacturer = "Unisoc (SPD)",
+            chipType = "Unisoc T760 / T820 5G SoC",
+            romCapacity = "SoC Processor",
+            ramCapacity = "LPDDR4X Interface",
+            bgaPackage = "BGA CPU",
+            scrapValuePkr = 190.0,
+            scrapRangePkr = "Rs. 160 - Rs. 220",
+            scrapGrade = "Grade A",
+            typicalPhones = "ZTE Blade, itel P55 5G, Budget 5G Phones",
+            description = "Unisoc 6nm 5G smartphone SoC.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PM8650",
+            manufacturer = "Qualcomm PMIC",
+            chipType = "Main Power Management IC (PMIC)",
+            romCapacity = "Power / Charging",
+            ramCapacity = "Multi-Rail Regulator",
+            bgaPackage = "WLCSP / QFN PMIC",
+            scrapValuePkr = 150.0,
+            scrapRangePkr = "Rs. 125 - Rs. 180",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Galaxy S24 Ultra, Xiaomi 14, OnePlus 12",
+            description = "Qualcomm flagship main PMIC for Snapdragon 8 Gen 3 / 8 Elite.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT6369",
+            manufacturer = "MediaTek PMIC",
+            chipType = "Main PMIC (Power IC)",
+            romCapacity = "Power Management",
+            ramCapacity = "Board Controller",
+            bgaPackage = "WLCSP / BGA",
+            scrapValuePkr = 120.0,
+            scrapRangePkr = "Rs. 98 - Rs. 145",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Infinix Note 30/40, Tecno Camon 30, Redmi 13C, Dimensity Boards",
+            description = "MediaTek main PMIC paired with Helio G99 & Dimensity.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MT6363",
+            manufacturer = "MediaTek PMIC",
+            chipType = "Flagship Main PMIC (Power IC)",
+            romCapacity = "Power Management",
+            ramCapacity = "Board Controller",
+            bgaPackage = "BGA PMIC",
+            scrapValuePkr = 135.0,
+            scrapRangePkr = "Rs. 110 - Rs. 160",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Vivo X100, Poco X6 Pro, Xiaomi 14T Pro",
+            description = "MediaTek Dimensity 8300/9300 flagship main PMIC.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SC8565",
+            manufacturer = "Southchip",
+            chipType = "Fast Charging / Sub-PMIC Controller",
+            romCapacity = "Power / Charging",
+            ramCapacity = "Charge Pump 100W",
+            bgaPackage = "WLCSP PMIC",
+            scrapValuePkr = 105.0,
+            scrapRangePkr = "Rs. 85 - Rs. 125",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Infinix Note 40/Zero 30, Realme 12 Pro, Xiaomi",
+            description = "Southchip ultra-fast wired charging IC.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BQ25980",
+            manufacturer = "Texas Instruments",
+            chipType = "Fast Charging / Sub-PMIC Controller",
+            romCapacity = "Power / Charging",
+            ramCapacity = "Dual-Cell Charge Pump",
+            bgaPackage = "WLCSP PMIC",
+            scrapValuePkr = 110.0,
+            scrapRangePkr = "Rs. 90 - Rs. 135",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Xiaomi / Vivo / Oppo 67W-120W Fast Charging Boards",
+            description = "TI 8A switched-cap 2:1 fast-charging IC.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QM77048",
+            manufacturer = "Qorvo RF",
+            chipType = "4G / 5G Network Power Amplifier (PA)",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G / LTE Front-End",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 115.0,
+            scrapRangePkr = "Rs. 95 - Rs. 140",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Xiaomi / Oppo / Vivo / Tecno Mid-Range Boards",
+            description = "Qorvo multimode multi-band RF power amplifier module.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "W25Q256JVEQ",
+            manufacturer = "Winbond Electronics",
+            chipType = "SPI Serial NOR Flash (Laptop BIOS)",
+            romCapacity = "32 MB (256Mb)",
+            ramCapacity = "SPI Serial Interface",
+            bgaPackage = "WSON-8",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 115",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Dell XPS, ThinkPad T14 Gen 3/4, HP ZBook",
+            description = "32MB Winbond WSON-8 modern UEFI BIOS Flash.",
+            deviceCategory = "BIOS / SPI",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "K3LK4K40BM-BGCN",
+            manufacturer = "Samsung Electronics",
+            chipType = "LPDDR5 PoP SDRAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "12 GB LPDDR5",
+            bgaPackage = "BGA-PoP (Over SM8250 CPU)",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Sharp Aquos R5G (SHG01 / SH-51A), Galaxy S20 Ultra / S20+ 5G, Note 20 Ultra",
+            description = "Samsung 12GB LPDDR5 PoP RAM stacked over Snapdragon 865. Mobile boards price strictly by UFS ROM storage.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "THGJFCT1T44BAIR",
+            manufacturer = "Kioxia / Toshiba",
+            chipType = "BiCS UFS 3.0/3.1 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Sharp Aquos R5G (SHG01 / SH-51A), Sony Xperia 1 II, Japanese 5G Flagships",
+            description = "Kioxia 256GB UFS 3.0/3.1 discrete storage IC (often marked M-CT14C... on bottom trace line).",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "THGJFCT1T44BAIL",
+            manufacturer = "Kioxia / Toshiba",
+            chipType = "BiCS UFS 3.0 Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Sharp Aquos R5G / R7 (SHG01 / SH-52C), Japanese 5G Flagships",
+            description = "Kioxia 256GB UFS 3.0 BGA-153 flash storage IC (tape-and-reel variant of THGJFCT1T44BAIR).",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "M-CT14C525VE7718",
+            manufacturer = "Kioxia / Toshiba",
+            chipType = "Bottom Factory Trace Mark (Top IC Code Erased)",
+            romCapacity = "Unverified (Trace Code Only)",
+            ramCapacity = "Verify Top Code / Board PCB",
+            bgaPackage = "BGA-153",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Verify Top IC / Board Lot",
+            scrapGrade = "Verify GB",
+            typicalPhones = "Seen on Aquos R5G (SHG01 / THGJFCT1T44BAIR) boards — verify PCB layout",
+            description = "Bottom factory lot/trace mark only (NOT a public GB part number). Cannot verify GB rate safely without readable top code or confirmed PCB.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QPM5670",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G/4G Mid/High-Band RF Power Amplifier (PA)",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G Sub-6 / LTE PAMiD",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 120.0,
+            scrapRangePkr = "Rs. 98 - Rs. 144",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Galaxy S20+/Note 20 Ultra, Mi 10, Xperia 1 II",
+            description = "Qualcomm 5G/4G Mid/High-band RF Power Amplifier paired with Snapdragon 865 / X55 modem.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QPM5677",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G NR (n77/n78) Power Amplifier Module (PA)",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G Sub-6 n77/n78 PA",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 120.0,
+            scrapRangePkr = "Rs. 98 - Rs. 144",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Galaxy S20 5G, Japanese/US 5G Flagships",
+            description = "Qualcomm 5G NR band n77/n78 RF power amplifier module.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QDM5620",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G Diversity Receiver Front-End Module",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G / LTE Diversity LNA",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 105.0,
+            scrapRangePkr = "Rs. 86 - Rs. 126",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Snapdragon 865 5G Flagships",
+            description = "Qualcomm RF Front-End diversity receiver IC with integrated LNA and switches.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QDM5629",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G Diversity Receiver Front-End Module",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G / LTE Sub-6 RxD Module",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 105.0,
+            scrapRangePkr = "Rs. 86 - Rs. 126",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Snapdragon 865 / X55 5G Boards",
+            description = "Qualcomm 5G sub-6GHz diversity receive front-end module paired with QDM5620 and SDX55.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SDR865",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G / 4G RF Transceiver IC",
+            romCapacity = "RF / Signal",
+            ramCapacity = "SDX55 / SM8250 RF Transceiver",
+            bgaPackage = "WLCSP RF",
+            scrapValuePkr = 130.0,
+            scrapRangePkr = "Rs. 105 - Rs. 155",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Sharp Aquos R5G (SHG01), OnePlus 8 Pro, Galaxy S20 5G, Mi 10",
+            description = "Qualcomm SDR865 RF transceiver paired with Snapdragon X55 5G modem on SD865 boards.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SDX55",
+            manufacturer = "Qualcomm RF",
+            chipType = "Snapdragon X55 5G Baseband Modem IC",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G Sub-6 / mmWave Modem",
+            bgaPackage = "BGA Modem",
+            scrapValuePkr = 180.0,
+            scrapRangePkr = "Rs. 150 - Rs. 220",
+            scrapGrade = "Grade A (5G Baseband)",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Snapdragon 865 5G Flagships, iPhone 12",
+            description = "Qualcomm SDX55 external 5G baseband modem paired with SM8250 and QPM5670/QPM5677 RF front-end.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "QPM6585",
+            manufacturer = "Qualcomm RF",
+            chipType = "5G Ultra-High Band RF Power Amplifier (PA)",
+            romCapacity = "RF / Signal",
+            ramCapacity = "5G NR Sub-6 PAMiD",
+            bgaPackage = "LGA RF",
+            scrapValuePkr = 125.0,
+            scrapRangePkr = "Rs. 100 - Rs. 150",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Snapdragon 8 Gen 1/2/3 5G Flagship Motherboards",
+            description = "Modern Qualcomm 5G front-end PAMiD module.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        // --- Verified Missing Companies & ICs (Web/Datasheet Verified) ---
+        DecodedIcChip(
+            partNumber = "NT6AN1024F32AV-J2",
+            manufacturer = "Nanya Technology",
+            chipType = "LPDDR4 RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "4 GB LPDDR4 (32Gb)",
+            bgaPackage = "200-ball FBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Mobile & Embedded LPDDR4 Boards (3733 Mbps)",
+            description = "Nanya 32Gb (4 GB) LPDDR4 SDRAM in 200-ball FBGA package. Discrete RAM carries Rs. 0 scrap value.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NT6AP1024F32AV-J1",
+            manufacturer = "Nanya Technology",
+            chipType = "LPDDR4X RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "4 GB LPDDR4X (32Gb)",
+            bgaPackage = "200-ball FBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Mobile & Embedded LPDDR4X Boards (4267 Mbps)",
+            description = "Nanya 32Gb (4 GB) LPDDR4X low-voltage SDRAM in 200-ball FBGA. Discrete RAM carries Rs. 0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NT6AN512T32AV-J1",
+            manufacturer = "Nanya Technology",
+            chipType = "LPDDR4 RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "2 GB LPDDR4 (16Gb)",
+            bgaPackage = "200-ball FBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Mobile & Tablet Boards (4267 Mbps)",
+            description = "Nanya 16Gb (2 GB) DDP LPDDR4 SDRAM in 200-ball FBGA package. Discrete RAM carries Rs. 0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "NT5CC256M16ER-EK",
+            manufacturer = "Nanya Technology",
+            chipType = "DDR3L SDRAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "512 MB DDR3L (4Gb)",
+            bgaPackage = "96-ball TFBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Routers, Smart TVs, Embedded & Laptop Boards",
+            description = "Nanya 4Gb (512 MB) 1.35V DDR3L SDRAM (1866 Mbps) in 96-ball TFBGA package.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "EDFB232A1MA",
+            manufacturer = "Elpida Memory",
+            chipType = "LPDDR3 RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "4 GB LPDDR3 (32Gb)",
+            bgaPackage = "178-ball VFBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Legacy Flagship Phones & Tablets (Micron/Elpida)",
+            description = "Elpida 32Gb (4 GB) LPDDR3 SDRAM in 178-ball VFBGA (12.5x11.5mm). Discrete RAM carries Rs. 0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "EDFA232A2MA",
+            manufacturer = "Elpida Memory",
+            chipType = "LPDDR3 RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "2 GB LPDDR3 (16Gb)",
+            bgaPackage = "178-ball FBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Legacy Mobile & Tablet Boards (1600/1866 Mbps)",
+            description = "Elpida 16Gb (2 GB) LPDDR3 SDRAM in 178-ball FBGA. Discrete RAM carries Rs. 0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "EDB8132B3PB",
+            manufacturer = "Elpida Memory",
+            chipType = "LPDDR2 RAM (RAM Only)",
+            romCapacity = "N/A (Discrete RAM)",
+            ramCapacity = "1 GB LPDDR2 (8Gb)",
+            bgaPackage = "168-ball WFBGA",
+            scrapValuePkr = 0.0,
+            scrapRangePkr = "Rs. 0 (RAM Only)",
+            scrapGrade = "RAM Only · Storage Rate",
+            typicalPhones = "Legacy 3G/4G Smartphones & Tablets",
+            description = "Elpida 8Gb (1 GB) LPDDR2 S4 SDRAM in 168-ball WFBGA (12x12mm). Discrete RAM carries Rs. 0.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "IS25LP128F",
+            manufacturer = "ISSI",
+            chipType = "SPI Serial NOR Flash (3V BIOS)",
+            romCapacity = "16 MB (128Mb)",
+            ramCapacity = "SPI / QPI NOR Interface",
+            bgaPackage = "SOIC-8 / WSON-8",
+            scrapValuePkr = 85.0,
+            scrapRangePkr = "Rs. 65 - Rs. 105",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Laptops, Motherboards, Embedded BIOS / Firmware",
+            description = "ISSI 128Mbit (16 MB) 2.3V-3.6V Serial NOR Flash (166MHz Multi I/O SPI & QPI).",
+            deviceCategory = "BIOS / SPI",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "IS25WP128F",
+            manufacturer = "ISSI",
+            chipType = "SPI Serial NOR Flash (1.8V BIOS)",
+            romCapacity = "16 MB (128Mb)",
+            ramCapacity = "1.8V Low-Voltage QPI",
+            bgaPackage = "SOIC-8 / WSON-8",
+            scrapValuePkr = 85.0,
+            scrapRangePkr = "Rs. 65 - Rs. 105",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Modern Laptops & Thin Ultrabooks (1.8V SPI ROM)",
+            description = "ISSI 128Mbit (16 MB) 1.65V-1.95V low-voltage SPI Serial NOR Flash.",
+            deviceCategory = "BIOS / SPI",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "W25Q512JVFIQ",
+            manufacturer = "Winbond Electronics",
+            chipType = "SPI Serial NOR Flash (Laptop BIOS)",
+            romCapacity = "64 MB (512Mb)",
+            ramCapacity = "SPI / QPI NOR Interface",
+            bgaPackage = "SOIC-16 / WSON-8",
+            scrapValuePkr = 110.0,
+            scrapRangePkr = "Rs. 85 - Rs. 135",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Modern Gaming Laptops, Workstations, Server UEFI",
+            description = "Winbond 512Mbit (64 MB) 3V SPI Serial NOR Flash supporting 4-byte addressing & DTR Quad SPI.",
+            deviceCategory = "BIOS / SPI",
+            generationEra = "Legacy (4GB-16GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PN553",
+            manufacturer = "NXP Semiconductors",
+            chipType = "NFC Controller IC",
+            romCapacity = "RF / NFC",
+            ramCapacity = "Contactless Frontend",
+            bgaPackage = "VFBGA / HVQFN",
+            scrapValuePkr = 85.0,
+            scrapRangePkr = "Rs. 65 - Rs. 110",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Android Flagships & Mid-Range Smartphones",
+            description = "NXP PN553 standalone smartphone NFC contactless controller IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SN110T",
+            manufacturer = "NXP Semiconductors",
+            chipType = "Secured NFC + Embedded SE (eSE/eSIM) Controller",
+            romCapacity = "RF / NFC",
+            ramCapacity = "NFC + eSE + eSIM",
+            bgaPackage = "WLCSP",
+            scrapValuePkr = 110.0,
+            scrapRangePkr = "Rs. 85 - Rs. 135",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Android Flagships, Google Pay / Wallet Phones",
+            description = "NXP SN110T single-die NFC controller with integrated Embedded Secure Element and eSIM.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "TFA9874",
+            manufacturer = "NXP Semiconductors",
+            chipType = "Smart Class-D Audio Amplifier IC",
+            romCapacity = "Audio PA",
+            ramCapacity = "Integrated DSP + Boost",
+            bgaPackage = "WLCSP",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 120",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Xiaomi, OnePlus, Samsung & Android Flagships",
+            description = "NXP TFA9874 high-efficiency smart Class-D audio amplifier with speaker protection DSP.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "CS35L41",
+            manufacturer = "Cirrus Logic",
+            chipType = "11V Boosted Smart Audio Amplifier IC",
+            romCapacity = "Audio PA",
+            ramCapacity = "Class-D + Integrated DSP",
+            bgaPackage = "30-ball WLCSP",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 120",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "ROG Phone, Pixel, Samsung & Xiaomi Flagships",
+            description = "Cirrus Logic CS35L41 11V boosted mono Class-D smart audio amplifier in 30-ball WLCSP.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "CS40L26",
+            manufacturer = "Cirrus Logic",
+            chipType = "Smart Haptic Driver IC",
+            romCapacity = "Audio / Haptics",
+            ramCapacity = "Boosted Class-D Haptic",
+            bgaPackage = "30-ball WLCSP",
+            scrapValuePkr = 90.0,
+            scrapRangePkr = "Rs. 70 - Rs. 115",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Pixel, Flagship Android Haptic Subsystems",
+            description = "Cirrus Logic CS40L26 smart haptic driver with integrated DSP in 30-ball WLCSP.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "ST54J",
+            manufacturer = "STMicroelectronics",
+            chipType = "NFC Controller + Embedded Secure Element (eSE)",
+            romCapacity = "RF / NFC",
+            ramCapacity = "SC300 NFC + eSE/eSIM",
+            bgaPackage = "WLCSP / SiP",
+            scrapValuePkr = 110.0,
+            scrapRangePkr = "Rs. 85 - Rs. 135",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Google Pixel, Modern Android & OEM Wallet Phones",
+            description = "STMicroelectronics ST54J single-die NFC controller + embedded Secure Element / eSIM.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "ST21NFCD",
+            manufacturer = "STMicroelectronics",
+            chipType = "Standalone NFC Controller IC",
+            romCapacity = "RF / NFC",
+            ramCapacity = "Contactless Frontend",
+            bgaPackage = "WLCSP / QFN",
+            scrapValuePkr = 85.0,
+            scrapRangePkr = "Rs. 65 - Rs. 110",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Android Smartphones & Tablets",
+            description = "STMicroelectronics ST21NFCD standalone low-power NFC controller.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BCM4389",
+            manufacturer = "Broadcom",
+            chipType = "Wi-Fi 6E + Bluetooth 5 Combo SoC",
+            romCapacity = "RF / Wireless",
+            ramCapacity = "Tri-Band 6GHz + BT 5",
+            bgaPackage = "WLCSP RF",
+            scrapValuePkr = 120.0,
+            scrapRangePkr = "Rs. 95 - Rs. 145",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Samsung Galaxy S21 Ultra & Flagship Android",
+            description = "Broadcom BCM4389 Tri-Band Simultaneous Wi-Fi 6E (6GHz) + Bluetooth combo IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "BCM4398",
+            manufacturer = "Broadcom",
+            chipType = "Wi-Fi 7 + Bluetooth 5.2 Combo SoC",
+            romCapacity = "RF / Wireless",
+            ramCapacity = "320MHz 4K-QAM Wi-Fi 7",
+            bgaPackage = "WLCSP RF (7nm)",
+            scrapValuePkr = 140.0,
+            scrapRangePkr = "Rs. 115 - Rs. 170",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Google Pixel 8 Pro & Wi-Fi 7 Flagships",
+            description = "Broadcom BCM4398 7nm Wi-Fi 7 (802.11be) + Bluetooth 5.2 combo chip.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "LBEE5KL1DX",
+            manufacturer = "Murata Manufacturing",
+            chipType = "Wi-Fi 802.11n + Bluetooth 5.1 Module",
+            romCapacity = "RF / Wireless",
+            ramCapacity = "CYW4343W Combo",
+            bgaPackage = "Shielded LGA RF",
+            scrapValuePkr = 85.0,
+            scrapRangePkr = "Rs. 65 - Rs. 110",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Embedded Mobile, Handhelds & IoT Boards",
+            description = "Murata Type 1DX miniature shielded Wi-Fi 2.4GHz + Bluetooth 5.1 RF module.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "LBEE5ZZ1PJ",
+            manufacturer = "Murata Manufacturing",
+            chipType = "Dual-Band Wi-Fi 802.11ac + BT Module",
+            romCapacity = "RF / Wireless",
+            ramCapacity = "2.4GHz / 5GHz Combo",
+            bgaPackage = "Shielded LGA RF",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 120",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Smartphones, Tablets & Handheld Boards",
+            description = "Murata Type 1PJ dual-band Wi-Fi 802.11a/b/g/n/ac + Bluetooth module.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PMB9955",
+            manufacturer = "Intel Mobile",
+            chipType = "Intel XMM 7560 Gigabit LTE Baseband Modem",
+            romCapacity = "RF / Signal",
+            ramCapacity = "Cat 16 LTE Modem",
+            bgaPackage = "BGA Modem",
+            scrapValuePkr = 135.0,
+            scrapRangePkr = "Rs. 110 - Rs. 165",
+            scrapGrade = "Grade A (Apple Baseband)",
+            typicalPhones = "iPhone XS, iPhone XS Max, iPhone XR",
+            description = "Intel XMM 7560 (PMB9955) 14nm Cat 16 Gigabit LTE cellular baseband modem IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PMB9960",
+            manufacturer = "Intel Mobile",
+            chipType = "Intel XMM 7660 LTE-Advanced Pro Modem",
+            romCapacity = "RF / Signal",
+            ramCapacity = "Cat 19 1.6Gbps Modem",
+            bgaPackage = "BGA Modem",
+            scrapValuePkr = 145.0,
+            scrapRangePkr = "Rs. 120 - Rs. 175",
+            scrapGrade = "Grade A (Apple Baseband)",
+            typicalPhones = "iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max",
+            description = "Intel XMM 7660 (PMB9960) Cat 19 Gigabit LTE cellular baseband modem IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "ALC256",
+            manufacturer = "Realtek Semiconductor",
+            chipType = "HD Audio Codec IC",
+            romCapacity = "Audio Codec",
+            ramCapacity = "2-Channel HD Audio",
+            bgaPackage = "QFN-48",
+            scrapValuePkr = 75.0,
+            scrapRangePkr = "Rs. 55 - Rs. 95",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Thin-and-Light Laptops & Ultrabooks",
+            description = "Realtek ALC256 low-power HD audio codec in 48-pin QFN package.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "RTL8111H",
+            manufacturer = "Realtek Semiconductor",
+            chipType = "PCIe Gigabit Ethernet Controller IC",
+            romCapacity = "LAN Controller",
+            ramCapacity = "10/100/1000M PCIe NIC",
+            bgaPackage = "QFN-32-EP",
+            scrapValuePkr = 70.0,
+            scrapRangePkr = "Rs. 50 - Rs. 90",
+            scrapGrade = "Board Harvest",
+            typicalPhones = "Laptop & Desktop Motherboards",
+            description = "Realtek RTL8111H integrated Gigabit Ethernet controller IC in QFN-32-EP.",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Standard (32GB-64GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SM2262EN",
+            manufacturer = "Silicon Motion",
+            chipType = "PCIe Gen3 x4 NVMe SSD Controller IC",
+            romCapacity = "SSD Controller (No NAND Flash)",
+            ramCapacity = "DRAM-Buffered Controller",
+            bgaPackage = "BGA Controller",
+            scrapValuePkr = 110.0,
+            scrapRangePkr = "Rs. 85 - Rs. 135",
+            scrapGrade = "Controller ASIC",
+            typicalPhones = "Consumer M.2 NVMe SSDs & Laptop Boards",
+            description = "Silicon Motion SM2262EN 8-channel PCIe Gen3 x4 NVMe SSD controller ASIC (paired with external NAND).",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PS5018-E18",
+            manufacturer = "Phison Electronics",
+            chipType = "PCIe Gen4 x4 NVMe SSD Controller IC",
+            romCapacity = "SSD Controller (No NAND Flash)",
+            ramCapacity = "8-Channel Gen4 Controller",
+            bgaPackage = "BGA Controller",
+            scrapValuePkr = 130.0,
+            scrapRangePkr = "Rs. 105 - Rs. 160",
+            scrapGrade = "Controller ASIC",
+            typicalPhones = "Gen4 High-Speed M.2 NVMe & PS5 SSDs",
+            description = "Phison PS5018-E18 PCIe Gen4 x4 NVMe SSD controller ASIC (separate from NAND flash chips).",
+            deviceCategory = "Laptop & Ultrabook",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "GS301",
+            manufacturer = "Google Tensor",
+            chipType = "Google Tensor G3 4nm SoC Processor",
+            romCapacity = "SoC Processor",
+            ramCapacity = "PoP LPDDR5X Interface",
+            bgaPackage = "BGA-PoP CPU",
+            scrapValuePkr = 460.0,
+            scrapRangePkr = "Rs. 400 - Rs. 530",
+            scrapGrade = "Grade A+ (Flagship SoC)",
+            typicalPhones = "Google Pixel 8, Pixel 8 Pro, Pixel 8a",
+            description = "Google Tensor G3 (GS301) 4nm custom flagship processor.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "GS401",
+            manufacturer = "Google Tensor",
+            chipType = "Google Tensor G4 4nm SoC Processor",
+            romCapacity = "SoC Processor",
+            ramCapacity = "PoP LPDDR5X Interface",
+            bgaPackage = "BGA-PoP CPU",
+            scrapValuePkr = 510.0,
+            scrapRangePkr = "Rs. 450 - Rs. 585",
+            scrapGrade = "Grade A+ (Flagship SoC)",
+            typicalPhones = "Google Pixel 9, Pixel 9 Pro, Pixel 9 Pro XL",
+            description = "Google Tensor G4 (GS401 / S5P9875) 4nm custom Pixel 9 processor.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HI36A0",
+            manufacturer = "HiSilicon Kirin",
+            chipType = "Kirin 9000 / 9000S / 9010 Flagship SoC",
+            romCapacity = "SoC Processor",
+            ramCapacity = "PoP LPDDR5 Interface",
+            bgaPackage = "BGA-PoP CPU",
+            scrapValuePkr = 420.0,
+            scrapRangePkr = "Rs. 360 - Rs. 485",
+            scrapGrade = "Grade A+ (Kirin Flagship)",
+            typicalPhones = "Huawei Mate 40 / Mate 60 / Pura 70 Series",
+            description = "HiSilicon HI36A0 Kirin 9000-family flagship mobile processor.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "HI6421",
+            manufacturer = "HiSilicon Kirin",
+            chipType = "HiSilicon Main PMIC Power Management IC",
+            romCapacity = "Power / Charging",
+            ramCapacity = "Multi-Rail PMIC",
+            bgaPackage = "WLCSP / BGA PMIC",
+            scrapValuePkr = 100.0,
+            scrapRangePkr = "Rs. 80 - Rs. 120",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Huawei & Honor Kirin Motherboards",
+            description = "HiSilicon HI6421 main power management IC paired with Kirin SoCs.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "PM8250",
+            manufacturer = "Qualcomm PMIC",
+            chipType = "Main System PMIC (Snapdragon 865)",
+            romCapacity = "Power / Charging",
+            ramCapacity = "SPMI Multi-Rail PMIC",
+            bgaPackage = "WLCSP PMIC",
+            scrapValuePkr = 135.0,
+            scrapRangePkr = "Rs. 110 - Rs. 165",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Sharp Aquos R5G (SHG01), Galaxy S20, OnePlus 8, Mi 10",
+            description = "Qualcomm PM8250 main power management IC for Snapdragon 865 (SM8250) boards.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "WCD9385",
+            manufacturer = "Qualcomm RF",
+            chipType = "Qualcomm Aqstic Hi-Fi Audio Codec",
+            romCapacity = "Audio Codec",
+            ramCapacity = "SoundWire 40nm DAC/ADC",
+            bgaPackage = "WLCSP",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 115",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Snapdragon 865/888/8 Gen 1 Flagships",
+            description = "Qualcomm WCD9385 SoundWire Hi-Fi audio codec IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "WCN7851",
+            manufacturer = "Qualcomm RF",
+            chipType = "FastConnect 7800 Wi-Fi 7 + BT 5.4 IC",
+            romCapacity = "RF / Wireless",
+            ramCapacity = "Tri-Band Wi-Fi 7 + HBS",
+            bgaPackage = "WLCSP RF",
+            scrapValuePkr = 135.0,
+            scrapRangePkr = "Rs. 110 - Rs. 165",
+            scrapGrade = "Repair / Gold RF Pad",
+            typicalPhones = "Snapdragon 8 Gen 2 / Gen 3 / 8 Elite Flagships",
+            description = "Qualcomm FastConnect 7800 (WCN7851) Wi-Fi 7 + Bluetooth 5.4 connectivity IC.",
+            deviceCategory = "RF / Modem",
+            generationEra = "Ultra Flagship (512GB-2TB)"
+        ),
+        DecodedIcChip(
+            partNumber = "S2MPS19",
+            manufacturer = "Samsung LSI PMIC",
+            chipType = "Main System Master PMIC",
+            romCapacity = "Power / Charging",
+            ramCapacity = "Multi-Rail LDO/Buck + RTC",
+            bgaPackage = "WLCSP PMIC",
+            scrapValuePkr = 125.0,
+            scrapRangePkr = "Rs. 100 - Rs. 150",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Samsung Galaxy S20 / S20+ / S20 Ultra (Exynos 990)",
+            description = "Samsung System LSI S2MPS19 master power management IC.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "S2MU106",
+            manufacturer = "Samsung LSI PMIC",
+            chipType = "Interface PMIC & Switch-Mode Charger",
+            romCapacity = "Power / Charging",
+            ramCapacity = "NVDC Charger + USB-C PD",
+            bgaPackage = "WLCSP PMIC",
+            scrapValuePkr = 105.0,
+            scrapRangePkr = "Rs. 85 - Rs. 125",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Samsung Galaxy A50, A70, A71, A73 5G, S10 Lite",
+            description = "Samsung LSI S2MU106 interface PMIC integrating switching charger & USB Type-C CC logic.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "TPS65988",
+            manufacturer = "Texas Instruments",
+            chipType = "Dual-Port USB Type-C & USB PD Controller",
+            romCapacity = "Power / Charging",
+            ramCapacity = "USB-PD 100W Controller",
+            bgaPackage = "QFN-56",
+            scrapValuePkr = 95.0,
+            scrapRangePkr = "Rs. 75 - Rs. 120",
+            scrapGrade = "Repair / Donor Grade",
+            typicalPhones = "Flagship Phones, Ultrabooks & USB-C Docks",
+            description = "Texas Instruments TPS65988 standalone USB Type-C & USB Power Delivery controller.",
+            deviceCategory = "PMIC / Power",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "SDINDDH6-256G",
+            manufacturer = "SanDisk / Western Digital",
+            chipType = "iNAND IX EU312 UFS Flash Storage",
+            romCapacity = "256 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "153-ball FBGA",
+            scrapValuePkr = 3700.0,
+            scrapRangePkr = "Rs. 3478 - Rs. 3922",
+            scrapGrade = "256GB 2ic Rate",
+            typicalPhones = "Android & Embedded 256GB UFS Boards",
+            description = "SanDisk / WD SDINDDH6-256G 256GB UFS flash storage in 153-ball FBGA package.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
+        ),
+        DecodedIcChip(
+            partNumber = "MTFC128GAZAQHD-IT",
+            manufacturer = "Micron Technology",
+            chipType = "eMMC 5.1 Embedded Flash Storage",
+            romCapacity = "128 GB",
+            ramCapacity = "N/A (Standalone)",
+            bgaPackage = "153-ball VFBGA",
+            scrapValuePkr = 2100.0,
+            scrapRangePkr = "Rs. 1974 - Rs. 2226",
+            scrapGrade = "128GB 2ic Rate",
+            typicalPhones = "Industrial & 128GB eMMC Mobile/Tablet Boards",
+            description = "Micron MTFC128GAZAQHD-IT 128GB eMMC 5.1 discrete flash storage in 153-ball VFBGA.",
+            deviceCategory = "Mobile Phone",
+            generationEra = "Mainstream (128GB-256GB)"
         )
     )
 
+    data class IcDatabaseStats(
+        val totalChips: Int,
+        val manufacturerCount: Int,
+        val storageChipsCount: Int,
+        val cpuPmicRfCount: Int
+    )
+
+    private val dashlessIcDatabase = java.util.concurrent.ConcurrentHashMap<String, DecodedIcChip>()
+
+    private fun indexChipInMemory(keyUpper: String, chip: DecodedIcChip) {
+        if (keyUpper.isBlank()) return
+        icDatabase[keyUpper] = chip
+        val dashless = keyUpper.replace("-", "")
+        if (dashless.isNotBlank()) {
+            dashlessIcDatabase[dashless] = chip
+        }
+    }
+
     private val icDatabase = java.util.concurrent.ConcurrentHashMap<String, DecodedIcChip>().apply {
         defaultChips.forEach { chip ->
-            put(chip.partNumber.uppercase(Locale.ROOT), chip)
+            val keyUpper = chip.partNumber.uppercase(Locale.ROOT)
+            put(keyUpper, chip)
+            val dashless = keyUpper.replace("-", "")
+            if (dashless.isNotBlank()) {
+                dashlessIcDatabase[dashless] = chip
+            }
         }
     }
 
@@ -2490,10 +4107,10 @@ object IcDecoderEngine {
                         deviceCategory = category,
                         generationEra = era
                     )
-                    icDatabase[part] = chip
+                    indexChipInMemory(part, chip)
                     val slugPart = obj.optString("slug", "").uppercase(Locale.ROOT)
                     if (slugPart.isNotBlank()) {
-                        icDatabase[slugPart] = chip
+                        indexChipInMemory(slugPart, chip)
                     }
                 }
                 isAssetLoaded = true
@@ -2523,7 +4140,7 @@ object IcDecoderEngine {
             for (chip in learned) {
                 val part = chip.partNumber.trim().uppercase(Locale.ROOT).replace(" ", "")
                 if (part.isNotBlank() && !isUnverifiedChip(chip)) {
-                    icDatabase[part] = enrichSpecs(chip.copy(partNumber = part))
+                    indexChipInMemory(part, enrichSpecs(chip.copy(partNumber = part)))
                 }
             }
         } catch (t: Throwable) {
@@ -2566,10 +4183,10 @@ object IcDecoderEngine {
         )
         val normalized = enrichSpecs(bounded)
         if (cleanPart.isNotBlank()) {
-            icDatabase[cleanPart] = normalized
+            indexChipInMemory(cleanPart, normalized)
             val cleanAlias = aliasQuery?.trim()?.replace(Regex("\\s+"), "")?.uppercase(Locale.ROOT)?.take(48)
             if (!cleanAlias.isNullOrBlank() && cleanAlias != cleanPart) {
-                icDatabase[cleanAlias] = normalized
+                indexChipInMemory(cleanAlias, normalized)
             }
             dbRevision++
             cachedBaseByOrder = emptyMap()
@@ -2590,6 +4207,24 @@ object IcDecoderEngine {
         return normalized
     }
 
+    fun getDatabaseStats(): IcDatabaseStats {
+        val distinct = getSortedLiveChips(IcSortOrder.NEWEST_FIRST)
+        val manufacturers = distinct.map { it.manufacturer.trim() }.filter { it.isNotBlank() }.toSet().size
+        val storageCount = distinct.count { isStorageMemoryChip(it) }
+        val nonMemoryCount = distinct.count { chip ->
+            val catU = chip.deviceCategory.uppercase(Locale.ROOT)
+            val typeU = chip.chipType.uppercase(Locale.ROOT)
+            catU.contains("PMIC") || catU.contains("RF") || catU.contains("BIOS") ||
+                typeU.contains("SOC") || typeU.contains("PROCESSOR")
+        }
+        return IcDatabaseStats(
+            totalChips = distinct.size,
+            manufacturerCount = manufacturers,
+            storageChipsCount = storageCount,
+            cpuPmicRfCount = nonMemoryCount
+        )
+    }
+
     fun getAllSampleCodes(): List<String> = icDatabase.keys.toList()
 
     fun getAllManufacturers(): List<String> = listOf(
@@ -2606,14 +4241,39 @@ object IcDecoderEngine {
         "Apple Custom Silicon",
         "BIWIN Storage",
         "CXMT (ChangXin Memory)",
+        "Nanya Technology",
+        "Elpida Memory",
         "Hosin Global",
         "Rayson",
         "SCY",
         "Longsys",
         "Winbond Electronics",
         "Macronix (MXIC)",
+        "GigaDevice",
+        "ISSI",
         "Qualcomm Snapdragon",
-        "MediaTek"
+        "MediaTek",
+        "Samsung Exynos",
+        "Google Tensor",
+        "HiSilicon Kirin",
+        "Unisoc (SPD)",
+        "Qualcomm PMIC",
+        "MediaTek PMIC",
+        "Samsung LSI PMIC",
+        "Southchip",
+        "Texas Instruments",
+        "Silergy",
+        "NXP Semiconductors",
+        "Cirrus Logic",
+        "STMicroelectronics",
+        "Skyworks RF",
+        "Qorvo RF",
+        "Broadcom",
+        "Murata Manufacturing",
+        "Intel Mobile",
+        "Realtek Semiconductor",
+        "Silicon Motion",
+        "Phison Electronics"
     )
 
     fun getAllDeviceCategories(): List<String> = listOf(
@@ -2621,6 +4281,8 @@ object IcDecoderEngine {
         "Mobile Phone",
         "Laptop & Ultrabook",
         "MacBook / Apple",
+        "PMIC / Power",
+        "RF / Modem",
         "BIOS / SPI"
     )
 
@@ -2684,6 +4346,8 @@ object IcDecoderEngine {
         val catUpper = chip.deviceCategory.uppercase(Locale.ROOT)
         if (catUpper.contains("PMIC") || catUpper.contains("RF") || catUpper.contains("BIOS") ||
             typeUpper.contains("SOC") || typeUpper.contains("PROCESSOR") ||
+            typeUpper.contains("CONTROLLER") || typeUpper.contains("CODEC") ||
+            typeUpper.contains("HAPTIC") || typeUpper.contains("MODEM") ||
             typeUpper.contains("EMCP") || typeUpper.contains("UMCP") ||
             typeUpper.contains("EMMC") || typeUpper.contains("UFS") ||
             typeUpper.contains("SSD") || typeUpper.contains("NAND")
@@ -2691,7 +4355,7 @@ object IcDecoderEngine {
             return false
         }
         return (romUpper.contains("N/A") || romUpper.contains("DRAM") || romUpper.isBlank()) &&
-            (typeUpper.contains("RAM") || typeUpper.contains("LPDDR") || typeUpper.contains("DRAM"))
+            (typeUpper.contains("RAM") || typeUpper.contains("LPDDR") || typeUpper.contains("DRAM") || typeUpper.contains("DDR3"))
     }
 
     /**
@@ -2707,8 +4371,13 @@ object IcDecoderEngine {
             typeUpper.contains("SOC") || typeUpper.contains("PROCESSOR") ||
             typeUpper.contains("PMIC") || typeUpper.contains("CHARGING") ||
             typeUpper.contains("AMPLIFIER") || typeUpper.contains("TRANSCEIVER") ||
-            typeUpper.contains("SPI") || romUpper.contains("SOC") ||
-            romUpper.contains("POWER") || romUpper.contains("RF")
+            typeUpper.contains("SSD CONTROLLER") || typeUpper.contains("ETHERNET") ||
+            typeUpper.contains("CODEC") || typeUpper.contains("HAPTIC") ||
+            typeUpper.contains("NFC") || typeUpper.contains("MODEM") ||
+            typeUpper.contains("WI-FI") || typeUpper.contains("SPI") ||
+            romUpper.contains("SOC") || romUpper.contains("POWER") ||
+            romUpper.contains("RF") || romUpper.contains("CONTROLLER") ||
+            romUpper.contains("AUDIO")
         ) {
             return false
         }
@@ -2754,17 +4423,20 @@ object IcDecoderEngine {
         if (cleanUpper.startsWith("CXDB8")) {
             variants.add("CXDBB" + cleanUpper.removePrefix("CXDB8"))
         }
+        if (dashless.startsWith("CXD8")) {
+            variants.add("CXDB" + dashless.removePrefix("CXD8"))
+        }
 
-        // 2. SK Hynix laser markings: Q frequently reads as 0/O (H90T/H9OT -> H9QT, H9H0/H9HO -> H9HQ, H9T0/H9TO -> H9TQ)
-        //    and 0 in 0G / 1 in 1G often read as O / I (H9QTOG... -> H9QT0G...)
-        if (cleanUpper.startsWith("H9")) {
+        // 2. SK Hynix laser markings: Q frequently reads as 0/O, S reads as 5
+        if (cleanUpper.startsWith("H9") || cleanUpper.startsWith("H2") || cleanUpper.startsWith("HN")) {
             var hynixFixed = dashless
                 .replace(Regex("^H9[0O]T"), "H9QT")
                 .replace(Regex("^H9H[0O]"), "H9HQ")
                 .replace(Regex("^H9T[0O]"), "H9TQ")
                 .replace(Regex("^H9R[0O]"), "H9RT")
+                .replace(Regex("^H285"), "H28S")
             if (hynixFixed.startsWith("H9QT") || hynixFixed.startsWith("H9RT") || hynixFixed.startsWith("H99T")) {
-                if (hynixFixed.length >= 6 && hynixFixed[4] == 'O') {
+                if (hynixFixed.length >= 6 && (hynixFixed[4] == 'O' || hynixFixed[4] == 'Q')) {
                     hynixFixed = hynixFixed.substring(0, 4) + '0' + hynixFixed.substring(5)
                 } else if (hynixFixed.length >= 6 && hynixFixed[4] == 'I') {
                     hynixFixed = hynixFixed.substring(0, 4) + '1' + hynixFixed.substring(5)
@@ -2773,21 +4445,99 @@ object IcDecoderEngine {
             if (hynixFixed != cleanUpper) variants.add(hynixFixed)
         }
 
-        // 3. Samsung / Micron / Kioxia laser markings: O often reads for 0 after the 4-char header
-        if (cleanUpper.startsWith("KM") || cleanUpper.startsWith("KL") ||
-            cleanUpper.startsWith("HN") || cleanUpper.startsWith("H2") ||
-            cleanUpper.startsWith("MT") || cleanUpper.startsWith("THG")
-        ) {
-            if (dashless.length >= 5) {
-                val fixedBodyZeros = dashless.substring(0, 4) + dashless.substring(4).replace('O', '0')
-                if (fixedBodyZeros != cleanUpper) variants.add(fixedBodyZeros)
-            }
-            if (dashless.startsWith("KM1")) {
-                variants.add("KMI" + dashless.removePrefix("KM1"))
+        // 3. SanDisk / Kioxia / Kingston / Samsung prefix lookalikes
+        if (dashless.startsWith("5DIN")) variants.add("SDIN" + dashless.removePrefix("5DIN"))
+        if (dashless.startsWith("THG8")) variants.add("THGB" + dashless.removePrefix("THG8"))
+        if (dashless.startsWith("THGB")) variants.add("THG8" + dashless.removePrefix("THGB"))
+        if (dashless.startsWith("KMB")) variants.add("KM8" + dashless.removePrefix("KMB"))
+        if (dashless.startsWith("KM8")) variants.add("KMB" + dashless.removePrefix("KM8"))
+        if (dashless.startsWith("KLM8")) variants.add("KLMB" + dashless.removePrefix("KLM8"))
+        if (dashless.startsWith("KLMB")) variants.add("KLM8" + dashless.removePrefix("KLMB"))
+        if (dashless.startsWith("EMNC")) variants.add("EMMC" + dashless.removePrefix("EMNC"))
+
+        // 4. Samsung / Hynix / Micron / Kioxia / SanDisk body character confusion (O/Q->0, I/L->1, Z->2, 5<->S, 8<->B, G->6)
+        if (dashless.length >= 6) {
+            val head = dashless.substring(0, 3)
+            val tail = dashless.substring(3)
+            val zeroAndOneFixed = head + tail
+                .replace('O', '0')
+                .replace('Q', '0')
+                .replace('I', '1')
+                .replace('L', '1')
+                .replace('Z', '2')
+            if (zeroAndOneFixed != cleanUpper) variants.add(zeroAndOneFixed)
+
+            val sTo5Fixed = head + tail.replace('5', 'S')
+            if (sTo5Fixed != cleanUpper) variants.add(sTo5Fixed)
+
+            val letterSAndGFixed = head + tail.replace('S', '5').replace('G', '6')
+            if (letterSAndGFixed != cleanUpper) variants.add(letterSAndGFixed)
+
+            if (tail.length >= 2) {
+                val bAnd8Fixed = head + tail.replace('8', 'B')
+                if (bAnd8Fixed != cleanUpper) variants.add(bAnd8Fixed)
+                val bTo8Fixed = head + tail.replace('B', '8')
+                if (bTo8Fixed != cleanUpper) variants.add(bTo8Fixed)
             }
         }
 
+        if (dashless.startsWith("KM1")) {
+            variants.add("KMI" + dashless.removePrefix("KM1"))
+        }
+
         return variants.toList()
+    }
+
+    private fun findBestPartialMatch(cleanUpper: String, dashlessUpper: String): DecodedIcChip? {
+        if (dashlessUpper.length < 4) return null
+
+        // Priority 1: Shortest exact-prefix match (e.g. "KM8V8001JM" -> "KM8V8001JM-B813")
+        var bestPrefix: DecodedIcChip? = null
+        var bestPrefixLen = Int.MAX_VALUE
+        for ((key, chip) in icDatabase) {
+            val keyDashless = key.replace("-", "")
+            if (key.startsWith(cleanUpper) || keyDashless.startsWith(dashlessUpper)) {
+                if (chip.partNumber.length < bestPrefixLen) {
+                    bestPrefix = chip
+                    bestPrefixLen = chip.partNumber.length
+                }
+            }
+        }
+        if (bestPrefix != null) return bestPrefix
+
+        if (dashlessUpper.length < 6) return null
+
+        // Priority 2: Reverse prefix where scanned code has extra date/suffix after base part number
+        var bestReversePrefix: DecodedIcChip? = null
+        var bestReverseLen = 0
+        for ((key, chip) in icDatabase) {
+            val keyBase = key.substringBefore("-")
+            val keyDashless = key.replace("-", "")
+            if (keyDashless.length >= 6 &&
+                (dashlessUpper.startsWith(keyDashless) || (keyBase.length >= 6 && cleanUpper.startsWith(keyBase)))
+            ) {
+                if (keyDashless.length > bestReverseLen) {
+                    bestReversePrefix = chip
+                    bestReverseLen = keyDashless.length
+                }
+            }
+        }
+        if (bestReversePrefix != null) return bestReversePrefix
+
+        // Priority 3: Shortest substring match for long 6+ char queries
+        var bestContains: DecodedIcChip? = null
+        var bestContainsLen = Int.MAX_VALUE
+        for ((key, chip) in icDatabase) {
+            val keyDashless = key.replace("-", "")
+            val matches = key.contains(cleanUpper) ||
+                keyDashless.contains(dashlessUpper) ||
+                (keyDashless.length >= 6 && dashlessUpper.contains(keyDashless))
+            if (matches && chip.partNumber.length < bestContainsLen) {
+                bestContains = chip
+                bestContainsLen = chip.partNumber.length
+            }
+        }
+        return bestContains
     }
 
     fun decode(query: String): DecodedIcChip {
@@ -2796,19 +4546,13 @@ object IcDecoderEngine {
             return enrichSpecs(fallbackDecode("KM3V6001CM-B705"))
         }
 
-        // 1. Exact dictionary lookup
+        // 1. O(1) Exact & Dashless dictionary lookup
         icDatabase[cleanQuery]?.let { return enrichSpecs(it) }
-
-        // 2. Substring or partial code lookup (including dash-stripped exact/partial match)
         val dashlessQuery = cleanQuery.replace("-", "")
-        val partial = icDatabase.entries.firstOrNull {
-            it.key.contains(cleanQuery) ||
-                cleanQuery.contains(it.key) ||
-                (dashlessQuery.length >= 6 && (it.key.replace("-", "").contains(dashlessQuery) || dashlessQuery.contains(it.key.replace("-", ""))))
-        }
-        if (partial != null) {
-            return enrichSpecs(partial.value)
-        }
+        dashlessIcDatabase[dashlessQuery]?.let { return enrichSpecs(it) }
+
+        // 2. Deterministic prefix-first partial match (prefix -> reverse prefix -> shortest substring)
+        findBestPartialMatch(cleanQuery, dashlessQuery)?.let { return enrichSpecs(it) }
 
         // 2b. Laser OCR lookalike alias normalization (e.g. H90T0GECN6 -> H9QT0GECN6X145, CXDB8CCAM -> CXDBBCCAM-MK)
         for (alias in buildLaserAliasVariants(cleanQuery)) {
@@ -2820,16 +4564,17 @@ object IcDecoderEngine {
                 )
             }
             val aliasDashless = alias.replace("-", "")
-            val aliasPartial = icDatabase.entries.firstOrNull {
-                val keyDashless = it.key.replace("-", "")
-                it.key.contains(alias) ||
-                    alias.contains(it.key) ||
-                    (aliasDashless.length >= 6 && (keyDashless.contains(aliasDashless) || aliasDashless.contains(keyDashless)))
-            }
-            if (aliasPartial != null) {
+            dashlessIcDatabase[aliasDashless]?.let { matched ->
                 return enrichSpecs(
-                    aliasPartial.value.copy(
-                        typicalPhones = "${aliasPartial.value.typicalPhones} · Laser OCR Match ($cleanQuery)"
+                    matched.copy(
+                        typicalPhones = "${matched.typicalPhones} · Laser OCR Alias ($cleanQuery)"
+                    )
+                )
+            }
+            findBestPartialMatch(alias, aliasDashless)?.let { matched ->
+                return enrichSpecs(
+                    matched.copy(
+                        typicalPhones = "${matched.typicalPhones} · Laser OCR Match ($cleanQuery)"
                     )
                 )
             }
@@ -2886,20 +4631,25 @@ object IcDecoderEngine {
         val romUpper = chip.romCapacity.uppercase(Locale.ROOT)
         val pkgUpper = chip.bgaPackage.uppercase(Locale.ROOT)
 
-        // Leave CPU SoCs, PMICs, RF Amps, and BIOS SPI chips on their specialized chip rates
+        // Leave CPU SoCs, PMICs, RF Amps, Controllers, Audio/NFC, and BIOS SPI chips on their specialized chip rates
         if (catUpper.contains("PMIC") || catUpper.contains("RF") || catUpper.contains("BIOS") ||
             typeUpper.contains("SOC") || typeUpper.contains("PROCESSOR") ||
             typeUpper.contains("PMIC") || typeUpper.contains("CHARGING") ||
             typeUpper.contains("AMPLIFIER") || typeUpper.contains("TRANSCEIVER") ||
-            typeUpper.contains("SPI") || romUpper.contains("SOC") ||
-            romUpper.contains("POWER") || romUpper.contains("RF")
+            typeUpper.contains("SSD CONTROLLER") || typeUpper.contains("ETHERNET") ||
+            typeUpper.contains("CODEC") || typeUpper.contains("HAPTIC") ||
+            typeUpper.contains("NFC") || typeUpper.contains("MODEM") ||
+            typeUpper.contains("WI-FI") || typeUpper.contains("SPI") ||
+            romUpper.contains("SOC") || romUpper.contains("POWER") ||
+            romUpper.contains("RF") || romUpper.contains("CONTROLLER") ||
+            romUpper.contains("AUDIO")
         ) {
             return chip
         }
 
-        // 1. Discrete Mobile LPDDR RAM (no ROM storage -> Rs. 0; boards sell strictly by Storage ROM)
+        // 1. Discrete Mobile LPDDR / DDR3L RAM (no ROM storage -> Rs. 0; boards sell strictly by Storage ROM)
         if ((romUpper.contains("N/A") || romUpper.contains("DRAM")) &&
-            (typeUpper.contains("RAM") || typeUpper.contains("LPDDR") || typeUpper.contains("DRAM"))
+            (typeUpper.contains("RAM") || typeUpper.contains("LPDDR") || typeUpper.contains("DRAM") || typeUpper.contains("DDR3"))
         ) {
             return chip.copy(
                 scrapValuePkr = 0.0,
@@ -3044,7 +4794,13 @@ object IcDecoderEngine {
             chip.chipType.contains("eMMC 4") -> "eMMC 4.5 HS200 (200 MB/s)"
             chip.chipType.contains("eMMC") -> "eMMC 5.1 High-Speed (400 MB/s)"
             chip.chipType.contains("NVMe") || chip.chipType.contains("PCIe") -> "PCIe Gen3/4 x4 NVMe (3500 MB/s)"
-            chip.chipType.contains("BIOS") || chip.chipType.contains("SPI") -> "Quad-SPI 104MHz (52 MB/s)"
+            chip.chipType.contains("BIOS") || chip.chipType.contains("SPI") -> "Quad-SPI 104–166MHz (52–83 MB/s)"
+            chip.chipType.contains("LPDDR5X") -> "LPDDR5X (Up to 8533 Mbps)"
+            chip.chipType.contains("LPDDR5") -> "LPDDR5 (6400 Mbps)"
+            chip.chipType.contains("LPDDR4") -> "LPDDR4/4X (3733–4267 Mbps)"
+            chip.chipType.contains("LPDDR3") -> "LPDDR3 (1600–1866 Mbps)"
+            chip.chipType.contains("LPDDR2") -> "LPDDR2 (800–1066 Mbps)"
+            chip.chipType.contains("DDR3L") -> "DDR3L (1866 Mbps)"
             chip.busSpeed != "High Speed Bus" -> chip.busSpeed
             else -> "High Speed Bus"
         }
@@ -3058,6 +4814,10 @@ object IcDecoderEngine {
             chip.chipType.contains("eMMC 5") -> "VCC: 3.3V / VCCQ: 1.8V"
             chip.chipType.contains("eMMC 4") -> "VCC: 3.3V / VCCQ: 1.8V / 3.3V"
             chip.chipType.contains("NVMe") -> "3.3V Main Core Rail"
+            chip.chipType.contains("LPDDR5") -> "VDD1: 1.8V / VDD2: 1.05V / VDDQ: 0.5V"
+            chip.chipType.contains("LPDDR4") -> "VDD1: 1.8V / VDD2: 1.1V / VDDQ: 0.6V–1.1V"
+            chip.chipType.contains("LPDDR3") || chip.chipType.contains("LPDDR2") -> "VDD1: 1.8V / VDD2: 1.2V"
+            chip.chipType.contains("DDR3L") -> "VDD: 1.35V (1.5V Compatible)"
             chip.operatingVoltage != "VCC: 2.95V - 3.3V / VCCQ: 1.2V - 1.8V" -> chip.operatingVoltage
             else -> "VCC: 2.95V - 3.3V / VCCQ: 1.2V - 1.8V"
         }
@@ -3103,9 +4863,9 @@ object IcDecoderEngine {
                 deviceCategory = "Mobile Phone"
                 romCap = "N/A (Discrete RAM)"
                 ramCap = when {
-                    upper.contains("L8") || upper.contains("16G") -> "16 GB LPDDR5X"
-                    upper.contains("K4") || upper.contains("12G") -> "12 GB LPDDR5"
-                    upper.contains("K3") || upper.contains("K7") || upper.contains("8G") -> "8 GB LPDDR5"
+                    upper.contains("L8") || upper.contains("KL8L") || upper.contains("16G") -> "16 GB LPDDR5X"
+                    upper.contains("K4") || upper.contains("KL3L") || upper.contains("12G") -> "12 GB LPDDR5X"
+                    upper.contains("K3") || upper.contains("K7") || upper.contains("KL2L") || upper.contains("8G") -> "8 GB LPDDR5"
                     else -> "8 GB LPDDR4X/5"
                 }
                 scrapVal = 0.0
@@ -3421,9 +5181,10 @@ object IcDecoderEngine {
                 generationEra = "Mainstream (128GB-256GB)"
             }
 
-            // Micron Mobile & FBGA Short Codes (MT2..., MTFC..., JW/JY/JZ/D9/D8/NY)
+            // Micron Mobile & FBGA Short Codes (MT2..., MTFC..., JW/JY/JZ/J9/JQ/D9/D8/NY)
             upper.startsWith("MT2") || upper.startsWith("MTFC") || upper.startsWith("MT4") ||
                 upper.startsWith("JW") || upper.startsWith("JY") || upper.startsWith("JZ") ||
+                upper.startsWith("J9") || upper.startsWith("JQ") ||
                 upper.startsWith("D9") || upper.startsWith("D8") || upper.startsWith("NY") -> {
                 manufacturer = if (upper.length <= 6) "Micron FBGA" else "Micron Technology"
                 deviceCategory = if ((upper.startsWith("D9") || upper.startsWith("D8")) && (upper.contains("ZG") || upper.contains("WZ") || upper.contains("VR"))) "Laptop & Ultrabook" else "Mobile Phone"
@@ -3433,7 +5194,7 @@ object IcDecoderEngine {
                 } else if (upper.startsWith("D8") || (upper.startsWith("D9") && upper.length <= 6)) {
                     chipType = "LPDDR4X/5X DRAM (FBGA Short Code)"
                     bgaPackage = "BGA-200 / BGA-315"
-                } else if (upper.contains("254") || upper.startsWith("JZ")) {
+                } else if (upper.contains("254") || upper.startsWith("JZ") || upper.startsWith("JQ") || upper.startsWith("J9")) {
                     chipType = "uMCP (UFS + LPDDR)"
                     bgaPackage = "BGA-254"
                 } else if (upper.contains("221") || upper.startsWith("JW") || upper.startsWith("JY")) {
@@ -3517,6 +5278,20 @@ object IcDecoderEngine {
                 scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
                 grade = if (scrapVal > 0.0) "Grade A" else "Verify GB"
                 generationEra = capInfo.fourth
+            }
+
+            // Kioxia / Toshiba UFS Bottom Factory Traceability Codes (M-CT14C..., CT14C...)
+            upper.startsWith("M-CT14") || upper.startsWith("CT14C") -> {
+                manufacturer = "Kioxia / Toshiba"
+                deviceCategory = "Mobile Phone"
+                chipType = "Bottom Trace Mark Only (Top Part # Erased)"
+                bgaPackage = "BGA-153"
+                romCap = "Unverified (Trace Code Only)"
+                ramCap = "Verify Top Code / Board PCB"
+                scrapVal = 0.0
+                scrapRange = "Verify Datasheet / Top IC"
+                grade = "Verify GB"
+                generationEra = "Mainstream (128GB-256GB)"
             }
 
             // SanDisk Laptop BGA SSD (SDBP...)
@@ -3774,34 +5549,109 @@ object IcDecoderEngine {
                 generationEra = capInfo.fourth
             }
 
-            // Hiksemi / UNIC / Kowin / Phison Memory ICs
+            // Nanya Technology Discrete LPDDR4/4X & DDR3L RAM (NT6A..., NT5C...)
+            upper.startsWith("NT6A") || upper.startsWith("NT5C") -> {
+                manufacturer = "Nanya Technology"
+                val isDdr3l = upper.startsWith("NT5C")
+                chipType = if (isDdr3l) "DDR3L SDRAM (RAM Only)" else "LPDDR4/4X RAM (RAM Only)"
+                bgaPackage = if (isDdr3l) "96-ball TFBGA" else "200-ball FBGA"
+                deviceCategory = if (isDdr3l) "Laptop & Ultrabook" else "Mobile Phone"
+                romCap = "N/A (Discrete RAM)"
+                ramCap = when {
+                    !isDdr3l && upper.contains("1024") -> "4 GB LPDDR4/4X (32Gb)"
+                    !isDdr3l && upper.contains("512") -> "2 GB LPDDR4/4X (16Gb)"
+                    !isDdr3l && upper.contains("256") -> "1 GB LPDDR4/4X (8Gb)"
+                    !isDdr3l && upper.contains("128") -> "512 MB LPDDR4/4X (4Gb)"
+                    isDdr3l && upper.contains("256M") -> "512 MB DDR3L (4Gb)"
+                    isDdr3l && upper.contains("128M") -> "256 MB DDR3L (2Gb)"
+                    else -> "Unverified Density (Check Datasheet)"
+                }
+                scrapVal = 0.0
+                scrapRange = "Rs. 0 (RAM Only)"
+                grade = "RAM Only · Storage Rate"
+                generationEra = if (isDdr3l) "Legacy (4GB-16GB)" else "Standard (32GB-64GB)"
+            }
+
+            // Elpida Memory Discrete LPDDR2 / LPDDR3 RAM (EDFB..., EDFA..., EDB8...)
+            upper.startsWith("EDFB") || upper.startsWith("EDFA") || upper.startsWith("EDFM") || upper.startsWith("EDB8") -> {
+                manufacturer = "Elpida Memory"
+                val isLpddr2 = upper.startsWith("EDB8")
+                chipType = if (isLpddr2) "LPDDR2 RAM (RAM Only)" else "LPDDR3 RAM (RAM Only)"
+                bgaPackage = if (isLpddr2) "168-ball WFBGA" else "178-ball FBGA"
+                deviceCategory = "Mobile Phone"
+                romCap = "N/A (Discrete RAM)"
+                ramCap = when {
+                    upper.startsWith("EDFB") -> "4 GB LPDDR3 (32Gb)"
+                    upper.startsWith("EDFA") -> "2 GB LPDDR3 (16Gb)"
+                    upper.startsWith("EDB8") -> "1 GB LPDDR2 (8Gb)"
+                    else -> "Unverified Density (Check Datasheet)"
+                }
+                scrapVal = 0.0
+                scrapRange = "Rs. 0 (RAM Only)"
+                grade = "RAM Only · Storage Rate"
+                generationEra = "Legacy (4GB-16GB)"
+            }
+
+            // Hiksemi / UNIC / Kowin / Phison / Silicon Motion SSD Controllers
             upper.startsWith("HSEMS") || upper.startsWith("UNMEN") || upper.startsWith("UNPVN") ||
-                upper.startsWith("KASA") || upper.startsWith("PS50") -> {
+                upper.startsWith("KASA") || upper.startsWith("PS50") || upper.startsWith("SM226") -> {
+                val isControllerAsic = upper.startsWith("PS50") || upper.startsWith("SM226")
                 manufacturer = when {
                     upper.startsWith("HSEMS") -> "Hiksemi"
                     upper.startsWith("UN") -> "UNIC"
                     upper.startsWith("KASA") -> "Kowin"
-                    else -> "Phison"
+                    upper.startsWith("SM226") -> "Silicon Motion"
+                    else -> "Phison Electronics"
                 }
-                deviceCategory = if (upper.startsWith("PS50")) "Laptop & Ultrabook" else "Mobile Phone"
-                chipType = if (upper.startsWith("PS50")) "NVMe SSD Controller / Package" else "eMMC / eMCP Memory IC"
-                bgaPackage = if (upper.startsWith("PS50")) "BGA SSD" else "BGA-153"
-                val capInfo = extractCapacityFromCode(upper)
-                romCap = capInfo.first
-                ramCap = "N/A"
-                scrapVal = capInfo.third
-                scrapRange = "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
-                grade = "Grade A"
-                generationEra = capInfo.fourth
+                deviceCategory = if (isControllerAsic) "Laptop & Ultrabook" else "Mobile Phone"
+                chipType = if (isControllerAsic) "PCIe NVMe SSD Controller IC" else "eMMC / eMCP Memory IC"
+                bgaPackage = if (isControllerAsic) "BGA Controller" else "BGA-153"
+                if (isControllerAsic) {
+                    romCap = "SSD Controller (No NAND Flash)"
+                    ramCap = "NVMe Controller ASIC"
+                    scrapVal = 110.0
+                    scrapRange = "Rs. 85 - Rs. 140"
+                    grade = "Controller ASIC"
+                    generationEra = "Mainstream (128GB-256GB)"
+                } else {
+                    val capInfo = extractCapacityFromCode(upper)
+                    romCap = capInfo.first
+                    ramCap = "N/A"
+                    scrapVal = capInfo.third
+                    scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                    grade = if (scrapVal > 0.0) "Grade A" else "Verify GB"
+                    generationEra = capInfo.fourth
+                }
             }
 
-            // Laptop BIOS / SPI Flash (W25Q..., MX25..., GD25...)
-            upper.startsWith("W25Q") || upper.startsWith("MX25") || upper.startsWith("GD25") -> {
-                manufacturer = if (upper.startsWith("W25Q")) "Winbond Electronics" else if (upper.startsWith("MX25")) "Macronix (MXIC)" else "GigaDevice"
+            // Realtek Semiconductor Audio Codecs & Gigabit Ethernet (ALC25..., ALC32..., RTL811...)
+            upper.startsWith("ALC25") || upper.startsWith("ALC32") || upper.startsWith("RTL811") -> {
+                manufacturer = "Realtek Semiconductor"
+                val isLan = upper.startsWith("RTL811")
+                chipType = if (isLan) "PCIe Gigabit Ethernet Controller IC" else "HD Audio Codec IC"
+                bgaPackage = if (isLan) "QFN-32-EP" else "QFN-48"
+                deviceCategory = "Laptop & Ultrabook"
+                romCap = if (isLan) "LAN Controller" else "Audio Codec"
+                ramCap = if (isLan) "10/100/1000M PCIe NIC" else "HD Audio Interface"
+                scrapVal = 70.0
+                scrapRange = "Rs. 50 - Rs. 95"
+                grade = "Board Harvest"
+                generationEra = "Standard (32GB-64GB)"
+            }
+
+            // Laptop BIOS / SPI NOR Flash (W25Q..., MX25..., GD25..., IS25...)
+            upper.startsWith("W25Q") || upper.startsWith("MX25") || upper.startsWith("GD25") || upper.startsWith("IS25") -> {
+                manufacturer = when {
+                    upper.startsWith("W25Q") -> "Winbond Electronics"
+                    upper.startsWith("MX25") -> "Macronix (MXIC)"
+                    upper.startsWith("IS25") -> "ISSI"
+                    else -> "GigaDevice"
+                }
                 chipType = "SPI Serial NOR Flash (Laptop BIOS)"
                 bgaPackage = "SOIC-8 / WSON-8"
                 deviceCategory = "BIOS / SPI"
                 val mbCap = when {
+                    upper.contains("512") -> "64 MB (512Mb)"
                     upper.contains("256") -> "32 MB (256Mb)"
                     upper.contains("128") -> "16 MB (128Mb)"
                     upper.contains("64") -> "8 MB (64Mb)"
@@ -3809,14 +5659,14 @@ object IcDecoderEngine {
                     else -> "16 MB (128Mb)"
                 }
                 romCap = mbCap
-                ramCap = "SPI Serial Interface"
-                scrapVal = 85.0
-                scrapRange = "Rs. 65 - Rs. 100"
+                ramCap = if (upper.startsWith("IS25WP")) "1.8V SPI Serial Interface" else "SPI Serial Interface"
+                scrapVal = if (upper.contains("512")) 110.0 else 85.0
+                scrapRange = "Rs. 65 - Rs. 115"
                 grade = "Board Harvest"
                 generationEra = "Legacy (4GB-16GB)"
             }
 
-            // Qualcomm SoCs (SM..., SDM..., MSM..., QCM..., QCS...)
+            // Qualcomm SoCs (SM..., SDM..., MSM..., QCM..., QCS...) — SM226 SSD Controllers handled above
             upper.startsWith("SM") && !upper.startsWith("SMB") ||
                 upper.startsWith("SDM") || upper.startsWith("MSM") ||
                 upper.startsWith("QCM") || upper.startsWith("QCS") -> {
@@ -3834,7 +5684,7 @@ object IcDecoderEngine {
 
             // MediaTek PMIC / Charging / RF ICs (MT63..., MT66..., MT61...) — MUST come before generic MT6 SoC
             upper.startsWith("MT63") || upper.startsWith("MT66") || upper.startsWith("MT61") -> {
-                manufacturer = "MediaTek PMIC / RF"
+                manufacturer = if (upper.startsWith("MT63")) "MediaTek PMIC" else "MediaTek PMIC / RF"
                 chipType = when {
                     upper.startsWith("MT63") -> "Main / Sub PMIC (Power IC)"
                     upper.startsWith("MT66") -> "Wi-Fi / Bluetooth / GPS Combo IC"
@@ -3864,21 +5714,22 @@ object IcDecoderEngine {
                 generationEra = if (upper.startsWith("MT69")) "Ultra Flagship (512GB-2TB)" else "Mainstream (128GB-256GB)"
             }
 
-            // Samsung Exynos SoCs (S5E...) & Google Tensor (GS...)
-            upper.startsWith("S5E") || upper.startsWith("GS1") || upper.startsWith("GS2") || upper.startsWith("ZGS") -> {
+            // Samsung Exynos SoCs (S5E...) & Google Tensor (GS101/201/301/401)
+            upper.startsWith("S5E") || upper.startsWith("GS1") || upper.startsWith("GS2") ||
+                upper.startsWith("GS3") || upper.startsWith("GS4") -> {
                 manufacturer = if (upper.startsWith("S5E")) "Samsung Exynos" else "Google Tensor"
                 chipType = "Application Processor / SoC"
-                bgaPackage = if (upper.contains("99") || upper.startsWith("GS") || upper.startsWith("ZGS")) "BGA-PoP CPU" else "BGA CPU"
+                bgaPackage = if (upper.contains("99") || upper.contains("98") || upper.startsWith("GS")) "BGA-PoP CPU" else "BGA CPU"
                 deviceCategory = "Mobile Phone"
                 romCap = "SoC Processor"
                 ramCap = "LPDDR5 / LPDDR5X Interface"
-                scrapVal = if (upper.contains("99") || upper.startsWith("GS") || upper.startsWith("ZGS")) 460.0 else 290.0
+                scrapVal = if (upper.contains("99") || upper.contains("98") || upper.startsWith("GS")) 460.0 else 290.0
                 scrapRange = "Rs. ${(scrapVal * 0.88).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
                 grade = "Grade A+"
                 generationEra = "Mainstream (128GB-256GB)"
             }
 
-            // Unisoc / Spreadtrum (UMS..., SC98..., SC77..., T606/T612/T616...) & HiSilicon Kirin (HI36/HI62/HI64/HI65...)
+            // Unisoc / Spreadtrum (UMS..., SC98..., SC77...) & HiSilicon Kirin (HI36/HI62/HI64/HI65...)
             upper.startsWith("UMS") || upper.startsWith("SC98") || upper.startsWith("SC77") ||
                 upper.startsWith("HI36") || upper.startsWith("HI62") || upper.startsWith("HI64") || upper.startsWith("HI65") -> {
                 manufacturer = if (upper.startsWith("HI")) "HiSilicon Kirin" else "Unisoc (SPD)"
@@ -3893,6 +5744,28 @@ object IcDecoderEngine {
                 generationEra = "Standard (32GB-64GB)"
             }
 
+            // Apple OEM Kioxia / SK Hynix NVMe NAND (K5A..., K6A...)
+            upper.startsWith("K5A") || upper.startsWith("K6A") -> {
+                manufacturer = "Apple Custom Silicon"
+                val isBga315 = upper.startsWith("K6A")
+                chipType = if (isBga315) "Apple PCIe 4.0 NVMe NAND" else "Apple BGA-110 OEM NAND Flash"
+                bgaPackage = if (isBga315) "BGA-315" else "BGA-110"
+                deviceCategory = "MacBook / Apple"
+                val capInfo = when (upper.getOrNull(3)) {
+                    '6' -> ParsedCap("1 TB", "Apple NVMe Bus", 4600.0, "Ultra Flagship (512GB-2TB)")
+                    '5' -> ParsedCap("512 GB", "Apple NVMe Bus", 3000.0, "Ultra Flagship (512GB-2TB)")
+                    '4' -> ParsedCap("256 GB", "Apple NVMe Bus", 1800.0, "Mainstream (128GB-256GB)")
+                    '3' -> ParsedCap("128 GB", "Apple NVMe Bus", 420.0, "Mainstream (128GB-256GB)")
+                    else -> ParsedCap("64 GB", "Apple NVMe Bus", 220.0, "Standard (32GB-64GB)")
+                }
+                romCap = capInfo.first
+                ramCap = capInfo.second
+                scrapVal = capInfo.third
+                scrapRange = "Rs. ${(scrapVal * 0.92).toInt()} - Rs. ${(scrapVal * 1.1).toInt()}"
+                grade = "Grade A+ (Apple Harvest)"
+                generationEra = capInfo.fourth
+            }
+
             // Apple A-Series / M-Series SoCs & Apple/Dialog PMIC/PD ICs (APL..., 339S..., 338S..., CD321..., SN26...)
             upper.startsWith("APL") || upper.startsWith("339S") || upper.startsWith("338S") ||
                 upper.startsWith("CD321") || upper.startsWith("SN26") -> {
@@ -3900,7 +5773,7 @@ object IcDecoderEngine {
                 val isPmicOrPd = upper.startsWith("338S") || upper.startsWith("CD321") || upper.startsWith("SN26")
                 chipType = when {
                     upper.startsWith("CD321") || upper.startsWith("SN26") -> "Apple USB-C PD / Hydra Charging IC"
-                    upper.startsWith("338S") -> "Apple Dialog Main PMIC (Power IC)"
+                    upper.startsWith("338S") -> "Apple Dialog Main PMIC / Audio IC"
                     else -> "Apple A-Series / M-Series SoC"
                 }
                 bgaPackage = if (isPmicOrPd) "BGA PMIC" else "BGA-PoP CPU"
@@ -3913,21 +5786,40 @@ object IcDecoderEngine {
                 generationEra = "Ultra Flagship (512GB-2TB)"
             }
 
-            // Qualcomm / Samsung / TI / Southchip PMICs & Charging ICs
+            // Intel Cellular Baseband Modems (PMB99..., XMM7...) — MUST come before Qualcomm PM... branch
+            upper.startsWith("PMB99") || upper.startsWith("XMM7") -> {
+                manufacturer = "Intel Mobile"
+                chipType = "LTE Cellular Baseband Modem IC"
+                bgaPackage = "BGA Modem"
+                deviceCategory = "RF / Modem"
+                romCap = "RF / Signal"
+                ramCap = "Gigabit LTE Baseband"
+                scrapVal = 140.0
+                scrapRange = "Rs. 115 - Rs. 170"
+                grade = "Grade A (Baseband)"
+                generationEra = "Mainstream (128GB-256GB)"
+            }
+
+            // Qualcomm / Samsung / TI / Southchip / Cirrus Haptic PMICs & Charging ICs
             upper.startsWith("PM") || upper.startsWith("PMI") || upper.startsWith("PMK") ||
                 upper.startsWith("SMB") || upper.startsWith("S2MP") || upper.startsWith("S2MU") || upper.startsWith("S2DO") ||
-                upper.startsWith("BQ25") || upper.startsWith("SC85") || upper.startsWith("SY69") -> {
+                upper.startsWith("BQ25") || upper.startsWith("TPS659") || upper.startsWith("SC85") || upper.startsWith("SY69") ||
+                upper.startsWith("CS40L") -> {
                 manufacturer = when {
                     upper.startsWith("S2") -> "Samsung LSI PMIC"
-                    upper.startsWith("BQ25") -> "Texas Instruments"
+                    upper.startsWith("BQ25") || upper.startsWith("TPS659") -> "Texas Instruments"
                     upper.startsWith("SC85") -> "Southchip"
                     upper.startsWith("SY69") -> "Silergy"
+                    upper.startsWith("CS40L") -> "Cirrus Logic"
                     else -> "Qualcomm PMIC"
                 }
-                chipType = if (upper.startsWith("BQ") || upper.startsWith("SC85") || upper.startsWith("SMB") || upper.startsWith("SY69"))
-                    "Fast Charging / Sub-PMIC Controller"
-                else
-                    "Main Power Management IC (PMIC)"
+                chipType = when {
+                    upper.startsWith("TPS659") -> "USB Type-C & USB PD Controller"
+                    upper.startsWith("CS40L") -> "Smart Haptic Driver IC"
+                    upper.startsWith("BQ") || upper.startsWith("SC85") || upper.startsWith("SMB") || upper.startsWith("SY69") ->
+                        "Fast Charging / Sub-PMIC Controller"
+                    else -> "Main Power Management IC (PMIC)"
+                }
                 bgaPackage = "WLCSP / QFN PMIC"
                 deviceCategory = "PMIC / Power"
                 romCap = "Power / Charging"
@@ -3938,28 +5830,39 @@ object IcDecoderEngine {
                 generationEra = "Mainstream (128GB-256GB)"
             }
 
-            // RF Transceivers, Wi-Fi/BT, Skyworks/Qorvo PAs & Audio Amps
-            upper.startsWith("SDR") || upper.startsWith("WCN") || upper.startsWith("QET") ||
+            // RF Transceivers, 5G Modems, Wi-Fi/BT, NFC, Murata, STMicro, NXP, Cirrus & Skyworks/Qorvo PAs
+            upper.startsWith("SDR") || upper.startsWith("SDX") || upper.startsWith("WCN") || upper.startsWith("QET") ||
+                upper.startsWith("QPM") || upper.startsWith("QDM") ||
                 upper.startsWith("SKY5") || upper.startsWith("SKY7") || upper.startsWith("QM7") || upper.startsWith("QM5") ||
-                upper.startsWith("BCM43") || upper.startsWith("WCD") || upper.startsWith("TFA98") || upper.startsWith("CS35L") -> {
+                upper.startsWith("BCM43") || upper.startsWith("LBEE5") || upper.startsWith("WCD") ||
+                upper.startsWith("TFA98") || upper.startsWith("PN55") || upper.startsWith("SN110") || upper.startsWith("SN220") ||
+                upper.startsWith("ST54") || upper.startsWith("ST21NFC") || upper.startsWith("CS35L") -> {
                 manufacturer = when {
                     upper.startsWith("SKY") -> "Skyworks RF"
                     upper.startsWith("QM") -> "Qorvo RF"
                     upper.startsWith("BCM") -> "Broadcom"
-                    upper.startsWith("TFA") || upper.startsWith("CS35") -> "NXP / Cirrus Audio"
+                    upper.startsWith("LBEE") -> "Murata Manufacturing"
+                    upper.startsWith("ST54") || upper.startsWith("ST21") -> "STMicroelectronics"
+                    upper.startsWith("TFA") || upper.startsWith("PN55") || upper.startsWith("SN110") || upper.startsWith("SN220") ->
+                        "NXP Semiconductors"
+                    upper.startsWith("CS35") -> "Cirrus Logic"
                     else -> "Qualcomm RF"
                 }
                 chipType = when {
+                    upper.startsWith("PN55") || upper.startsWith("SN110") || upper.startsWith("SN220") ||
+                        upper.startsWith("ST54") || upper.startsWith("ST21") -> "NFC Controller / Secure Element IC"
                     upper.startsWith("TFA") || upper.startsWith("CS35") || upper.startsWith("WCD") -> "Audio Codec / Smart PA Amp"
-                    upper.startsWith("WCN") || upper.startsWith("BCM") -> "Wi-Fi / Bluetooth Combo IC"
-                    upper.startsWith("SKY") || upper.startsWith("QM") -> "4G / 5G Network Power Amplifier (PA)"
+                    upper.startsWith("WCN") || upper.startsWith("BCM") || upper.startsWith("LBEE") -> "Wi-Fi / Bluetooth Combo IC"
+                    upper.startsWith("SDX") -> "5G Baseband Modem IC"
+                    upper.startsWith("QDM") -> "5G RF Diversity Receiver Front-End Module"
+                    upper.startsWith("SKY") || upper.startsWith("QM") || upper.startsWith("QPM") -> "4G / 5G Network Power Amplifier (PA)"
                     else -> "RF Baseband Transceiver / Envelope Tracker"
                 }
                 bgaPackage = "WLCSP / LGA RF"
                 deviceCategory = "RF / Modem"
                 romCap = "RF / Signal"
-                ramCap = "5G / LTE / Wi-Fi"
-                scrapVal = if (upper.startsWith("SKY") || upper.startsWith("QM")) 120.0 else 95.0
+                ramCap = "5G / LTE / Wi-Fi / NFC"
+                scrapVal = if (upper.startsWith("SDX")) 180.0 else if (upper.startsWith("SKY") || upper.startsWith("QM") || upper.startsWith("QPM")) 120.0 else if (upper.startsWith("QDM")) 105.0 else 95.0
                 scrapRange = "Rs. ${(scrapVal * 0.82).toInt()} - Rs. ${(scrapVal * 1.2).toInt()}"
                 grade = "Repair / Gold RF Pad"
                 generationEra = "Mainstream (128GB-256GB)"
@@ -4007,9 +5910,9 @@ object IcDecoderEngine {
     private fun extractCapacityFromCode(code: String): ParsedCap {
         val upper = code.uppercase(Locale.ROOT)
         return when {
-            Regex("(?:^|[^0-9])0{0,2}(2TB|2T00|2048GB?)(?:$|[^0-9])").containsMatchIn(upper) ->
+            Regex("(?:^|[^0-9])0{0,2}(2TB|2T00|2T02|2T0|2TD|2048GB?)(?:$|[^0-9])").containsMatchIn(upper) ->
                 ParsedCap("2 TB", "16 GB RAM", 2500.0, "Ultra Flagship (512GB-2TB)")
-            Regex("(?:^|[^0-9])0{0,2}(1TB|1T00|1T02|1024GB?)(?:$|[^0-9])").containsMatchIn(upper) ->
+            Regex("(?:^|[^0-9])0{0,2}(1TB|1T00|1T02|1T0|1TD|1024GB?)(?:$|[^0-9])").containsMatchIn(upper) ->
                 ParsedCap("1 TB", "16 GB RAM", 1400.0, "Ultra Flagship (512GB-2TB)")
             Regex("(?:^|[^0-9])0{0,2}512GB?(?:$|[^0-9])").containsMatchIn(upper) ->
                 ParsedCap("512 GB", "12 GB RAM", 800.0, "Ultra Flagship (512GB-2TB)")

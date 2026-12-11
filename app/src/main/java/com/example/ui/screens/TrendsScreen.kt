@@ -96,6 +96,13 @@ fun TrendsScreen(
     val isRefreshingSignal by viewModel.isRefreshingMarketSignal.collectAsState()
     val isUrdu by viewModel.isUrdu.collectAsState()
     val isAdminMode by viewModel.isAdminMode.collectAsState()
+    val dealerOwner1 by viewModel.dealerOwner1.collectAsState()
+    val dealerPhone1 by viewModel.dealerPhone1.collectAsState()
+    val dealerWhatsapp1 by viewModel.dealerWhatsapp1.collectAsState()
+    val dealerOwner2 by viewModel.dealerOwner2.collectAsState()
+    val dealerWhatsapp2 by viewModel.dealerWhatsapp2.collectAsState()
+    val dealerOwner3 by viewModel.dealerOwner3.collectAsState()
+    val dealerWhatsapp3 by viewModel.dealerWhatsapp3.collectAsState()
     var selectedCategory by remember { mutableStateOf(initialCategory) }
     var selectedTimeframe by remember { mutableStateOf(ChartTimeframe.THIRTY_DAYS) }
 
@@ -169,7 +176,7 @@ fun TrendsScreen(
                 IconButton(
                     onClick = {
                         val report = PriceTrendRepository.formatWhatsAppReport(displayedSeries, selectedTimeframe)
-                        shareReportViaWhatsApp(context, report, ScrapRepository.DEALER_WHATSAPP_1)
+                        shareReportViaWhatsApp(context, report, dealerWhatsapp1)
                     },
                     modifier = Modifier
                         .size(36.dp)
@@ -573,10 +580,10 @@ fun TrendsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Call Ali Malik
+                        // Call Partner 1
                         OutlinedButton(
                             onClick = {
-                                val safePhone = com.example.util.InputSanitizer.sanitizeDialPhone(ScrapRepository.DEALER_PHONE_1)
+                                val safePhone = com.example.util.InputSanitizer.sanitizeDialPhone(dealerPhone1)
                                 if (safePhone.isNotBlank()) {
                                     val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safePhone, null))
                                     context.startActivity(intent)
@@ -588,14 +595,14 @@ fun TrendsScreen(
                         ) {
                             Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("Ali Malik", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // WhatsApp Ali Shan
+                        // WhatsApp Partner 2
                         Button(
                             onClick = {
-                                val msg = "Assalam-o-Alaikum Ali Shan Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
-                                openWhatsApp(context, ScrapRepository.DEALER_WHATSAPP_2, msg)
+                                val msg = "Assalam-o-Alaikum $dealerOwner2 Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
+                                openWhatsApp(context, dealerWhatsapp2, msg)
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
@@ -607,14 +614,14 @@ fun TrendsScreen(
                         ) {
                             Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("Ali Shan", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // WhatsApp Malik Rizwan
+                        // WhatsApp Partner 3
                         Button(
                             onClick = {
-                                val msg = "Assalam-o-Alaikum Malik Rizwan Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
-                                openWhatsApp(context, ScrapRepository.DEALER_WHATSAPP_3, msg)
+                                val msg = "Assalam-o-Alaikum $dealerOwner3 Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
+                                openWhatsApp(context, dealerWhatsapp3, msg)
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
@@ -626,7 +633,7 @@ fun TrendsScreen(
                         ) {
                             Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("M. Rizwan", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner3, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -641,7 +648,8 @@ fun TrendsScreen(
 
 private fun shareReportViaWhatsApp(context: Context, report: String, phone: String) {
     try {
-        val safePhone = com.example.util.InputSanitizer.normalizeWhatsAppNumber(phone, ScrapRepository.DEALER_WHATSAPP_1)
+        val fallbackWa = ScrapRepository.dealerWhatsapp1.value.ifBlank { ScrapRepository.DEALER_WHATSAPP_1 }
+        val safePhone = com.example.util.InputSanitizer.normalizeWhatsAppNumber(phone, fallbackWa)
         val encodedMsg = URLEncoder.encode(report, StandardCharsets.UTF_8.toString())
         val uri = Uri.parse("https://api.whatsapp.com/send?phone=$safePhone&text=$encodedMsg")
         val intent = Intent(Intent.ACTION_VIEW, uri)

@@ -195,6 +195,18 @@
         "lastActiveAt": { "type": "integer" },
         "lastActiveDate": { "type": "string" },
         "platform": { "type": "string" },
+        "currentScreen": { "type": "string" },
+        "lastSearchedIc": { "type": "string" },
+        "lastViewedCategory": { "type": "string" },
+        "quotesCount": { "type": "integer" },
+        "lastQuoteTotalPkr": { "type": "number" },
+        "firstSeenAt": { "type": "integer" },
+        "sessionCount": { "type": "integer" },
+        "adminTag": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "directOfferText": { "type": "string" },
+        "directOfferUpdatedAt": { "type": "integer" },
+        "directOfferActive": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
       },
       "required": ["userId", "deviceId", "deviceModel", "lastActiveAt", "updatedAt"]
@@ -250,6 +262,23 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
       },
       "required": ["latestVersionCode", "latestVersionName", "isForceUpdate", "updatedAt"]
+    },
+    "DeviceOffer": {
+      "title": "DeviceOffer",
+      "description": "Zero-PII targeted in-app offer or rate deal alert sent by Admin to a specific device or audience segment",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetValue": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sentAt": { "type": "integer" },
+        "sentByEmail": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["offerId", "targetType", "title", "message", "active", "sentAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -304,6 +333,10 @@
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppReleaseConfig" },
       "description": "Publicly readable live app version & update configuration maintained by admins"
+    },
+    "/device_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/DeviceOffer" },
+      "description": "Targeted special rate offers sent by admins to individual devices or filtered segments"
     }
   }
 }

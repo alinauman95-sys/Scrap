@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,8 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -45,9 +48,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
@@ -113,6 +120,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -128,14 +136,15 @@ import com.example.data.model.DecodedIcChip
 import com.example.data.repository.IcDecoderEngine
 import com.example.data.repository.IcScanResult
 import com.example.data.repository.IcScannerEngine
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.example.data.repository.IcVisionAiOcrService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 private const val TAG = "CameraChipScanner"
@@ -181,6 +190,7 @@ fun CameraChipScannerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = false
         )
@@ -188,8 +198,7 @@ fun CameraChipScannerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.94f))
-                .padding(12.dp),
+                .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
             if (hasCameraPermission) {
@@ -202,11 +211,19 @@ fun CameraChipScannerDialog(
                     onSearchOnline = onSearchOnline
                 )
             } else {
-                CameraPermissionCard(
-                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onDismiss = onDismiss,
-                    onChipScanned = onChipScanned
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CameraPermissionCard(
+                        onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        onDismiss = onDismiss,
+                        onChipScanned = onChipScanned
+                    )
+                }
             }
         }
     }
@@ -230,26 +247,33 @@ private fun CameraViewfinderView(
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var isTorchOn by remember { mutableStateOf(false) }
-    var selectedZoom by remember { mutableFloatStateOf(1.0f) }
+    var selectedZoom by remember { mutableFloatStateOf(2.0f) }
     var cameraError by remember { mutableStateOf<String?>(null) }
 
-    // Single IC vs Full Board Multi-Chip Mode
+    // Single IC vs Full Board Multi-Chip Mode + Hybrid AI Vision OCR + Fast Auto-Lock
     var multiChipMode by remember { mutableStateOf(false) }
+    var aiVisionAssistMode by remember { mutableStateOf(true) }
+    var autoLockOnMatch by remember { mutableStateOf(true) }
 
-    // Resizable Scanner Window (isolates target memory IC from neighboring CPU/PMIC chips)
-    var windowWidthFraction by remember { mutableFloatStateOf(0.54f) }
-    var windowHeightFraction by remember { mutableFloatStateOf(0.42f) }
+    // Full-screen calibrated Resizable Scanner Window
+    var windowWidthFraction by remember { mutableFloatStateOf(0.72f) }
+    var windowHeightFraction by remember { mutableFloatStateOf(0.24f) }
     var memoryOnlyMode by remember { mutableStateOf(true) }
     var viewfinderSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var focusTapOffset by remember { mutableStateOf<Offset?>(null) }
 
-    // Live OCR detection state (updates continuously as user aims camera inside resized ROI)
+    // Live OCR detection state (updates continuously via cropped, upscaled ROI frames)
     var liveDetectedCandidate by remember { mutableStateOf<String?>(null) }
+    var lastMatchedCode by remember { mutableStateOf<String?>(null) }
+    var consecutiveMatchCount by remember { mutableIntStateOf(0) }
     var missedLiveFrames by remember { mutableIntStateOf(0) }
+    var lastLiveAnalysisMs by remember { mutableStateOf(0L) }
     var isAnalyzing by remember { mutableStateOf(false) }
-    var analysisStatusText by remember { mutableStateOf("Target chip inside box") }
+    var analysisStatusText by remember { mutableStateOf("Aim chip inside green box") }
 
-    // High-precision result after user captures or confirms live candidate
+    // High-precision result & retained cropped snapshot for instant AI Vision retry without re-aiming
     var scanResult by remember { mutableStateOf<IcScanResult?>(null) }
+    var lastCapturedCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     // Manual search mode in case chip is physically burned/corroded
     var showManualInput by remember { mutableStateOf(false) }
@@ -260,9 +284,49 @@ private fun CameraViewfinderView(
     val latestHeightFrac by rememberUpdatedState(windowHeightFraction)
     val latestMemoryOnly by rememberUpdatedState(memoryOnlyMode)
     val latestMultiChipMode by rememberUpdatedState(multiChipMode)
+    val latestAiVisionMode by rememberUpdatedState(aiVisionAssistMode)
+    val latestAutoLock by rememberUpdatedState(autoLockOnMatch)
     val latestViewSize by rememberUpdatedState(viewfinderSizePx)
     val latestIsAnalyzing by rememberUpdatedState(isAnalyzing)
     val latestCanLiveScan by rememberUpdatedState(scanResult == null && !multiChipMode)
+
+    fun replaceRetainedCrop(newBitmap: Bitmap?) {
+        lastCapturedCropBitmap = newBitmap
+    }
+
+    suspend fun runHybridScanPipeline(
+        cropBitmap: Bitmap,
+        isBoard: Boolean,
+        memOnly: Boolean,
+        allowAutoAiFallback: Boolean
+    ) {
+        replaceRetainedCrop(cropBitmap)
+        analysisStatusText = if (isBoard) "360° Board Laser OCR..." else "Fast 360° Laser Verification..."
+        val offlineResult = if (isBoard) {
+            IcScannerEngine.processMultiChipBoardImage(cropBitmap)
+        } else {
+            IcScannerEngine.processCapturedChipImage(cropBitmap, memoryOnly = memOnly)
+        }
+        val finalResult = if (allowAutoAiFallback && offlineResult is IcScanResult.Unrecognized) {
+            analysisStatusText = if (isUrdu) "AI Vision دھندلی چپ پڑھ رہا ہے..." else "AI Vision Reading Faint Laser Print..."
+            IcVisionAiOcrService.scanChipWithAiVision(
+                context = context,
+                bitmap = cropBitmap,
+                multiChipMode = isBoard,
+                memoryOnly = memOnly
+            )
+        } else {
+            offlineResult
+        }
+        scanResult = finalResult
+    }
+
+    LaunchedEffect(focusTapOffset) {
+        if (focusTapOffset != null) {
+            delay(850)
+            focusTapOffset = null
+        }
+    }
 
     // Zero-permission Photo Picker for Board / Chip Photo scanning
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -274,13 +338,12 @@ private fun CameraViewfinderView(
             scope.launch {
                 val bmp = decodeScaledBitmapFromUri(context, uri)
                 if (bmp != null) {
-                    val result = if (multiChipMode) {
-                        IcScannerEngine.processMultiChipBoardImage(bmp)
-                    } else {
-                        IcScannerEngine.processCapturedChipImage(bmp, memoryOnly = memoryOnlyMode)
-                    }
-                    bmp.recycle()
-                    scanResult = result
+                    runHybridScanPipeline(
+                        cropBitmap = bmp,
+                        isBoard = multiChipMode,
+                        memOnly = memoryOnlyMode,
+                        allowAutoAiFallback = aiVisionAssistMode
+                    )
                 } else {
                     scanResult = IcScanResult.Error("Could not read selected photo.")
                 }
@@ -290,7 +353,8 @@ private fun CameraViewfinderView(
     }
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
-    val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    val liveScanInFlight = remember { AtomicBoolean(false) }
+    val livePassCounter = remember { AtomicInteger(0) }
 
     fun triggerCenterFocus(xPx: Float? = null, yPx: Float? = null) {
         val pv = previewViewRef ?: return
@@ -299,12 +363,25 @@ private fun CameraViewfinderView(
         try {
             val fx = xPx ?: (pv.width / 2f)
             val fy = yPx ?: (pv.height / 2f)
+            if (xPx != null && yPx != null) {
+                focusTapOffset = Offset(fx, fy)
+            }
             val point = pv.meteringPointFactory.createPoint(fx, fy)
             val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                .setAutoCancelDuration(2, TimeUnit.SECONDS)
                 .build()
             cam.cameraControl.startFocusAndMetering(action)
         } catch (_: Exception) {}
+    }
+
+    // Periodic gentle macro auto-focus while waiting for a chip lock
+    LaunchedEffect(camera, scanResult, isAnalyzing, liveDetectedCandidate) {
+        while (camera != null && scanResult == null && !isAnalyzing && liveDetectedCandidate == null) {
+            delay(2200L)
+            if (scanResult == null && !isAnalyzing && liveDetectedCandidate == null) {
+                triggerCenterFocus()
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -312,6 +389,7 @@ private fun CameraViewfinderView(
             try {
                 camera?.cameraControl?.enableTorch(false)
             } catch (_: Exception) {}
+            replaceRetainedCrop(null)
             cameraExecutor.shutdown()
         }
     }
@@ -322,472 +400,685 @@ private fun CameraViewfinderView(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400),
+            animation = tween(1150),
             repeatMode = RepeatMode.Reverse
         ),
         label = "laser_pos"
     )
 
-    Card(
+    BoxWithConstraints(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF059669).copy(alpha = 0.5f))
+            .fillMaxSize()
+            .background(Color.Black)
+            .onSizeChanged { viewfinderSizePx = it }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    triggerCenterFocus(offset.x, offset.y)
+                }
+            }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            // Header: Title & Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(Color(0xFF059669).copy(alpha = 0.25f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = null,
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Precision IC Laser Scanner",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
-                        )
-                        Text(
-                            text = "100% Offline Precision OCR",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF34D399)
-                        )
-                    }
-                }
+        val density = LocalDensity.current
+        val reticleWidthDp = maxWidth * windowWidthFraction
+        val reticleHeightDp = maxHeight * windowHeightFraction
+        val reticleTopDp = ((maxHeight - reticleHeightDp) / 2f).coerceAtLeast(136.dp)
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Flashlight toggle
-                    IconButton(
-                        onClick = {
-                            val nextState = !isTorchOn
-                            try {
-                                camera?.cameraControl?.enableTorch(nextState)
-                                isTorchOn = nextState
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Failed to toggle torch", e)
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("scanner_torch_toggle")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(
-                                    if (isTorchOn) Color(0xFFF59E0B).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.1f),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isTorchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                                contentDescription = "Flashlight",
-                                tint = if (isTorchOn) Color(0xFFF59E0B) else Color.White,
-                                modifier = Modifier.size(18.dp)
+        // 1. Full-Screen Edge-to-Edge Live Camera Surface (transparent unobstructed hardware view)
+        AndroidView(
+            factory = { ctx ->
+                val previewView = PreviewView(ctx).apply {
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                }
+                previewViewRef = previewView
+
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                cameraProviderFuture.addListener({
+                    try {
+                        val cameraProvider = cameraProviderFuture.get()
+
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+
+                        val captureResolutionSelector = ResolutionSelector.Builder()
+                            .setResolutionStrategy(
+                                ResolutionStrategy(
+                                    Size(1920, 1440),
+                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                )
                             )
-                        }
-                    }
+                            .build()
 
-                    Spacer(modifier = Modifier.width(2.dp))
+                        val capture = ImageCapture.Builder()
+                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                            .setResolutionSelector(captureResolutionSelector)
+                            .build()
+                        imageCapture = capture
 
-                    // Close button
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("scanner_close_button")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(Color.White.copy(alpha = 0.1f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                        // 1280x720 cuts YUV->Bitmap CPU latency by >2x for rapid 140ms live verification
+                        val analysisResolutionSelector = ResolutionSelector.Builder()
+                            .setResolutionStrategy(
+                                ResolutionStrategy(
+                                    Size(1280, 720),
+                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                )
                             )
-                        }
-                    }
-                }
-            }
+                            .build()
 
-            Spacer(modifier = Modifier.height(10.dp))
+                        val imageAnalysis = ImageAnalysis.Builder()
+                            .setResolutionSelector(analysisResolutionSelector)
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
 
-            // Single IC vs Full Board (Multi-Chip Storage-Only) Mode Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = if (!multiChipMode) Color(0xFF10B981).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (!multiChipMode) Color(0xFF10B981) else Color(0xFF334155)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            multiChipMode = false
-                            windowWidthFraction = 0.54f
-                            windowHeightFraction = 0.42f
-                            memoryOnlyMode = true
-                            scanResult = null
-                            liveDetectedCandidate = null
-                        }
-                        .testTag("scanner_mode_single")
-                ) {
-                    Text(
-                        text = if (isUrdu) "🎯 سنگل آئی سی" else "🎯 Single IC",
-                        fontSize = 11.5.sp,
-                        fontWeight = if (!multiChipMode) FontWeight.Bold else FontWeight.Medium,
-                        color = if (!multiChipMode) Color(0xFF34D399) else Color(0xFFCBD5E1),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-
-                Surface(
-                    color = if (multiChipMode) Color(0xFF10B981).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (multiChipMode) Color(0xFF10B981) else Color(0xFF334155)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            multiChipMode = true
-                            windowWidthFraction = 0.88f
-                            windowHeightFraction = 0.80f
-                            memoryOnlyMode = false
-                            scanResult = null
-                            liveDetectedCandidate = null
-                        }
-                        .testTag("scanner_mode_board")
-                ) {
-                    Text(
-                        text = if (isUrdu) "📱 مکمل بورڈ (صرف اسٹوریج)" else "📱 Full Board (Multi-Chip)",
-                        fontSize = 11.5.sp,
-                        fontWeight = if (multiChipMode) FontWeight.Bold else FontWeight.Medium,
-                        color = if (multiChipMode) Color(0xFF34D399) else Color(0xFFCBD5E1),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Main Viewfinder or Result Display
-            if (scanResult == null) {
-                // Camera Viewfinder Box with Resizable HUD Reticle & Dimmed Surroundings
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black)
-                        .border(
-                            1.5.dp,
-                            if (liveDetectedCandidate != null) Color(0xFF10B981) else Color(0xFF334155),
-                            RoundedCornerShape(16.dp)
-                        )
-                        .onSizeChanged { viewfinderSizePx = it }
-                        .pointerInput(Unit) {
-                            detectTapGestures { offset ->
-                                triggerCenterFocus(offset.x, offset.y)
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val density = LocalDensity.current
-                    val reticleWidthDp = maxWidth * windowWidthFraction
-                    val reticleHeightDp = maxHeight * windowHeightFraction
-
-                    // Real CameraX Surface with ImageAnalysis & ImageCapture
-                    AndroidView(
-                        factory = { ctx ->
-                            val previewView = PreviewView(ctx).apply {
-                                scaleType = PreviewView.ScaleType.FILL_CENTER
-                            }
-                            previewViewRef = previewView
-
-                            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                            cameraProviderFuture.addListener({
+                        imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                            val nowMs = System.currentTimeMillis()
+                            if (!latestIsAnalyzing &&
+                                latestCanLiveScan &&
+                                nowMs - lastLiveAnalysisMs >= 140L &&
+                                liveScanInFlight.compareAndSet(false, true)
+                            ) {
+                                lastLiveAnalysisMs = nowMs
+                                var croppedRoi: Bitmap? = null
                                 try {
-                                    val cameraProvider = cameraProviderFuture.get()
+                                    val rot = imageProxy.imageInfo.rotationDegrees
+                                    val rawBitmap = imageProxy.toBitmap()
+                                    imageProxy.close()
 
-                                    val preview = Preview.Builder().build().also {
-                                        it.surfaceProvider = previewView.surfaceProvider
+                                    val uprightBitmap = if (rot != 0) {
+                                        val matrix = Matrix().apply { postRotate(rot.toFloat()) }
+                                        Bitmap.createBitmap(
+                                            rawBitmap,
+                                            0,
+                                            0,
+                                            rawBitmap.width,
+                                            rawBitmap.height,
+                                            matrix,
+                                            true
+                                        ).also {
+                                            if (it !== rawBitmap) rawBitmap.recycle()
+                                        }
+                                    } else {
+                                        rawBitmap
                                     }
 
-                                    val capture = ImageCapture.Builder()
-                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                        .build()
-                                    imageCapture = capture
+                                    croppedRoi = IcScannerEngine.cropBitmapToRoi(
+                                        uprightBitmap = uprightBitmap,
+                                        viewWidth = latestViewSize.width.toFloat(),
+                                        viewHeight = latestViewSize.height.toFloat(),
+                                        widthFraction = latestWidthFrac,
+                                        heightFraction = latestHeightFrac
+                                    )
+                                    if (croppedRoi !== uprightBitmap) {
+                                        uprightBitmap.recycle()
+                                    }
 
-                                    val imageAnalysis = ImageAnalysis.Builder()
-                                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                        .build()
-
-                                    imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                                        val mediaImage = imageProxy.image
-                                        if (mediaImage != null && !latestIsAnalyzing && latestCanLiveScan) {
-                                            val rot = imageProxy.imageInfo.rotationDegrees
-                                            val uprightW = if (rot == 90 || rot == 270) mediaImage.height else mediaImage.width
-                                            val uprightH = if (rot == 90 || rot == 270) mediaImage.width else mediaImage.height
-                                            val roiRect = IcScannerEngine.computeFillCenterRoiRect(
-                                                imageWidth = uprightW,
-                                                imageHeight = uprightH,
-                                                viewWidth = latestViewSize.width.toFloat(),
-                                                viewHeight = latestViewSize.height.toFloat(),
-                                                widthFraction = latestWidthFrac,
-                                                heightFraction = latestHeightFrac
+                                    val passIndex = livePassCounter.getAndIncrement()
+                                    val roiToScan = croppedRoi
+                                    croppedRoi = null
+                                    scope.launch {
+                                        try {
+                                            val candidate = IcScannerEngine.scanLiveRoiBitmap(
+                                                croppedRoiBitmap = roiToScan,
+                                                memoryOnly = latestMemoryOnly,
+                                                framePassIndex = passIndex
                                             )
-                                            val inputImage = InputImage.fromMediaImage(mediaImage, rot)
-                                            textRecognizer.process(inputImage)
-                                                .addOnSuccessListener { visionText ->
-                                                    val candidate = IcScannerEngine.extractVerifiedCandidateFromVisionText(
-                                                        visionText = visionText,
-                                                        roiRect = roiRect,
-                                                        memoryOnly = latestMemoryOnly
-                                                    )
-                                                    if (candidate != null) {
-                                                        missedLiveFrames = 0
-                                                        liveDetectedCandidate = candidate
-                                                        analysisStatusText = "Laser Match: $candidate"
-                                                    } else {
-                                                        missedLiveFrames++
-                                                        if (missedLiveFrames >= 8) {
-                                                            liveDetectedCandidate = null
-                                                        }
+                                            if (candidate != null) {
+                                                missedLiveFrames = 0
+                                                liveDetectedCandidate = candidate
+                                                analysisStatusText = "Laser Match: $candidate"
+                                                val nextCount = if (lastMatchedCode == candidate) consecutiveMatchCount + 1 else 1
+                                                lastMatchedCode = candidate
+                                                consecutiveMatchCount = nextCount
+
+                                                val isExactDbHit = IcScannerEngine.isExactDatabaseCode(candidate)
+                                                val requiredHits = if (isExactDbHit) 1 else 2
+
+                                                if (latestAutoLock && nextCount >= requiredHits && latestCanLiveScan && !latestIsAnalyzing) {
+                                                    val decoded = withContext(Dispatchers.Default) {
+                                                        IcDecoderEngine.decode(candidate)
+                                                    }
+                                                    if (!IcDecoderEngine.isUnverifiedChip(decoded)) {
+                                                        consecutiveMatchCount = 0
+                                                        lastMatchedCode = null
+                                                        scanResult = IcScanResult.Verified(
+                                                            partNumber = decoded.partNumber.ifBlank { candidate },
+                                                            decodedChip = decoded,
+                                                            confidence = if (isExactDbHit) "INSTANT DB VERIFIED" else "AUTO-LOCKED MATCH",
+                                                            method = "Fast Live Macro OCR"
+                                                        )
                                                     }
                                                 }
-                                                .addOnCompleteListener {
-                                                    imageProxy.close()
+                                            } else {
+                                                missedLiveFrames++
+                                                if (missedLiveFrames >= 10) {
+                                                    liveDetectedCandidate = null
+                                                    lastMatchedCode = null
+                                                    consecutiveMatchCount = 0
                                                 }
-                                        } else {
-                                            imageProxy.close()
+                                            }
+                                        } finally {
+                                            if (!roiToScan.isRecycled) {
+                                                roiToScan.recycle()
+                                            }
+                                            liveScanInFlight.set(false)
                                         }
                                     }
-
-                                    val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-
-                                    cameraProvider.unbindAll()
-                                    camera = cameraProvider.bindToLifecycle(
-                                        lifecycleOwner,
-                                        cameraSelector,
-                                        preview,
-                                        capture,
-                                        imageAnalysis
-                                    )
-                                } catch (exc: Exception) {
-                                    Log.e(TAG, "Camera bind failed: ${exc.message}", exc)
-                                    cameraError = "Hardware camera stream initializing..."
+                                } catch (e: Exception) {
+                                    Log.d(TAG, "Live analyzer frame error: ${e.message}")
+                                    try {
+                                        imageProxy.close()
+                                    } catch (_: Exception) {}
+                                    if (croppedRoi != null && !croppedRoi.isRecycled) {
+                                        croppedRoi.recycle()
+                                    }
+                                    liveScanInFlight.set(false)
                                 }
-                            }, ContextCompat.getMainExecutor(ctx))
+                            } else {
+                                imageProxy.close()
+                            }
+                        }
 
-                            previewView
-                        },
-                        modifier = Modifier.fillMaxSize()
+                        val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+
+                        cameraProvider.unbindAll()
+                        val boundCamera = cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            preview,
+                            capture,
+                            imageAnalysis
+                        )
+                        camera = boundCamera
+                        cameraError = null
+                        try {
+                            val maxRatio = boundCamera.cameraInfo.zoomState.value?.maxZoomRatio ?: 4.0f
+                            boundCamera.cameraControl.setZoomRatio(selectedZoom.coerceAtMost(maxRatio))
+                        } catch (_: Exception) {}
+                        previewView.postDelayed({ triggerCenterFocus() }, 220L)
+                    } catch (exc: Exception) {
+                        Log.e(TAG, "Camera bind failed: ${exc.message}", exc)
+                        cameraError = "Hardware camera stream initializing..."
+                    }
+                }, ContextCompat.getMainExecutor(ctx))
+
+                previewView
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (scanResult == null) {
+            // 2. Ultra-Light Transparent Edge Guide (keeps 100% of full-screen camera clearly visible)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val boxW = size.width * windowWidthFraction
+                val boxH = size.height * windowHeightFraction
+                val left = (size.width - boxW) / 2f
+                val top = (size.height - boxH) / 2f
+                val cornerRadiusPx = with(density) { 14.dp.toPx() }
+
+                val scrimPath = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(0f, 0f, size.width, size.height))
+                    addRoundRect(
+                        RoundRect(
+                            rect = Rect(left, top, left + boxW, top + boxH),
+                            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                        )
                     )
+                }
+                // Transparent light tint (0.10f) so user sees the entire board & chips across the whole screen
+                drawPath(scrimPath, color = Color.Black.copy(alpha = 0.10f))
+            }
 
-                    // Dimmed Scrim Outside the Resizable Scanner Box (masks neighboring chips visually)
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val boxW = size.width * windowWidthFraction
-                        val boxH = size.height * windowHeightFraction
-                        val left = (size.width - boxW) / 2f
-                        val top = (size.height - boxH) / 2f
-                        val cornerRadiusPx = with(density) { 12.dp.toPx() }
+            // 3. Centered Resizable Laser Scan Reticle (Clean glowing outline + corner drag handles)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(reticleWidthDp)
+                    .height(reticleHeightDp)
+                    .border(
+                        width = if (liveDetectedCandidate != null) 2.8.dp else 2.dp,
+                        color = if (liveDetectedCandidate != null) Color(0xFF10B981) else Color(0xFF34D399).copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .testTag("scanner_resizable_reticle")
+            ) {
+                val activeBorderColor = if (liveDetectedCandidate != null) Color(0xFF34D399) else Color(0xFF10B981)
 
-                        val scrimPath = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addRect(Rect(0f, 0f, size.width, size.height))
-                            addRoundRect(
-                                RoundRect(
-                                    rect = Rect(left, top, left + boxW, top + boxH),
-                                    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                // Animated Scanning Laser Bar strictly inside resized window (GPU transform-only)
+                val sweepTravelDp = (reticleHeightDp - 14.dp).coerceAtLeast(10.dp)
+                val sweepTravelPx = with(density) { sweepTravelDp.toPx() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .height(2.5.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 5.dp)
+                        .graphicsLayer {
+                            translationY = sweepTravelPx * laserProgress
+                        }
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFF34D399),
+                                    Color(0xFF10B981),
+                                    Color(0xFF34D399),
+                                    Color.Transparent
                                 )
                             )
-                        }
-                        drawPath(scrimPath, color = Color.Black.copy(alpha = 0.62f))
-                    }
+                        )
+                )
 
-                    // Resizable Laser Scan Reticle with Corner & Edge Drag Handles
+                fun applyResizeDelta(dxPx: Float, dyPx: Float, xSign: Float, ySign: Float) {
+                    val vw = viewfinderSizePx.width.toFloat().coerceAtLeast(1f)
+                    val vh = viewfinderSizePx.height.toFloat().coerceAtLeast(1f)
+                    if (xSign != 0f) {
+                        windowWidthFraction = (windowWidthFraction + (2f * dxPx * xSign) / vw).coerceIn(0.24f, 0.92f)
+                    }
+                    if (ySign != 0f) {
+                        windowHeightFraction = (windowHeightFraction + (2f * dyPx * ySign) / vh).coerceIn(0.12f, 0.62f)
+                    }
+                    liveDetectedCandidate = null
+                }
+
+                @Composable
+                fun CornerResizeHandle(
+                    alignment: Alignment,
+                    xSign: Float,
+                    ySign: Float,
+                    tag: String
+                ) {
                     Box(
                         modifier = Modifier
-                            .width(reticleWidthDp)
-                            .height(reticleHeightDp)
-                            .border(
-                                width = if (liveDetectedCandidate != null) 2.5.dp else 1.8.dp,
-                                color = if (liveDetectedCandidate != null) Color(0xFF10B981) else Color(0xFF34D399).copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .testTag("scanner_resizable_reticle")
+                            .align(alignment)
+                            .size(34.dp)
+                            .pointerInput(xSign, ySign) {
+                                detectDragGestures(
+                                    onDragEnd = { triggerCenterFocus() }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    applyResizeDelta(dragAmount.x, dragAmount.y, xSign, ySign)
+                                }
+                            }
+                            .testTag(tag),
+                        contentAlignment = alignment
                     ) {
-                        val activeBorderColor = if (liveDetectedCandidate != null) Color(0xFF34D399) else Color(0xFF10B981)
-
-                        // Animated Scanning Laser Bar strictly inside resized window (GPU transform-only, zero relayout)
-                        val sweepTravelDp = (reticleHeightDp - 16.dp).coerceAtLeast(12.dp)
-                        val sweepTravelPx = with(density) { sweepTravelDp.toPx() }
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.86f)
-                                .height(2.5.dp)
-                                .align(Alignment.TopCenter)
-                                .padding(top = 6.dp)
-                                .graphicsLayer {
-                                    translationY = sweepTravelPx * laserProgress
-                                }
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color(0xFF34D399),
-                                            Color(0xFF10B981),
-                                            Color(0xFF34D399),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
+                                .size(16.dp)
+                                .background(activeBorderColor, CircleShape)
+                                .border(1.5.dp, Color.Black.copy(alpha = 0.7f), CircleShape)
                         )
+                    }
+                }
 
-                        // Helper function for symmetrical drag delta updates
-                        fun applyResizeDelta(dxPx: Float, dyPx: Float, xSign: Float, ySign: Float) {
-                            val vw = viewfinderSizePx.width.toFloat().coerceAtLeast(1f)
-                            val vh = viewfinderSizePx.height.toFloat().coerceAtLeast(1f)
-                            if (xSign != 0f) {
-                                windowWidthFraction = (windowWidthFraction + (2f * dxPx * xSign) / vw).coerceIn(0.22f, 0.90f)
+                CornerResizeHandle(Alignment.TopStart, -1f, -1f, "resize_handle_tl")
+                CornerResizeHandle(Alignment.TopEnd, 1f, -1f, "resize_handle_tr")
+                CornerResizeHandle(Alignment.BottomStart, -1f, 1f, "resize_handle_bl")
+                CornerResizeHandle(Alignment.BottomEnd, 1f, 1f, "resize_handle_br")
+
+                // Right Edge Width-Only Pill Handle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(x = 8.dp)
+                        .size(width = 24.dp, height = 44.dp)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragEnd = { triggerCenterFocus() }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                applyResizeDelta(dragAmount.x, 0f, 1f, 0f)
                             }
-                            if (ySign != 0f) {
-                                windowHeightFraction = (windowHeightFraction + (2f * dyPx * ySign) / vh).coerceIn(0.18f, 0.86f)
-                            }
-                            liveDetectedCandidate = null
                         }
+                        .testTag("resize_handle_right"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height(22.dp)
+                            .background(activeBorderColor, RoundedCornerShape(3.dp))
+                    )
+                }
 
-                        // 4 Corner Drag Handles
-                        @Composable
-                        fun CornerResizeHandle(
-                            alignment: Alignment,
-                            xSign: Float,
-                            ySign: Float,
-                            tag: String
+                // Bottom Edge Height-Only Pill Handle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 8.dp)
+                        .size(width = 44.dp, height = 24.dp)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragEnd = { triggerCenterFocus() }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                applyResizeDelta(0f, dragAmount.y, 0f, 1f)
+                            }
+                        }
+                        .testTag("resize_handle_bottom"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(5.dp)
+                            .background(activeBorderColor, RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+
+            // Tap-to-focus visual ring
+            focusTapOffset?.let { tap ->
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (tap.x - with(density) { 26.dp.toPx() }).roundToInt(),
+                                (tap.y - with(density) { 26.dp.toPx() }).roundToInt()
+                            )
+                        }
+                        .size(52.dp)
+                        .border(2.dp, Color(0xFFF59E0B), CircleShape)
+                )
+            }
+
+            // 4. Floating Translucent Top Overlay & IC Match Card (positioned ABOVE the scan reticle box)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(reticleTopDp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Compact Glass Top Bar: Title, Torch, Close
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.42f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .align(alignment)
-                                    .size(34.dp)
-                                    .pointerInput(xSign, ySign) {
-                                        detectDragGestures(
-                                            onDragEnd = { triggerCenterFocus() }
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            applyResizeDelta(dragAmount.x, dragAmount.y, xSign, ySign)
-                                        }
-                                    }
-                                    .testTag(tag),
-                                contentAlignment = alignment
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
-                                        .background(activeBorderColor, CircleShape)
-                                        .border(1.5.dp, Color.Black.copy(alpha = 0.7f), CircleShape)
-                                )
+                                        .size(30.dp)
+                                        .background(Color(0xFF059669).copy(alpha = 0.35f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = null,
+                                        tint = Color(0xFF34D399),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (isUrdu) "فاسٹ آئی سی کیمرہ سکینر" else "Fast IC Laser Scanner",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (aiVisionAssistMode) {
+                                            if (isUrdu) "فل سکرین کیم • 1-Hit DB + AI" else "Full Screen • Fast Lock + AI Vision"
+                                        } else {
+                                            if (isUrdu) "فل سکرین کیم • تیز آف لائن OCR" else "Full Screen • Fast Offline OCR"
+                                        },
+                                        fontSize = 10.sp,
+                                        color = if (aiVisionAssistMode) Color(0xFF38BDF8) else Color(0xFF34D399),
+                                        maxLines = 1
+                                    )
+                                }
                             }
-                        }
 
-                        CornerResizeHandle(Alignment.TopStart, -1f, -1f, "resize_handle_tl")
-                        CornerResizeHandle(Alignment.TopEnd, 1f, -1f, "resize_handle_tr")
-                        CornerResizeHandle(Alignment.BottomStart, -1f, 1f, "resize_handle_bl")
-                        CornerResizeHandle(Alignment.BottomEnd, 1f, 1f, "resize_handle_br")
-
-                        // Right Edge Width-Only Pill Handle
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(x = 8.dp)
-                                .size(width = 24.dp, height = 44.dp)
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragEnd = { triggerCenterFocus() }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        applyResizeDelta(dragAmount.x, 0f, 1f, 0f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        val nextState = !isTorchOn
+                                        try {
+                                            camera?.cameraControl?.enableTorch(nextState)
+                                            isTorchOn = nextState
+                                        } catch (e: Exception) {
+                                            Log.e(TAG, "Failed to toggle torch", e)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("scanner_torch_toggle")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(
+                                                if (isTorchOn) Color(0xFFF59E0B).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f),
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isTorchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                                            contentDescription = "Flashlight",
+                                            tint = if (isTorchOn) Color(0xFFFBBF24) else Color.White,
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                     }
                                 }
-                                .testTag("resize_handle_right"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(5.dp)
-                                    .height(22.dp)
-                                    .background(activeBorderColor, RoundedCornerShape(3.dp))
-                            )
-                        }
 
-                        // Bottom Edge Height-Only Pill Handle
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset(y = 8.dp)
-                                .size(width = 44.dp, height = 24.dp)
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragEnd = { triggerCenterFocus() }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        applyResizeDelta(0f, dragAmount.y, 0f, 1f)
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("scanner_close_button")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(Color.White.copy(alpha = 0.14f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Close",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                     }
                                 }
-                                .testTag("resize_handle_bottom"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(22.dp)
-                                    .height(5.dp)
-                                    .background(activeBorderColor, RoundedCornerShape(3.dp))
-                            )
+                            }
                         }
                     }
 
-                    // Top Status + Resizable Dimensions Pill
+                    // Translucent Single IC vs Full Board Mode Selector
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = if (!multiChipMode) Color(0xFF059669).copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.36f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (!multiChipMode) Color(0xFF34D399) else Color.White.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    multiChipMode = false
+                                    windowWidthFraction = 0.72f
+                                    windowHeightFraction = 0.24f
+                                    memoryOnlyMode = true
+                                    scanResult = null
+                                    liveDetectedCandidate = null
+                                    lastMatchedCode = null
+                                    consecutiveMatchCount = 0
+                                }
+                                .testTag("scanner_mode_single")
+                        ) {
+                            Text(
+                                text = if (isUrdu) "🎯 سنگل آئی سی" else "🎯 Single IC",
+                                fontSize = 11.5.sp,
+                                fontWeight = if (!multiChipMode) FontWeight.Bold else FontWeight.Medium,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 7.dp)
+                            )
+                        }
+
+                        Surface(
+                            color = if (multiChipMode) Color(0xFF059669).copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.36f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (multiChipMode) Color(0xFF34D399) else Color.White.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    multiChipMode = true
+                                    windowWidthFraction = 0.88f
+                                    windowHeightFraction = 0.56f
+                                    memoryOnlyMode = false
+                                    scanResult = null
+                                    liveDetectedCandidate = null
+                                }
+                                .testTag("scanner_mode_board")
+                        ) {
+                            Text(
+                                text = if (isUrdu) "📱 مکمل بورڈ (صرف اسٹوریج)" else "📱 Full Board (Multi-Chip)",
+                                fontSize = 11.5.sp,
+                                fontWeight = if (multiChipMode) FontWeight.Bold else FontWeight.Medium,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live IC Match Card + Status Indicator directly ABOVE the Scan Reticle Box (opr wali side py)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AnimatedVisibility(
+                        visible = liveDetectedCandidate != null,
+                        enter = FastMotion.fastFadeScaleIn(initialScale = 0.96f),
+                        exit = FastMotion.fastFadeScaleOut(targetScale = 0.96f)
+                    ) {
+                        val candidate = liveDetectedCandidate ?: ""
+                        val previewDecoded = remember(candidate) {
+                            if (candidate.isNotBlank()) IcDecoderEngine.decode(candidate) else null
+                        }
+                        Surface(
+                            color = Color(0xFF064E3B).copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF34D399)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    isAnalyzing = true
+                                    scope.launch {
+                                        val decoded = IcDecoderEngine.decode(candidate)
+                                        scanResult = IcScanResult.Verified(
+                                            partNumber = decoded.partNumber.ifBlank { candidate },
+                                            decodedChip = decoded,
+                                            confidence = "LIVE LASER MATCH",
+                                            method = "Fast Optical Verify"
+                                        )
+                                        isAnalyzing = false
+                                    }
+                                }
+                                .testTag("scanner_top_match_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF34D399),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = candidate,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 14.sp,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (previewDecoded != null && previewDecoded.manufacturer != "Standard JEDEC / Mobile IC") {
+                                            Text(
+                                                text = "${previewDecoded.manufacturer} • ${previewDecoded.romCapacity} • Rs.${previewDecoded.scrapValuePkr.toInt()}",
+                                                fontSize = 10.5.sp,
+                                                color = Color(0xFFA7F3D0),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Surface(
+                                    color = Color(0xFF10B981),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isUrdu) "ریٹ دیکھیں" else "Verify & Rate",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact Status Pill directly above the box
                     Surface(
-                        color = Color.Black.copy(alpha = 0.78f),
+                        color = Color.Black.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 8.dp)
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (liveDetectedCandidate != null) Color(0xFF10B981) else Color.White.copy(alpha = 0.18f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -804,9 +1095,9 @@ private fun CameraViewfinderView(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (liveDetectedCandidate != null) {
-                                    "SPOTTED • ${(windowWidthFraction * 100).roundToInt()}×${(windowHeightFraction * 100).roundToInt()}%"
+                                    "SPOTTED • $liveDetectedCandidate"
                                 } else {
-                                    "DRAG CORNERS • ${(windowWidthFraction * 100).roundToInt()}×${(windowHeightFraction * 100).roundToInt()}%"
+                                    "${selectedZoom.toInt()}x MACRO • ${if (autoLockOnMatch) "FAST AUTO-LOCK" else "TAP SCAN"}"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
@@ -817,127 +1108,102 @@ private fun CameraViewfinderView(
                             )
                         }
                     }
+                }
+            }
 
-                    // Macro Zoom Pills (1x / 2x / 3x) + Tap Focus at bottom of viewfinder
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 8.dp)
-                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            // 5. Floating Translucent Bottom HUD Controls (Zoom, Presets, Fast Capture, Photo/Manual)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (cameraError != null) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(8.dp)
                     ) {
-                        listOf(1.0f to "1x", 2.0f to "2x Macro", 3.0f to "3x Ultra").forEach { (zoomVal, label) ->
-                            val isZoomSelected = selectedZoom == zoomVal
-                            Surface(
-                                color = if (isZoomSelected) Color(0xFF10B981) else Color.White.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        selectedZoom = zoomVal
-                                        try {
-                                            val maxRatio = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 4.0f
-                                            val target = zoomVal.coerceAtMost(maxRatio)
-                                            camera?.cameraControl?.setZoomRatio(target)
-                                            triggerCenterFocus()
-                                        } catch (e: Exception) {
-                                            Log.w(TAG, "Zoom error: ${e.message}")
-                                        }
-                                    }
-                                    .testTag("scanner_zoom_${zoomVal.toInt()}x")
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isZoomSelected) Color.Black else Color.White,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = cameraError ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFFCD34D),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
+                // Macro Zoom Pills (1x / 2x / 3x) + Tap Focus
+                Row(
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.44f), RoundedCornerShape(20.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(1.0f to "1x", 2.0f to "2x Macro", 3.0f to "3x Ultra").forEach { (zoomVal, label) ->
+                        val isZoomSelected = selectedZoom == zoomVal
                         Surface(
-                            color = Color(0xFF0EA5E9).copy(alpha = 0.25f),
+                            color = if (isZoomSelected) Color(0xFF10B981) else Color.White.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { triggerCenterFocus() }
-                                .testTag("scanner_focus_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CenterFocusStrong,
-                                    contentDescription = "Auto Focus",
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "Focus",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF38BDF8)
-                                )
-                            }
-                        }
-                    }
-
-                    // Loading overlay while capturing and verifying
-                    if (isAnalyzing) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.8f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(
-                                    color = Color(0xFF10B981),
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "Multi-Pass Optical Laser Reader...",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = "Scanning strictly inside resized chip box",
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-
-                    if (cameraError != null) {
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.8f),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 44.dp)
+                                .clickable {
+                                    selectedZoom = zoomVal
+                                    try {
+                                        val maxRatio = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 4.0f
+                                        val target = zoomVal.coerceAtMost(maxRatio)
+                                        camera?.cameraControl?.setZoomRatio(target)
+                                        triggerCenterFocus()
+                                    } catch (e: Exception) {
+                                        Log.w(TAG, "Zoom error: ${e.message}")
+                                    }
+                                }
+                                .testTag("scanner_zoom_${zoomVal.toInt()}x")
                         ) {
                             Text(
-                                text = cameraError ?: "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFCD34D),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = label,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isZoomSelected) Color.Black else Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0xFF0EA5E9).copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { triggerCenterFocus() }
+                            .testTag("scanner_focus_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CenterFocusStrong,
+                                contentDescription = "Auto Focus",
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "Focus",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF38BDF8)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // 1-Tap Window Size Presets + Memory-Only Filter Pill
+                // 1-Tap Window Size Presets + Memory-Only + AI Vision + Auto-Lock Pills
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -946,20 +1212,20 @@ private fun CameraViewfinderView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val presets = listOf(
-                        Triple("Micro", 0.34f, 0.24f),
-                        Triple("Wide", 0.72f, 0.28f),
-                        Triple("Square", 0.54f, 0.46f),
-                        Triple("Large", 0.84f, 0.76f)
+                        Triple("Micro", 0.42f, 0.16f),
+                        Triple("Wide", 0.82f, 0.20f),
+                        Triple("Square", 0.62f, 0.34f),
+                        Triple("Large", 0.88f, 0.54f)
                     )
                     presets.forEach { (label, wF, hF) ->
                         val isActivePreset = kotlin.math.abs(windowWidthFraction - wF) < 0.04f &&
                             kotlin.math.abs(windowHeightFraction - hF) < 0.04f
                         Surface(
-                            color = if (isActivePreset) Color(0xFF10B981).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
+                            color = if (isActivePreset) Color(0xFF10B981).copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.42f),
                             shape = RoundedCornerShape(10.dp),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                if (isActivePreset) Color(0xFF10B981) else Color(0xFF334155)
+                                if (isActivePreset) Color(0xFF34D399) else Color.White.copy(alpha = 0.2f)
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -978,7 +1244,7 @@ private fun CameraViewfinderView(
                                 Icon(
                                     imageVector = Icons.Default.CropFree,
                                     contentDescription = null,
-                                    tint = if (isActivePreset) Color(0xFF34D399) else Color(0xFF94A3B8),
+                                    tint = if (isActivePreset) Color(0xFF34D399) else Color.White.copy(alpha = 0.8f),
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -986,19 +1252,19 @@ private fun CameraViewfinderView(
                                     text = label,
                                     fontSize = 11.sp,
                                     fontWeight = if (isActivePreset) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isActivePreset) Color(0xFF34D399) else Color(0xFFCBD5E1)
+                                    color = Color.White
                                 )
                             }
                         }
                     }
 
-                    // Memory IC Only Toggle (prevents nearby CPU / PMIC chips from matching)
+                    // Memory IC Only Toggle
                     Surface(
-                        color = if (memoryOnlyMode) Color(0xFFF59E0B).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
+                        color = if (memoryOnlyMode) Color(0xFFF59E0B).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.42f),
                         shape = RoundedCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (memoryOnlyMode) Color(0xFFF59E0B) else Color(0xFF334155)
+                            if (memoryOnlyMode) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.2f)
                         ),
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -1015,7 +1281,7 @@ private fun CameraViewfinderView(
                             Icon(
                                 imageVector = if (memoryOnlyMode) Icons.Default.FilterCenterFocus else Icons.Default.Memory,
                                 contentDescription = "Filter Memory IC Only",
-                                tint = if (memoryOnlyMode) Color(0xFFFBBF24) else Color(0xFF94A3B8),
+                                tint = if (memoryOnlyMode) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.8f),
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1023,207 +1289,94 @@ private fun CameraViewfinderView(
                                 text = if (memoryOnlyMode) "Memory Only" else "All Chips",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (memoryOnlyMode) Color(0xFFFBBF24) else Color(0xFFCBD5E1)
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    // Hybrid AI Vision Assist Toggle
+                    Surface(
+                        color = if (aiVisionAssistMode) Color(0xFF0EA5E9).copy(alpha = 0.40f) else Color.Black.copy(alpha = 0.42f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (aiVisionAssistMode) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { aiVisionAssistMode = !aiVisionAssistMode }
+                            .testTag("scanner_ai_vision_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "AI Vision OCR",
+                                tint = if (aiVisionAssistMode) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (aiVisionAssistMode) "AI Vision ON" else "AI Vision",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    // Auto-Lock Toggle
+                    Surface(
+                        color = if (autoLockOnMatch) Color(0xFF10B981).copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.42f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (autoLockOnMatch) Color(0xFF34D399) else Color.White.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                autoLockOnMatch = !autoLockOnMatch
+                                consecutiveMatchCount = 0
+                            }
+                            .testTag("scanner_auto_lock_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Bolt,
+                                contentDescription = "Auto Lock",
+                                tint = if (autoLockOnMatch) Color(0xFF34D399) else Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = if (autoLockOnMatch) "Fast Lock ON" else "Auto Lock",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Live candidate quick confirmation banner
-                AnimatedVisibility(
-                    visible = liveDetectedCandidate != null,
-                    enter = FastMotion.fastFadeScaleIn(initialScale = 0.96f),
-                    exit = FastMotion.fastFadeScaleOut(targetScale = 0.96f)
-                ) {
-                    val candidate = liveDetectedCandidate ?: ""
-                    Surface(
-                        color = Color(0xFF064E3B),
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                // Trigger instant verification of live spotted candidate
-                                isAnalyzing = true
-                                scope.launch {
-                                    val decoded = com.example.data.repository.IcDecoderEngine.decode(candidate)
-                                    scanResult = IcScanResult.Verified(
-                                        partNumber = candidate,
-                                        decodedChip = decoded,
-                                        confidence = "LIVE LASER MATCH",
-                                        method = "Real-Time Optical OCR"
-                                    )
-                                    isAnalyzing = false
-                                }
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF34D399),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Detected IC Part #:",
-                                        fontSize = 10.sp,
-                                        color = Color(0xFFA7F3D0)
-                                    )
-                                    Text(
-                                        text = candidate,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                color = Color(0xFF10B981),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "Verify & Rate",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Capture and Verify Button
-                Button(
-                    onClick = {
-                        val capture = imageCapture
-                        if (capture == null) {
-                            cameraError = "Camera initializing..."
-                            return@Button
-                        }
-
-                        isAnalyzing = true
-                        analysisStatusText = "Capturing high-resolution still..."
-
-                        capture.takePicture(
-                            cameraExecutor,
-                            object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(imageProxy: ImageProxy) {
-                                    try {
-                                        val rot = imageProxy.imageInfo.rotationDegrees
-                                        val rawBitmap = imageProxy.toBitmap()
-                                        imageProxy.close()
-
-                                        val uprightBitmap = if (rot != 0) {
-                                            val matrix = Matrix().apply { postRotate(rot.toFloat()) }
-                                            Bitmap.createBitmap(
-                                                rawBitmap,
-                                                0,
-                                                0,
-                                                rawBitmap.width,
-                                                rawBitmap.height,
-                                                matrix,
-                                                true
-                                            ).also {
-                                                if (it !== rawBitmap) rawBitmap.recycle()
-                                            }
-                                        } else {
-                                            rawBitmap
-                                        }
-
-                                        val cropped = IcScannerEngine.cropBitmapToRoi(
-                                            uprightBitmap = uprightBitmap,
-                                            viewWidth = latestViewSize.width.toFloat(),
-                                            viewHeight = latestViewSize.height.toFloat(),
-                                            widthFraction = latestWidthFrac,
-                                            heightFraction = latestHeightFrac
-                                        )
-                                        if (cropped !== uprightBitmap) uprightBitmap.recycle()
-
-                                        scope.launch {
-                                            val result = if (latestMultiChipMode) {
-                                                IcScannerEngine.processMultiChipBoardImage(cropped)
-                                            } else {
-                                                IcScannerEngine.processCapturedChipImage(
-                                                    bitmap = cropped,
-                                                    memoryOnly = latestMemoryOnly
-                                                )
-                                            }
-                                            cropped.recycle()
-                                            scanResult = result
-                                            isAnalyzing = false
-                                        }
-                                    } catch (e: Exception) {
-                                        Log.e(TAG, "Error cropping capture: ${e.message}", e)
-                                        imageProxy.close()
-                                        isAnalyzing = false
-                                        scanResult = IcScanResult.Error("Failed to process image: ${e.localizedMessage}")
-                                    }
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    Log.e(TAG, "Image capture failed", exception)
-                                    isAnalyzing = false
-                                    scanResult = IcScanResult.Error("Capture failed: ${exception.localizedMessage}")
-                                }
-                            }
-                        )
-                    },
-                    enabled = !isAnalyzing,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("scan_capture_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF059669),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color(0xFF064E3B)
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCodeScanner,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = when {
-                            isAnalyzing -> "Scanning..."
-                            multiChipMode -> if (isUrdu) "مکمل بورڈ اسکین کریں (صرف اسٹوریج ریٹ)" else "Scan Full Board (Storage Rate Only)"
-                            else -> "Capture & Verify IC Part #"
-                        },
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Bottom Assistance: Photo Picker + Manual Entry
+                // Bottom Capture + Photo Picker + Manual Entry Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)),
+                        color = Color(0xFF0EA5E9).copy(alpha = 0.32f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f)),
                         modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1232,44 +1385,150 @@ private fun CameraViewfinderView(
                             .testTag("scanner_pick_photo_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PhotoLibrary,
                                 contentDescription = "Pick Photo",
                                 tint = Color(0xFF38BDF8),
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (multiChipMode) "Board Photo" else "Gallery Photo",
+                                text = if (multiChipMode) "Board" else "Gallery",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8)
+                                color = Color.White
                             )
                         }
                     }
 
+                    Button(
+                        onClick = {
+                            val capture = imageCapture
+                            if (capture == null) {
+                                cameraError = "Camera initializing..."
+                                return@Button
+                            }
+
+                            isAnalyzing = true
+                            analysisStatusText = "Capturing still frame..."
+
+                            capture.takePicture(
+                                cameraExecutor,
+                                object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(imageProxy: ImageProxy) {
+                                        try {
+                                            val rot = imageProxy.imageInfo.rotationDegrees
+                                            val rawBitmap = imageProxy.toBitmap()
+                                            imageProxy.close()
+
+                                            val uprightBitmap = if (rot != 0) {
+                                                val matrix = Matrix().apply { postRotate(rot.toFloat()) }
+                                                Bitmap.createBitmap(
+                                                    rawBitmap,
+                                                    0,
+                                                    0,
+                                                    rawBitmap.width,
+                                                    rawBitmap.height,
+                                                    matrix,
+                                                    true
+                                                ).also {
+                                                    if (it !== rawBitmap) rawBitmap.recycle()
+                                                }
+                                            } else {
+                                                rawBitmap
+                                            }
+
+                                            val cropped = IcScannerEngine.cropBitmapToRoi(
+                                                uprightBitmap = uprightBitmap,
+                                                viewWidth = latestViewSize.width.toFloat(),
+                                                viewHeight = latestViewSize.height.toFloat(),
+                                                widthFraction = latestWidthFrac,
+                                                heightFraction = latestHeightFrac
+                                            )
+                                            if (cropped !== uprightBitmap) uprightBitmap.recycle()
+
+                                            scope.launch {
+                                                runHybridScanPipeline(
+                                                    cropBitmap = cropped,
+                                                    isBoard = latestMultiChipMode,
+                                                    memOnly = latestMemoryOnly,
+                                                    allowAutoAiFallback = latestAiVisionMode
+                                                )
+                                                isAnalyzing = false
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.e(TAG, "Error cropping capture: ${e.message}", e)
+                                            imageProxy.close()
+                                            isAnalyzing = false
+                                            scanResult = IcScanResult.Error("Failed to process image: ${e.localizedMessage}")
+                                        }
+                                    }
+
+                                    override fun onError(exception: ImageCaptureException) {
+                                        Log.e(TAG, "Image capture failed", exception)
+                                        isAnalyzing = false
+                                        scanResult = IcScanResult.Error("Capture failed: ${exception.localizedMessage}")
+                                    }
+                                }
+                            )
+                        },
+                        enabled = !isAnalyzing,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("scan_capture_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF059669),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF064E3B)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isAnalyzing -> "Verifying..."
+                                multiChipMode -> if (isUrdu) "بورڈ اسکین" else "Scan Board"
+                                else -> if (isUrdu) "تصدیق کریں" else "Capture & Verify"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1
+                        )
+                    }
+
                     Surface(
-                        color = Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable { showManualInput = !showManualInput }
+                        color = Color.Black.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showManualInput = !showManualInput }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = null,
+                                contentDescription = "Manual Entry",
                                 tint = Color(0xFF34D399),
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (multiChipMode) "Multi Codes" else "Manual Entry",
+                                text = if (multiChipMode) "Codes" else "Type",
                                 fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                         }
@@ -1277,152 +1536,269 @@ private fun CameraViewfinderView(
                 }
 
                 if (showManualInput) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = manualQuery,
-                        onValueChange = { manualQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                text = if (multiChipMode) "KM3V6001CM, CXDB8CCAM, MT6768"
-                                else "e.g. KM8V8001JM or H9HP52A",
-                                color = Color(0xFF64748B),
-                                fontSize = 12.sp
-                            )
-                        },
-                        singleLine = true,
-                        trailingIcon = {
-                            if (manualQuery.isNotBlank()) {
-                                IconButton(onClick = {
-                                    if (multiChipMode) {
-                                        val tokens = manualQuery
-                                            .split(',', '\n', ';', ' ')
-                                            .map { it.trim().uppercase() }
-                                            .filter { it.length >= 4 }
-                                        scanResult = IcScannerEngine.buildMultiChipBoardResult(
-                                            candidateCodes = tokens,
-                                            rawFallbackText = manualQuery,
-                                            method = "Manual Multi-Chip Entry"
-                                        )
-                                    } else {
-                                        onChipScanned(manualQuery.trim().uppercase())
-                                        onDismiss()
-                                    }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Search",
-                                        tint = Color(0xFF10B981)
-                                    )
-                                }
-                            }
-                        },
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFF10B981),
-                            unfocusedBorderColor = Color(0xFF334155)
-                        )
-                    )
-                }
-
-            } else {
-                // Verified / MultiChipBoard / Unrecognized Result Panel
-                when (val result = scanResult) {
-                    is IcScanResult.Verified -> {
-                        VerifiedChipResultView(
-                            result = result,
-                            onConfirm = {
-                                onChipScanned(result.partNumber)
-                                onDismiss()
-                            },
-                            onRescan = {
-                                scanResult = null
-                                liveDetectedCandidate = null
-                            }
-                        )
-                    }
-
-                    is IcScanResult.MultiChipBoard -> {
-                        MultiChipBoardResultView(
-                            result = result,
-                            isUrdu = isUrdu,
-                            onAddStorageToLot = { storageChips ->
-                                onMultiChipsAddToLot(storageChips)
-                                onDismiss()
-                            },
-                            onSendWhatsApp = { msg ->
-                                onSendBoardWhatsApp(msg)
-                            },
-                            onRescan = {
-                                scanResult = null
-                                liveDetectedCandidate = null
-                            }
-                        )
-                    }
-
-                    is IcScanResult.Unrecognized -> {
-                        UnrecognizedChipWarningView(
-                            result = result,
-                            onRetry = {
-                                scanResult = null
-                                liveDetectedCandidate = null
-                            },
-                            onManualSearch = {
-                                showManualInput = true
-                                scanResult = null
-                            },
-                            onSearchOnline = onSearchOnline?.let { handler ->
-                                val candidate = result.rawDetectedText
-                                    .split(Regex("[\\s,;:/]+"))
-                                    .map { it.trim().uppercase() }
-                                    .firstOrNull { token -> token.length >= 4 && token.any(Char::isDigit) && token.any(Char::isLetter) }
-                                if (candidate != null) {
-                                    {
-                                        handler(candidate)
-                                        onDismiss()
-                                    }
-                                } else null
-                            }
-                        )
-                    }
-
-                    is IcScanResult.Error -> {
-                        Column(
+                    Surface(
+                        color = Color(0xFF0F172A).copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = manualQuery,
+                            onValueChange = { manualQuery = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(4.dp),
+                            placeholder = {
+                                Text(
+                                    text = if (multiChipMode) "KM3V6001CM, CXDB8CCAM, MT6768"
+                                    else "e.g. KM8V8001JM or H9HP52A",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 12.sp
+                                )
+                            },
+                            singleLine = true,
+                            trailingIcon = {
+                                if (manualQuery.isNotBlank()) {
+                                    IconButton(onClick = {
+                                        if (multiChipMode) {
+                                            val tokens = manualQuery
+                                                .split(',', '\n', ';', ' ')
+                                                .map { it.trim().uppercase() }
+                                                .filter { it.length >= 4 }
+                                            scanResult = IcScannerEngine.buildMultiChipBoardResult(
+                                                candidateCodes = tokens,
+                                                rawFallbackText = manualQuery,
+                                                method = "Manual Multi-Chip Entry"
+                                            )
+                                        } else {
+                                            onChipScanned(manualQuery.trim().uppercase())
+                                            onDismiss()
+                                        }
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = "Search",
+                                            tint = Color(0xFF10B981)
+                                        )
+                                    }
+                                }
+                            },
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color(0xFF10B981),
+                                unfocusedBorderColor = Color(0xFF334155)
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Loading overlay while capturing/verifying
+            if (isAnalyzing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.62f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = Color(0xFF0F172A).copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.WarningAmber,
-                                contentDescription = null,
-                                tint = Color(0xFFEF4444),
+                            CircularProgressIndicator(
+                                color = Color(0xFF10B981),
+                                strokeWidth = 3.dp,
                                 modifier = Modifier.size(36.dp)
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Camera Scanner Error",
+                                text = analysisStatusText,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 12.5.sp
                             )
                             Text(
-                                text = result.message,
+                                text = "0°/90°/180°/270° Sharpened OCR" + if (aiVisionAssistMode) " + AI Vision" else "",
                                 color = Color(0xFF94A3B8),
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
+                                fontSize = 10.sp
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = { scanResult = null },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
-                            ) {
-                                Text("Try Again")
-                            }
                         }
                     }
-                    null -> {}
+                }
+            }
+        } else {
+            // Verified / MultiChipBoard / Unrecognized Result Sheet overlaid smoothly over full-screen camera
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A).copy(alpha = 0.96f)),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF059669).copy(alpha = 0.6f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isUrdu) "اسکین نتیجہ" else "IC Verification Result",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("scanner_close_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        when (val result = scanResult) {
+                            is IcScanResult.Verified -> {
+                                VerifiedChipResultView(
+                                    result = result,
+                                    onConfirm = {
+                                        onChipScanned(result.partNumber)
+                                        onDismiss()
+                                    },
+                                    onRescan = {
+                                        scanResult = null
+                                        liveDetectedCandidate = null
+                                    }
+                                )
+                            }
+
+                            is IcScanResult.MultiChipBoard -> {
+                                MultiChipBoardResultView(
+                                    result = result,
+                                    isUrdu = isUrdu,
+                                    onAddStorageToLot = { storageChips ->
+                                        onMultiChipsAddToLot(storageChips)
+                                        onDismiss()
+                                    },
+                                    onSendWhatsApp = { msg ->
+                                        onSendBoardWhatsApp(msg)
+                                    },
+                                    onRescan = {
+                                        scanResult = null
+                                        liveDetectedCandidate = null
+                                    }
+                                )
+                            }
+
+                            is IcScanResult.Unrecognized -> {
+                                UnrecognizedChipWarningView(
+                                    result = result,
+                                    isUrdu = isUrdu,
+                                    isRetryingWithAi = isAnalyzing,
+                                    canAiVisionRetry = lastCapturedCropBitmap != null && !lastCapturedCropBitmap!!.isRecycled,
+                                    onAiVisionRetry = {
+                                        val crop = lastCapturedCropBitmap
+                                        if (crop != null && !crop.isRecycled && !isAnalyzing) {
+                                            isAnalyzing = true
+                                            scope.launch {
+                                                val aiResult = IcVisionAiOcrService.scanChipWithAiVision(
+                                                    context = context,
+                                                    bitmap = crop,
+                                                    multiChipMode = multiChipMode,
+                                                    memoryOnly = memoryOnlyMode
+                                                )
+                                                scanResult = aiResult
+                                                isAnalyzing = false
+                                            }
+                                        }
+                                    },
+                                    onRetry = {
+                                        scanResult = null
+                                        liveDetectedCandidate = null
+                                        replaceRetainedCrop(null)
+                                    },
+                                    onManualSearch = {
+                                        showManualInput = true
+                                        scanResult = null
+                                    },
+                                    onSearchOnline = onSearchOnline?.let { handler ->
+                                        val candidate = result.rawDetectedText
+                                            .split(Regex("[\\s,;:/]+"))
+                                            .map { it.trim().uppercase() }
+                                            .firstOrNull { token -> token.length >= 4 && token.any(Char::isDigit) && token.any(Char::isLetter) }
+                                        if (candidate != null) {
+                                            {
+                                                handler(candidate)
+                                                onDismiss()
+                                            }
+                                        } else null
+                                    }
+                                )
+                            }
+
+                            is IcScanResult.Error -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.WarningAmber,
+                                        contentDescription = null,
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "Camera Scanner Error",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = result.message,
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Button(
+                                        onClick = { scanResult = null },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Try Again")
+                                    }
+                                }
+                            }
+                            null -> {}
+                        }
+                    }
                 }
             }
         }
@@ -1608,6 +1984,10 @@ private fun VerifiedChipResultView(
 @Composable
 private fun UnrecognizedChipWarningView(
     result: IcScanResult.Unrecognized,
+    isUrdu: Boolean = false,
+    isRetryingWithAi: Boolean = false,
+    canAiVisionRetry: Boolean = false,
+    onAiVisionRetry: () -> Unit = {},
     onRetry: () -> Unit,
     onManualSearch: () -> Unit,
     onSearchOnline: (() -> Unit)? = null
@@ -1677,6 +2057,39 @@ private fun UnrecognizedChipWarningView(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        if (canAiVisionRetry) {
+            Button(
+                onClick = onAiVisionRetry,
+                enabled = !isRetryingWithAi,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("scanner_ai_vision_retry_btn"),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                if (isRetryingWithAi) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isRetryingWithAi) {
+                        if (isUrdu) "AI Vision پڑھ رہا ہے..." else "Reading with AI Vision..."
+                    } else {
+                        if (isUrdu) "✨ اسی تصویر کو AI Vision سے پڑھیں" else "✨ Scan Same Photo with AI Vision"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         if (onSearchOnline != null) {
             Button(
@@ -1830,7 +2243,10 @@ private suspend fun decodeScaledBitmapFromUri(
             sampleSize *= 2
         }
 
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         }

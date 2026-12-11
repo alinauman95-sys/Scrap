@@ -10,9 +10,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import com.example.ui.theme.FastMotion
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -54,6 +57,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +70,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.ScrapRepository
@@ -78,6 +86,7 @@ import com.example.ui.theme.RateUpGreen
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.ScrapViewModel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppHeader(
     viewModel: ScrapViewModel,
@@ -132,23 +141,64 @@ fun AppHeader(
             .statusBarsPadding()
             .border(BorderStroke(1.dp, borderColor))
     ) {
+        val posQuickBg by animateColorAsState(
+            targetValue = if (currentTab == AppTab.CALCULATOR) EmeraldPrimary else (if (isDarkMode) Color(0xFF1E293B) else Color(0xFFECFDF5)),
+            animationSpec = FastMotion.easeOutEnter(),
+            label = "pos_quick_bg"
+        )
+        val posQuickBorder by animateColorAsState(
+            targetValue = if (currentTab == AppTab.CALCULATOR) EmeraldPrimary else EmeraldPrimary.copy(alpha = 0.55f),
+            animationSpec = FastMotion.easeOutEnter(),
+            label = "pos_quick_border"
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Clean Brand (Bilingual)
+            // Left: Clean Brand (Bilingual) with secret 5-tap / long-press Admin access
+            var logoTapCount by remember { mutableIntStateOf(0) }
+            var lastLogoTapMs by remember { mutableLongStateOf(0L) }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { viewModel.setTab(AppTab.RATES) }
+                    .combinedClickable(
+                        onClick = {
+                            viewModel.setTab(AppTab.RATES)
+                            if (!isAdminMode) {
+                                val now = System.currentTimeMillis()
+                                logoTapCount = if (now - lastLogoTapMs < 1500L) logoTapCount + 1 else 1
+                                lastLogoTapMs = now
+                                if (logoTapCount >= 5) {
+                                    logoTapCount = 0
+                                    viewModel.requestAdminAccess()
+                                } else if (logoTapCount in 3..4) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Admin access: ${5 - logoTapCount} more taps",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onLongClick = {
+                            if (isAdminMode) {
+                                viewModel.navigateToAdminPanel()
+                            } else {
+                                viewModel.requestAdminAccess()
+                            }
+                        }
+                    )
+                    .testTag("header_brand_logo")
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(30.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isDarkMode) Color(0xFF064E3B) else Color(0xFFD1FAE5)),
                     contentAlignment = Alignment.Center
@@ -157,42 +207,89 @@ fun AppHeader(
                         imageVector = Icons.Default.Memory,
                         contentDescription = "Malik Mobile IC",
                         tint = EmeraldPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     Text(
                         text = if (isUrdu) "ملک " else "MALIK ",
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Black,
-                            letterSpacing = if (isUrdu) 0.sp else 1.sp
+                            letterSpacing = if (isUrdu) 0.sp else 0.5.sp
                         ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
                         color = titleColor
                     )
                     Text(
-                        text = if (isUrdu) "آئی سی کباڑ" else "IC SCRAP",
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        text = if (isUrdu) "آئی سی" else "IC",
+                        style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Black,
-                            letterSpacing = if (isUrdu) 0.sp else 1.sp
+                            letterSpacing = if (isUrdu) 0.sp else 0.5.sp
                         ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         color = EmeraldPrimary
                     )
                 }
             }
 
-            // Right: Clean Actions (Day/Night Toggle, Language Toggle, Cloud Rates, Settings Button, WhatsApp)
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // Right: Instant POS Billing Toggle + Day/Night + Language + Cloud Rates + Settings + WhatsApp
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                // 0. 1-Tap Instant Billing POS Toggle
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = posQuickBg,
+                    border = BorderStroke(1.dp, posQuickBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { viewModel.toggleQuickBillingScreen() }
+                        .testTag("header_pos_quick_toggle")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ReceiptLong,
+                            contentDescription = if (isAdminMode) "Quick Billing POS" else "Quick Lot Calculator",
+                            tint = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (isAdminMode) {
+                                if (isUrdu) "بلنگ" else "POS"
+                            } else {
+                                if (isUrdu) "حساب" else "Hisab"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
                 // 1. Day / Night Toggle Button
                 IconButton(
                     onClick = { viewModel.toggleDarkMode(context) },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("header_day_night_toggle")
                 ) {
                     AnimatedContent(
@@ -208,7 +305,7 @@ fun AppHeader(
                             imageVector = if (dark) Icons.Default.WbSunny else Icons.Default.DarkMode,
                             contentDescription = if (dark) "Day Mode" else "Night Mode",
                             tint = if (dark) Color(0xFFFBBF24) else Color(0xFF64748B),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -227,10 +324,12 @@ fun AppHeader(
                 ) {
                     Text(
                         text = if (isUrdu) "اردو" else "EN",
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         color = if (isUrdu) Color.White else (if (isDarkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
                     )
                 }
 
@@ -244,14 +343,14 @@ fun AppHeader(
                         }
                     },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("header_cloud_rates_button")
                 ) {
                     Icon(
                         imageVector = if (currentTab == AppTab.FIRESTORE_RATES) Icons.Default.CloudDone else Icons.Default.Cloud,
                         contentDescription = "Firestore Cloud Scrap Rates",
                         tint = cloudTint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -259,14 +358,14 @@ fun AppHeader(
                 IconButton(
                     onClick = { viewModel.openSettings() },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("header_settings_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Settings & Customization",
                         tint = if (isAdminMode) EmeraldPrimary else (if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF334155)),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -274,14 +373,14 @@ fun AppHeader(
                 IconButton(
                     onClick = { viewModel.contactPreferredDealerWhatsApp(context) },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("header_whatsapp_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Chat,
                         contentDescription = "WhatsApp Dealers",
                         tint = EmeraldPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }

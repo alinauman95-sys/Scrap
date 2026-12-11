@@ -422,35 +422,35 @@ object MandiRateCatalog {
         item(
             id = "rate_r_series",
             name = "R series",
-            urduName = "آر سیریز مدر بورڈ",
+            urduName = "آر 1 / آر سیریز (Aquos R1) مدر بورڈ",
             category = ScrapCategory.MOBILES,
             pricePkr = 300.0,
             unit = "Piece",
             changePkr = -250.0,
             grade = "mobile motherboards, R series",
-            description = "R series mobile motherboard scrap."
+            description = "R1 / R series (Sharp Aquos R / SH-03J 64GB) mobile motherboard scrap."
         ),
         item(
             id = "rate_r2",
             name = "R2",
-            urduName = "آر 2 سیریز مدر بورڈ",
+            urduName = "آر 2 سیریز (Aquos R2) مدر بورڈ",
             category = ScrapCategory.MOBILES,
             pricePkr = 1300.0,
             unit = "Piece",
             changePkr = -250.0,
             grade = "mobile motherboards, R series",
-            description = "R2 series mobile motherboard scrap."
+            description = "R2 (Sharp Aquos R2 / SH-03K 64GB UFS) mobile motherboard scrap."
         ),
         item(
             id = "rate_r3",
             name = "R3",
-            urduName = "آر 3 سیریز مدر بورڈ",
+            urduName = "آر 3 سیریز (Aquos R3) مدر بورڈ",
             category = ScrapCategory.MOBILES,
             pricePkr = 1700.0,
             unit = "Piece",
             changePkr = -400.0,
             grade = "mobile motherboards, R series",
-            description = "R3 series mobile motherboard scrap."
+            description = "R3 (Sharp Aquos R3 / SH-04L 128GB UFS) mobile motherboard scrap."
         ),
 
         // ============================================================

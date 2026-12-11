@@ -428,9 +428,11 @@ fun PreciousMetalsCalculator(
                     if (weightKg <= 0.0) {
                         Toast.makeText(context, "Please enter scrap weight in KG first", Toast.LENGTH_SHORT).show()
                     } else {
+                        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+                        val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
                         val msg = buildString {
-                            append("⚖️ *MALIK MOBILE IC SCRAP - PRECIOUS METAL YIELD REPORT*\n")
-                            append("📍 *Dealer:* ${ScrapRepository.DEALER_NAME}, Pakpattan\n")
+                            append("⚖️ *${shopName.uppercase()} - PRECIOUS METAL YIELD REPORT*\n")
+                            append("📍 *Location:* $shopLocation\n")
                             append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
                             append("📦 *Board Grade:* ${selectedGrade.name} (${selectedGrade.urduName})\n")
                             append("⚖️ *Weight:* $weightKg KG\n")
@@ -439,7 +441,7 @@ fun PreciousMetalsCalculator(
                             append("💰 *Estimated Bullion Value:* Rs. ${grossRecoveredValuePkr.toInt()} PKR\n")
                             append("📊 *Mandi Raw Board Cost:* Rs. ${typicalRawBoardCostPkr.toInt()} PKR\n")
                             append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-                            append("Please confirm quotation for this refining lot at Eid Gah Road, Pakpattan.")
+                            append("Please confirm quotation for this refining lot at $shopLocation.")
                         }
                         viewModel.contactAliMalikWhatsApp(context, msg)
                     }

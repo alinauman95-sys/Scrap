@@ -99,7 +99,7 @@ object AppInviteHelper {
                 append("📱 *$cleanShop* — لائیو منڈی ریٹس ایپ\n")
                 append("📍 $cleanLoc (${city.cityName} منڈی)\n\n")
                 append("✅ روزانہ ڈیڈ 5G/4G بورڈز، eMMC/UFS آئی سی اور سونے کے تازہ ریٹس\n")
-                append("✅ 1,400+ میموری آئی سی نمبر آف لائن چیکر + کیمرہ اسکینر\n")
+                append("✅ 1,500+ میموری آئی سی نمبر آف لائن چیکر + کیمرہ اسکینر\n")
                 append("✅ لاٹ کیلکولیٹر اور فوری بیک گراؤنڈ ریٹ الرٹس\n\n")
                 if (hasDirectDownloadUrl) {
                     append("⬇️ *ایپ ڈاؤن لوڈ لنک:* $appUrl\n\n")
@@ -113,7 +113,7 @@ object AppInviteHelper {
                 append("📱 *$cleanShop* — Live Mandi Rates App\n")
                 append("📍 $cleanLoc (${city.cityName} Mandi)\n\n")
                 append("✅ Daily live rates for Dead 5G/4G Boards, eMCP, UFS & Gold Scrap\n")
-                append("✅ 1,400+ Offline IC Decoder + Camera Chip Scanner\n")
+                append("✅ 1,500+ Offline IC Decoder + Camera Chip Scanner\n")
                 append("✅ Instant Lot Valuator & Automatic Rate Shift Alerts\n\n")
                 if (hasDirectDownloadUrl) {
                     append("⬇️ *Download App Link:* $appUrl\n\n")

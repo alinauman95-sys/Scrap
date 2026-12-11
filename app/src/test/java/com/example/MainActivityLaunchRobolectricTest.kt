@@ -2,10 +2,12 @@ package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.example.data.model.RemoteAppReleaseConfig
 import com.example.data.repository.ScrapRepository
 import org.junit.After
@@ -78,6 +80,14 @@ class MainActivityLaunchRobolectricTest {
         composeTestRule.onNodeWithTag("nav_rates").performClick()
         composeTestRule.waitForIdle()
 
+        // 1-Tap Instant POS Quick Toggle in Header opens Billing POS & toggles back
+        composeTestRule.onNodeWithTag("header_pos_quick_toggle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("pos_quick_search_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_pos_quick_toggle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("rates_search_input").assertIsDisplayed()
+
         // Open Settings bottom sheet, test What's New dialog & return cleanly to Rates
         composeTestRule.onNodeWithTag("header_settings_button").performClick()
         composeTestRule.waitForIdle()
@@ -92,7 +102,7 @@ class MainActivityLaunchRobolectricTest {
     @Test
     fun mainActivityOpensAdminAuthDialogWithoutCrash() {
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("admin_rate_edit_button").performClick()
+        composeTestRule.onNodeWithTag("header_brand_logo").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("admin_auth_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_auth_close_button").performClick()

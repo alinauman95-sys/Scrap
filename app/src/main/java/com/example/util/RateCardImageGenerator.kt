@@ -121,7 +121,7 @@ object RateCardImageGenerator {
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 255, 255, 255) }
         )
         canvas.drawText(
-            "1,400+ IC APP FREE",
+            "1,500+ IC APP FREE",
             width - 310f,
             208f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -318,7 +318,7 @@ object RateCardImageGenerator {
             }
         )
         canvas.drawText(
-            "Offline 1,400+ IC Checker • Daily Alerts • Lot Calc",
+            "Offline 1,500+ IC Checker • Daily Alerts • Lot Calc",
             62f,
             footerTop + 244f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -421,9 +421,16 @@ object RateCardImageGenerator {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
+                val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+                val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
+                val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+                val o2Name = ScrapRepository.dealerOwner2.value.ifBlank { ScrapRepository.DEALER_OWNER_2 }
+                val o2Phone = ScrapRepository.dealerPhone2.value.ifBlank { ScrapRepository.DEALER_PHONE_2 }
+                val o3Name = ScrapRepository.dealerOwner3.value.ifBlank { ScrapRepository.DEALER_OWNER_3 }
+                val o3Phone = ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 }
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Today's Malik Mobile IC Scrap Dealers (${city.cityName} Mandi) Rate Card — Contact Ali Malik ${ScrapRepository.DEALER_PHONE_1} | Ali Shan ${ScrapRepository.DEALER_PHONE_2} | Malik Rizwan ${ScrapRepository.DEALER_PHONE_3}$linkLine"
+                    "Today's $shopName (${city.cityName} Mandi) Rate Card — Contact $o1Name $o1Phone | $o2Name $o2Phone | $o3Name $o3Phone$linkLine"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
