@@ -271,7 +271,8 @@ object IcScannerEngine {
     }
 
     /**
-     * Maps the centered resizable UI reticle (widthFraction x heightFraction of viewfinder)
+     * Maps the resizable UI reticle (widthFraction x heightFraction of viewfinder)
+     * centered horizontally and positioned at [centerYFraction] vertically
      * into upright image coordinates assuming PreviewView.ScaleType.FILL_CENTER.
      */
     fun computeFillCenterRoiRect(
@@ -280,27 +281,32 @@ object IcScannerEngine {
         viewWidth: Float,
         viewHeight: Float,
         widthFraction: Float,
-        heightFraction: Float
+        heightFraction: Float,
+        centerYFraction: Float = 0.5f
     ): RectF {
         val wFrac = widthFraction.coerceIn(0.15f, 1.0f)
-        val hFrac = heightFraction.coerceIn(0.15f, 1.0f)
+        val hFrac = heightFraction.coerceIn(0.10f, 1.0f)
+        val cYFrac = centerYFraction.coerceIn(0.15f, 0.85f)
 
         if (imageWidth <= 0 || imageHeight <= 0 || viewWidth <= 0f || viewHeight <= 0f) {
             val cropW = imageWidth * wFrac
             val cropH = imageHeight * hFrac
             val left = ((imageWidth - cropW) / 2f).coerceAtLeast(0f)
-            val top = ((imageHeight - cropH) / 2f).coerceAtLeast(0f)
+            val top = (imageHeight * cYFrac - cropH / 2f)
+                .coerceIn(0f, (imageHeight - cropH).coerceAtLeast(0f))
             return RectF(left, top, left + cropW, top + cropH)
         }
 
         val scale = maxOf(viewWidth / imageWidth.toFloat(), viewHeight / imageHeight.toFloat())
         val visibleImgW = (viewWidth / scale).coerceAtMost(imageWidth.toFloat())
         val visibleImgH = (viewHeight / scale).coerceAtMost(imageHeight.toFloat())
+        val visibleTop = (imageHeight - visibleImgH) / 2f
 
         val roiW = visibleImgW * wFrac
         val roiH = visibleImgH * hFrac
         val left = ((imageWidth - roiW) / 2f).coerceIn(0f, imageWidth.toFloat())
-        val top = ((imageHeight - roiH) / 2f).coerceIn(0f, imageHeight.toFloat())
+        val centerImgY = visibleTop + visibleImgH * cYFrac
+        val top = (centerImgY - roiH / 2f).coerceIn(0f, (imageHeight - roiH).coerceAtLeast(0f))
         val right = (left + roiW).coerceIn(left, imageWidth.toFloat())
         val bottom = (top + roiH).coerceIn(top, imageHeight.toFloat())
 
@@ -315,7 +321,8 @@ object IcScannerEngine {
         viewWidth: Float,
         viewHeight: Float,
         widthFraction: Float,
-        heightFraction: Float
+        heightFraction: Float,
+        centerYFraction: Float = 0.5f
     ): Bitmap {
         val roi = computeFillCenterRoiRect(
             imageWidth = uprightBitmap.width,
@@ -323,7 +330,8 @@ object IcScannerEngine {
             viewWidth = viewWidth,
             viewHeight = viewHeight,
             widthFraction = widthFraction,
-            heightFraction = heightFraction
+            heightFraction = heightFraction,
+            centerYFraction = centerYFraction
         )
         val x = roi.left.toInt().coerceIn(0, (uprightBitmap.width - 32).coerceAtLeast(0))
         val y = roi.top.toInt().coerceIn(0, (uprightBitmap.height - 32).coerceAtLeast(0))
