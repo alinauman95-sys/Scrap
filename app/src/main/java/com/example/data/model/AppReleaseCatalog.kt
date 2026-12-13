@@ -27,6 +27,25 @@ object AppReleaseCatalog {
 
     val releases: List<AppChangelogRelease> = listOf(
         AppChangelogRelease(
+            versionCode = 8,
+            versionName = "3.0",
+            releaseDate = "Dec 2026",
+            titleEn = "Full-Screen IC Camera UI Fix, Distance Analytics & Audit Hardening",
+            titleUr = "فل سکرین کیمرہ بٹن فکس، کسٹمر فاصلہ اور سیکیورٹی آڈٹ",
+            highlightsEn = listOf(
+                "Fixed full-screen transparent IC Camera Scanner bottom controls to sit cleanly above 3-button and gesture navigation bars",
+                "Positioned live IC match banner & fast verify status directly above the glowing laser scan box",
+                "Added customer distance tracking from Pakpattan Mandi & verified missing IC datasheet entries",
+                "Completed Play Policy, notification permission & Quick Tile API compatibility hardening"
+            ),
+            highlightsUr = listOf(
+                "کیمرہ سکینر کے نیچے والے بٹن اب ہر فون کے نیویگیشن بار سے اوپر بالکل واضح نظر آتے ہیں",
+                "لائیو آئی سی میچ کارڈ کو سبز لیزر باکس کے اوپر منتقل کر کے فل سکرین کیمرہ شفاف بنا دیا گیا",
+                "کسٹمرز کا پاکپتن منڈی سے فاصلہ اور نئے تصدیق شدہ آئی سی کوڈز شامل کر دیے گئے",
+                "پلے اسٹور پالیسی اور نوٹیفکیشن پرمیشن سیکیورٹی آڈٹ مکمل"
+            )
+        ),
+        AppChangelogRelease(
             versionCode = 7,
             versionName = "2.9",
             releaseDate = "Dec 2026",
