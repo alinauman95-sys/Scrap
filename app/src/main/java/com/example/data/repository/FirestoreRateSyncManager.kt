@@ -12,10 +12,12 @@ import com.example.util.handleFirestoreError
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -272,29 +274,73 @@ object FirestoreRateSyncManager {
                     Log.w(TAG, "Listen failed for app_config/release", error)
                     return@addSnapshotListener
                 }
+                applyRemoteReleaseSnapshot(context, snapshot)
+            }
+    }
 
-                if (snapshot != null && snapshot.exists()) {
-                    val code = snapshot.getLong("latestVersionCode")?.toInt()
-                        ?: com.example.BuildConfig.VERSION_CODE
-                    val name = snapshot.getString("latestVersionName")
-                        ?: com.example.BuildConfig.VERSION_NAME
-                    val message = snapshot.getString("updateMessage") ?: ""
-                    val url = snapshot.getString("updateDownloadUrl") ?: ""
-                    val force = snapshot.getBoolean("isForceUpdate") ?: false
+    private fun applyRemoteReleaseSnapshot(
+        context: Context,
+        snapshot: DocumentSnapshot?
+    ): com.example.data.model.RemoteAppReleaseConfig {
+        if (snapshot != null && snapshot.exists()) {
+            val code = snapshot.getLong("latestVersionCode")?.toInt()
+                ?: com.example.BuildConfig.VERSION_CODE
+            val name = snapshot.getString("latestVersionName")
+                ?: com.example.BuildConfig.VERSION_NAME
+            val message = snapshot.getString("updateMessage") ?: ""
+            val url = snapshot.getString("updateDownloadUrl") ?: ""
+            val force = snapshot.getBoolean("isForceUpdate") ?: false
 
-                    ScrapRepository.mergeRemoteReleaseConfig(
-                        context = context,
-                        config = com.example.data.model.RemoteAppReleaseConfig(
-                            latestVersionCode = code,
-                            latestVersionName = name,
-                            updateMessage = message,
-                            updateDownloadUrl = url,
-                            isForceUpdate = force
-                        )
-                    )
-                } else {
-                    ScrapRepository.mergeRemoteReleaseConfig(context = context, config = null)
-                }
+            ScrapRepository.mergeRemoteReleaseConfig(
+                context = context,
+                config = com.example.data.model.RemoteAppReleaseConfig(
+                    latestVersionCode = code,
+                    latestVersionName = name,
+                    updateMessage = message,
+                    updateDownloadUrl = url,
+                    isForceUpdate = force
+                )
+            )
+        } else {
+            ScrapRepository.mergeRemoteReleaseConfig(context = context, config = null)
+        }
+        return ScrapRepository.remoteReleaseConfig.value
+    }
+
+    /**
+     * Fetches the latest app_config/release directly from Firestore server (bypassing stale local cache)
+     * so newly updated apps or cleared force-update locks unlock immediately.
+     */
+    fun refreshRemoteReleaseConfigNow(
+        context: Context,
+        onComplete: ((Boolean, com.example.data.model.RemoteAppReleaseConfig?, String?) -> Unit)? = null
+    ) {
+        val appCtx = context.applicationContext ?: context
+        if (firestore == null) {
+            init(appCtx)
+        }
+        val db = firestore
+        if (db == null) {
+            onComplete?.invoke(false, ScrapRepository.remoteReleaseConfig.value, "Firestore not ready yet.")
+            return
+        }
+        val docRef = db.collection(COLLECTION_APP_CONFIG).document(DOC_RELEASE)
+        docRef.get(Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                val updated = applyRemoteReleaseSnapshot(appCtx, snapshot)
+                updateSyncSuccess()
+                onComplete?.invoke(true, updated, null)
+            }
+            .addOnFailureListener { serverErr ->
+                docRef.get()
+                    .addOnSuccessListener { cached ->
+                        val updated = applyRemoteReleaseSnapshot(appCtx, cached)
+                        onComplete?.invoke(false, updated, serverErr.localizedMessage)
+                    }
+                    .addOnFailureListener { e ->
+                        handleFirestoreError(e, OperationType.GET, "$COLLECTION_APP_CONFIG/$DOC_RELEASE")
+                        onComplete?.invoke(false, null, e.localizedMessage)
+                    }
             }
     }
 

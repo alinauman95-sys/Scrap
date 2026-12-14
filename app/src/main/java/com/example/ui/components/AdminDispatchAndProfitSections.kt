@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -262,7 +265,12 @@ fun AdminDispatchBiltySection(viewModel: ScrapViewModel) {
             onDismissRequest = { showNewDispatchDialog = false },
             title = { Text("New Dispatch / Bilty Record", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = lotCode,
@@ -547,7 +555,12 @@ fun AdminProfitLedgerSection(viewModel: ScrapViewModel) {
             onDismissRequest = { showAddEntryDialog = false },
             title = { Text("Add Profit Ledger Entry", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = entryType == ProfitEntryType.RESALE,
@@ -555,7 +568,8 @@ fun AdminProfitLedgerSection(viewModel: ScrapViewModel) {
                                 entryType = ProfitEntryType.RESALE
                                 category = "Wholesale Resale"
                             },
-                            label = { Text("💰 Resale Inflow", fontSize = 11.sp) }
+                            label = { Text("💰 Resale Inflow", fontSize = 11.sp) },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                         FilterChip(
                             selected = entryType == ProfitEntryType.EXPENSE,
@@ -563,7 +577,8 @@ fun AdminProfitLedgerSection(viewModel: ScrapViewModel) {
                                 entryType = ProfitEntryType.EXPENSE
                                 category = "Transport / Expense"
                             },
-                            label = { Text("🧾 Expense Outflow", fontSize = 11.sp) }
+                            label = { Text("🧾 Expense Outflow", fontSize = 11.sp) },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                     OutlinedTextField(

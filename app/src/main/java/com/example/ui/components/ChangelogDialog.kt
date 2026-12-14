@@ -18,19 +18,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -259,7 +263,10 @@ fun RemoteUpdateDialog(
     isDarkMode: Boolean,
     canDismiss: Boolean,
     onUpdateNow: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isRechecking: Boolean = false,
+    onRecheckUpdate: (() -> Unit)? = null,
+    onAdminUnlock: (() -> Unit)? = null
 ) {
     val hasDownloadLink = AppReleaseCatalog.sanitizeHttpsUpdateUrl(config.updateDownloadUrl).isNotEmpty()
     val accentColor = if (config.isForceUpdate) Color(0xFFF59E0B) else EmeraldPrimary
@@ -469,6 +476,39 @@ fun RemoteUpdateDialog(
                     )
                 }
 
+                if (onRecheckUpdate != null) {
+                    OutlinedButton(
+                        onClick = onRecheckUpdate,
+                        enabled = !isRechecking,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("remote_update_recheck_btn")
+                    ) {
+                        if (isRechecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = if (isUrdu) "اپڈیٹ ہو چکی؟ ریفریش کریں" else "Already Updated? Refresh Status",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 if (canDismiss) {
                     OutlinedButton(
                         onClick = onDismiss,
@@ -480,6 +520,27 @@ fun RemoteUpdateDialog(
                     ) {
                         Text(
                             text = if (isUrdu) "بعد میں یاد دلائیں" else "Remind Me Later",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (onAdminUnlock != null) {
+                    TextButton(
+                        onClick = onAdminUnlock,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("remote_update_admin_unlock_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isUrdu) "ایڈمن سائن ان / ان لاک" else "Admin Sign In / Unlock",
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

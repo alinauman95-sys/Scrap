@@ -129,6 +129,7 @@ fun MainScreen(
     val showChangelogDialog by viewModel.showChangelogDialog.collectAsState()
     val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
     val showRemoteUpdateDialog by viewModel.showRemoteUpdateDialog.collectAsState()
+    val isRecheckingRemoteUpdate by viewModel.isRecheckingRemoteUpdate.collectAsState()
     val isPosFocusMode by viewModel.isPosFocusMode.collectAsState()
     val isInAppFloatingBubbleEnabled by viewModel.isInAppFloatingBubbleEnabled.collectAsState()
     val customerAnalytics by viewModel.customerAnalytics.collectAsState()
@@ -162,6 +163,7 @@ fun MainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.recordAppLaunch(context)
+                viewModel.recheckRemoteAppUpdate(context, silent = true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -191,7 +193,7 @@ fun MainScreen(
     }
 
     // Live Remote App Update Dialog (when Admin publishes a newer versionCode to Firestore)
-    if (showRemoteUpdateDialog && remoteReleaseConfig.isUpdateAvailable()) {
+    if (showRemoteUpdateDialog && remoteReleaseConfig.isUpdateAvailable() && !showAdminAuthDialog) {
         val context = androidx.compose.ui.platform.LocalContext.current
         RemoteUpdateDialog(
             config = remoteReleaseConfig,
@@ -199,7 +201,10 @@ fun MainScreen(
             isDarkMode = isDarkMode,
             canDismiss = !remoteReleaseConfig.isForceUpdate || isAdminMode,
             onUpdateNow = { viewModel.launchAppUpdate(context) },
-            onDismiss = { viewModel.dismissRemoteUpdateDialog() }
+            onDismiss = { viewModel.dismissRemoteUpdateDialog() },
+            isRechecking = isRecheckingRemoteUpdate,
+            onRecheckUpdate = { viewModel.recheckRemoteAppUpdate(context, silent = false) },
+            onAdminUnlock = { viewModel.requestAdminAccess {} }
         )
     }
 

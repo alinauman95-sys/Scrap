@@ -1455,7 +1455,12 @@ fun CalculatorScreen(
             onDismissRequest = { showSaveQuoteDialog = false },
             title = { Text(if (isUrdu) "کوٹیشن محفوظ کریں" else "Save Deal Quote", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "${lotItems.size} Items • Net: Rs. ${netPayable.toInt()} PKR",
                         fontSize = 12.sp,
@@ -1496,13 +1501,17 @@ fun CalculatorScreen(
                             Toast.LENGTH_SHORT
                         ).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Save Quote", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveQuoteDialog = false }) {
+                TextButton(
+                    onClick = { showSaveQuoteDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1568,6 +1577,7 @@ fun CalculatorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 500.dp)
+                    .imePadding()
                     .padding(horizontal = 16.dp, vertical = 20.dp)
             ) {
                 Column(
@@ -1741,7 +1751,10 @@ fun CalculatorScreen(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = { showAddDialog = false }) {
+                        TextButton(
+                            onClick = { showAddDialog = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text("Cancel")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1765,7 +1778,9 @@ fun CalculatorScreen(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
-                            modifier = Modifier.testTag("confirm_add_item_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("confirm_add_item_button")
                         ) {
                             Text("Add to Lot", color = Color.Black, fontWeight = FontWeight.Bold)
                         }
@@ -1841,8 +1856,8 @@ fun CalculatorScreen(
                             color = if (isOfficialBill) CyberCyan else GoldAccent
                         )
                     }
-                    IconButton(onClick = { activeInvoiceForReceipt = null }, modifier = Modifier.size(24.dp)) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { activeInvoiceForReceipt = null }, modifier = Modifier.size(48.dp)) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                     }
                 }
             },
@@ -1850,7 +1865,7 @@ fun CalculatorScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp),
+                        .heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
@@ -2011,6 +2026,7 @@ fun CalculatorScreen(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("pos_receipt_whatsapp_btn")
                     ) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.Chat, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -2027,6 +2043,7 @@ fun CalculatorScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("pos_receipt_pdf_btn")
                         ) {
                             Icon(imageVector = Icons.Default.PictureAsPdf, contentDescription = "Save or Share PDF", modifier = Modifier.size(14.dp))
@@ -2039,6 +2056,7 @@ fun CalculatorScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("pos_receipt_print_btn")
                         ) {
                             Icon(imageVector = Icons.Default.Print, contentDescription = "Print Bill", modifier = Modifier.size(14.dp))
@@ -2051,6 +2069,7 @@ fun CalculatorScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1.1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("pos_receipt_thermal_btn")
                         ) {
                             Text("Thermal Img", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
@@ -2070,7 +2089,9 @@ fun CalculatorScreen(
                                 )
                             },
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }, fontSize = 11.sp)
                         }
@@ -2085,7 +2106,9 @@ fun CalculatorScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1.3f)
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text("Done & Clear", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                         }
@@ -2137,8 +2160,8 @@ fun CalculatorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Past Invoices (${posInvoices.size})", fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { showRecentInvoices = false }, modifier = Modifier.size(24.dp)) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { showRecentInvoices = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                     }
                 }
             },
@@ -2149,7 +2172,7 @@ fun CalculatorScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(320.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(posInvoices) { inv ->
@@ -2192,9 +2215,9 @@ fun CalculatorScreen(
                                     }
                                     IconButton(
                                         onClick = { viewModel.shareInvoiceSlipWhatsApp(context, inv, inv.customerPhone) },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
-                                        Icon(imageVector = Icons.Default.Share, contentDescription = "Share", tint = CyberCyan, modifier = Modifier.size(16.dp))
+                                        Icon(imageVector = Icons.Default.Share, contentDescription = "Share", tint = CyberCyan, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -2203,7 +2226,10 @@ fun CalculatorScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showRecentInvoices = false }) {
+                TextButton(
+                    onClick = { showRecentInvoices = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close")
                 }
             }
@@ -2224,6 +2250,7 @@ fun CustomerManagerDialog(
     onReceivePayment: (Customer, Double, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var onlyUdhaarFilter by remember { mutableStateOf(false) }
     var isAddingNew by remember { mutableStateOf(false) }
@@ -2270,6 +2297,7 @@ fun CustomerManagerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
             Column(
@@ -2296,11 +2324,13 @@ fun CustomerManagerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(430.dp)
+                        .heightIn(max = 430.dp)
                 ) {
                 if (isAddingNew) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
@@ -2520,50 +2550,68 @@ fun CustomerManagerDialog(
                                         IconButton(
                                             onClick = { customerForWasooli = cust },
                                             modifier = Modifier
-                                                .size(30.dp)
-                                                .background(
-                                                    if (cust.balanceDuePkr > 0) GoldAccent.copy(alpha = 0.22f)
-                                                    else CyberCyan.copy(alpha = 0.14f),
-                                                    CircleShape
-                                                )
+                                                .minimumInteractiveComponentSize()
                                                 .testTag("customer_wasooli_btn_${cust.id}")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Payments,
-                                                contentDescription = "Record Udhaar Wasooli",
-                                                tint = if (cust.balanceDuePkr > 0) GoldAccent else CyberCyan,
-                                                modifier = Modifier.size(15.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .background(
+                                                        if (cust.balanceDuePkr > 0) GoldAccent.copy(alpha = 0.22f)
+                                                        else CyberCyan.copy(alpha = 0.14f),
+                                                        CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Payments,
+                                                    contentDescription = "Record Udhaar Wasooli",
+                                                    tint = if (cust.balanceDuePkr > 0) GoldAccent else CyberCyan,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
 
                                         IconButton(
                                             onClick = { onShareLedger(cust) },
                                             modifier = Modifier
-                                                .size(30.dp)
-                                                .background(NeonMint.copy(alpha = 0.14f), CircleShape)
+                                                .minimumInteractiveComponentSize()
                                                 .testTag("customer_ledger_wa_btn_${cust.id}")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.Chat,
-                                                contentDescription = "Send WhatsApp Ledger Statement",
-                                                tint = NeonMint,
-                                                modifier = Modifier.size(15.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .background(NeonMint.copy(alpha = 0.14f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                                    contentDescription = "Send WhatsApp Ledger Statement",
+                                                    tint = NeonMint,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
 
                                         IconButton(
                                             onClick = { customerToDelete = cust },
                                             modifier = Modifier
-                                                .size(30.dp)
-                                                .background(RateDownRed.copy(alpha = 0.14f), CircleShape)
+                                                .minimumInteractiveComponentSize()
                                                 .testTag("customer_delete_btn_${cust.id}")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Delete Customer",
-                                                tint = RateDownRed,
-                                                modifier = Modifier.size(15.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .background(RateDownRed.copy(alpha = 0.14f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete Customer",
+                                                    tint = RateDownRed,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2580,7 +2628,10 @@ fun CustomerManagerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isAddingNew) {
-                        TextButton(onClick = { isAddingNew = false }) {
+                        TextButton(
+                            onClick = { isAddingNew = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text("Back to List")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -2598,20 +2649,27 @@ fun CustomerManagerDialog(
                                     onAddCustomer(newCustomer)
                                     onSelect(newCustomer)
                                     isAddingNew = false
+                                } else {
+                                    Toast.makeText(context, "Please enter customer name", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black)
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text("Save Customer", color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     } else {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text("Close")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { isAddingNew = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black)
+                            colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(imageVector = Icons.Default.PersonAdd, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -2653,13 +2711,18 @@ fun CustomerManagerDialog(
                         customerToDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RateDownRed),
-                    modifier = Modifier.testTag("confirm_delete_customer_btn")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_delete_customer_btn")
                 ) {
                     Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { customerToDelete = null }) {
+                TextButton(
+                    onClick = { customerToDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -2705,7 +2768,9 @@ fun ReceiveWasooliDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
@@ -2836,13 +2901,18 @@ fun ReceiveWasooliDialog(
                 },
                 enabled = enteredAmount > 0,
                 colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
-                modifier = Modifier.testTag("confirm_wasooli_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_wasooli_btn")
             ) {
                 Text("Record Wasooli", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

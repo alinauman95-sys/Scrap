@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -120,6 +122,7 @@ fun AdminAuthDialog(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = 18.dp, vertical = 24.dp)
                 .testTag("admin_auth_dialog")
         ) {
@@ -260,7 +263,9 @@ fun AdminAuthDialog(
                                             Toast.makeText(context, "UID copied!", Toast.LENGTH_SHORT).show()
                                         },
                                         shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
@@ -289,7 +294,9 @@ fun AdminAuthDialog(
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Logout,

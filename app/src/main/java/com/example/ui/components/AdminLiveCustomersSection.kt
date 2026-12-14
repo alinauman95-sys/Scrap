@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -2686,7 +2687,12 @@ private fun AdminTagNoteDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "${device.customerName.ifBlank { device.deviceModel }} • ${device.city}",
                     fontSize = 12.sp,
@@ -2802,7 +2808,12 @@ private fun DirectDeviceOfferDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = if (isUrdu) {
                         "وصول کنندہ: ${device.customerName.ifBlank { device.deviceModel }} (${device.city})"
@@ -2936,7 +2947,12 @@ private fun LiveSegmentedCampaignDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = if (isUrdu) "کس کو آفر دکھانی ہے؟" else "Select Target Audience:",
                     fontSize = 11.5.sp,
@@ -3131,7 +3147,12 @@ private fun LiveDeviceAuditDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "📍 ${device.city} (${CustomerAnalyticsManager.formatDistanceLabel(device.distanceKm, device.city, referenceCity, isUrdu)}) • ${device.deviceModel} • v${device.appVersion}" +
                         if (isOutdated) " (Outdated)" else "",

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1323,7 +1324,12 @@ fun RatesScreen(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = "Set new purchasing price per ${targetItem.unit}:",
                         style = MaterialTheme.typography.bodySmall,
@@ -1414,13 +1420,18 @@ fun RatesScreen(
                         Toast.makeText(context, "${targetItem.name} rate updated to Rs. ${rawP.toInt()} PKR!", Toast.LENGTH_SHORT).show()
                         itemToEdit = null
                     },
-                    modifier = Modifier.testTag("save_rate_button")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("save_rate_button")
                 ) {
                     Text("Save Rate")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToEdit = null }) {
+                TextButton(
+                    onClick = { itemToEdit = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1441,7 +1452,12 @@ fun RatesScreen(
             onDismissRequest = { showAddRateDialog = false },
             title = { Text("Add New Scrap Item / نیا آئٹم شامل کریں") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Select Category (کیٹیگری منتخب کریں):",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
@@ -1532,13 +1548,17 @@ fun RatesScreen(
                         )
                         Toast.makeText(context, "$nameStr added successfully to rates!", Toast.LENGTH_SHORT).show()
                         showAddRateDialog = false
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Add Item")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddRateDialog = false }) {
+                TextButton(
+                    onClick = { showAddRateDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }

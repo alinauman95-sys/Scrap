@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -92,7 +95,12 @@ fun SetRateAlertDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = if (isUrdu) "جب ریٹ آپ کے ہدف تک پہنچے تو اطلاع ملے گی:" else "Notify me when Mandi price crosses target:",
                     style = MaterialTheme.typography.bodySmall
@@ -104,7 +112,8 @@ fun SetRateAlertDialog(
                             triggerAbove = true
                             targetInput = (item.pricePkr * 1.05).roundToInt().toString()
                         },
-                        label = { Text(if (isUrdu) "📈 اس سے اوپر (>=)" else "📈 Reaches >= Target", fontSize = 11.sp) }
+                        label = { Text(if (isUrdu) "📈 اس سے اوپر (>=)" else "📈 Reaches >= Target", fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = !triggerAbove,
@@ -112,7 +121,8 @@ fun SetRateAlertDialog(
                             triggerAbove = false
                             targetInput = (item.pricePkr * 0.95).roundToInt().toString()
                         },
-                        label = { Text(if (isUrdu) "📉 اس سے نیچے (<=)" else "📉 Drops <= Target", fontSize = 11.sp) }
+                        label = { Text(if (isUrdu) "📉 اس سے نیچے (<=)" else "📉 Drops <= Target", fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
                 OutlinedTextField(
@@ -213,7 +223,7 @@ fun ManageRateAlertsDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
+                        .heightIn(max = 340.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(alerts, key = { it.id }) { rule ->

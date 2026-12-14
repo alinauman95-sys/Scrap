@@ -1133,6 +1133,10 @@ object PreferencesManager {
     fun loadRemoteReleaseConfig(context: Context): com.example.data.model.RemoteAppReleaseConfig {
         val code = safeGetInt(context, KEY_REMOTE_LATEST_VERSION_CODE, com.example.BuildConfig.VERSION_CODE)
             .coerceAtLeast(1)
+        if (code <= com.example.BuildConfig.VERSION_CODE) {
+            clearRemoteReleaseConfig(context)
+            return com.example.data.model.RemoteAppReleaseConfig()
+        }
         val name = safeGetString(context, KEY_REMOTE_LATEST_VERSION_NAME, com.example.BuildConfig.VERSION_NAME)
             ?.ifBlank { com.example.BuildConfig.VERSION_NAME }
             ?: com.example.BuildConfig.VERSION_NAME

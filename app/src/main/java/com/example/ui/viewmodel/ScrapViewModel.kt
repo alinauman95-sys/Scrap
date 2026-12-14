@@ -261,6 +261,11 @@ class ScrapViewModel : ViewModel() {
     private val _showRemoteUpdateDialog = MutableStateFlow(false)
     val showRemoteUpdateDialog: StateFlow<Boolean> = _showRemoteUpdateDialog.asStateFlow()
 
+    private val _isRecheckingRemoteUpdate = MutableStateFlow(false)
+    val isRecheckingRemoteUpdate: StateFlow<Boolean> = _isRecheckingRemoteUpdate.asStateFlow()
+
+    private var autoOpenedForceUpdateDialog: Boolean = false
+
     // Leading Board Rate Direction Advisor (Gold + USD/PKR + Catalog Momentum)
     private val _macroQuote = MutableStateFlow(MacroMarketQuote())
     private val _marketSignal = MutableStateFlow(
@@ -376,24 +381,35 @@ class ScrapViewModel : ViewModel() {
         if (!available) {
             _showRemoteUpdateBanner.value = false
             _showRemoteUpdateDialog.value = false
+            autoOpenedForceUpdateDialog = false
             return
         }
         val dismissedCode = context?.let {
             PreferencesManager.getDismissedRemoteVersionCode(it.applicationContext)
         } ?: -1
+        val isAdmin = _isAdminMode.value
         _showRemoteUpdateBanner.value = config.isForceUpdate || dismissedCode < config.latestVersionCode
-        if (config.isForceUpdate && !_isAdminMode.value) {
+        if (config.isForceUpdate && !isAdmin) {
             _showRemoteUpdateDialog.value = true
+            autoOpenedForceUpdateDialog = true
+        } else if (isAdmin && autoOpenedForceUpdateDialog) {
+            _showRemoteUpdateDialog.value = false
+            autoOpenedForceUpdateDialog = false
+        } else if (!config.isForceUpdate) {
+            autoOpenedForceUpdateDialog = false
         }
     }
 
     fun openRemoteUpdateDialog() {
+        autoOpenedForceUpdateDialog = false
         _showRemoteUpdateDialog.value = true
     }
 
     fun dismissRemoteUpdateDialog() {
-        if (!remoteReleaseConfig.value.isForceUpdate || _isAdminMode.value) {
+        val config = remoteReleaseConfig.value
+        if (!config.isUpdateAvailable(BuildConfig.VERSION_CODE) || !config.isForceUpdate || _isAdminMode.value) {
             _showRemoteUpdateDialog.value = false
+            autoOpenedForceUpdateDialog = false
         }
     }
 
@@ -402,6 +418,42 @@ class ScrapViewModel : ViewModel() {
         if (config.isForceUpdate && !_isAdminMode.value) return
         _showRemoteUpdateBanner.value = false
         PreferencesManager.setDismissedRemoteVersionCode(context.applicationContext, config.latestVersionCode)
+    }
+
+    fun recheckRemoteAppUpdate(context: Context, silent: Boolean = false) {
+        val appCtx = context.applicationContext ?: context
+        appContextRef = appCtx
+        evaluateRemoteReleaseUi(appCtx, ScrapRepository.remoteReleaseConfig.value)
+        if (_isRecheckingRemoteUpdate.value) return
+        _isRecheckingRemoteUpdate.value = true
+        FirestoreRateSyncManager.refreshRemoteReleaseConfigNow(appCtx) { serverSuccess, updatedConfig, _ ->
+            viewModelScope.launch {
+                _isRecheckingRemoteUpdate.value = false
+                val latestConfig = updatedConfig ?: ScrapRepository.remoteReleaseConfig.value
+                evaluateRemoteReleaseUi(appCtx, latestConfig)
+                if (!silent) {
+                    val stillBlocked = latestConfig.isUpdateAvailable(BuildConfig.VERSION_CODE)
+                    val msg = when {
+                        !stillBlocked -> if (_isUrdu.value) {
+                            "✅ ایپ اپڈیٹ ہو چکی ہے (Build ${BuildConfig.VERSION_CODE}) — ان لاک!"
+                        } else {
+                            "App is up to date (v${BuildConfig.VERSION_NAME} Build ${BuildConfig.VERSION_CODE})."
+                        }
+                        serverSuccess -> if (_isUrdu.value) {
+                            "سرور پر ابھی Build ${latestConfig.latestVersionCode} لازمی ہے (انسٹال شدہ: ${BuildConfig.VERSION_CODE})۔"
+                        } else {
+                            "Server requires Build ${latestConfig.latestVersionCode} (Installed: ${BuildConfig.VERSION_CODE})."
+                        }
+                        else -> if (_isUrdu.value) {
+                            "انٹرنیٹ یا سرور چیک نہیں ہو سکا، دوبارہ کوشش کریں۔"
+                        } else {
+                            "Could not reach server. Check internet and try again."
+                        }
+                    }
+                    Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     fun launchAppUpdate(context: Context) {
@@ -1245,6 +1297,7 @@ class ScrapViewModel : ViewModel() {
                     FirestoreRateSyncManager.setAdminVerified(true)
                     _adminAuthError.value = null
                     _showAdminAuthDialog.value = false
+                    evaluateRemoteReleaseUi(appContext)
                     startAuthenticatedCloudSync(appContext, user)
                     val action = pendingAdminAction
                     pendingAdminAction = null
@@ -3310,6 +3363,16 @@ class ScrapViewModel : ViewModel() {
                         evaluateRemoteReleaseUi(appContextRef, config)
                     }.onFailure { t ->
                         android.util.Log.e("ScrapViewModel", "Remote config flow error", t)
+                    }
+                }
+        }
+        viewModelScope.launch(startupExceptionHandler) {
+            _isAdminMode
+                .collect {
+                    runCatching {
+                        evaluateRemoteReleaseUi(appContextRef, ScrapRepository.remoteReleaseConfig.value)
+                    }.onFailure { t ->
+                        android.util.Log.e("ScrapViewModel", "Admin remote release re-eval error", t)
                     }
                 }
         }

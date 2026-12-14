@@ -336,7 +336,29 @@ class ExampleRobolectricTest {
     vm.clearRemoteAppUpdate(context) { ok, _ -> clearAllowed = ok }
     assertEquals(false, clearAllowed)
 
-    // 5. Clearing remote release resets state cleanly
+    // 5. Same-build remote config (matching installed VERSION_CODE) immediately unlocks force-update dialog
+    val matchedRelease = forceRelease.copy(latestVersionCode = BuildConfig.VERSION_CODE)
+    com.example.data.repository.ScrapRepository.mergeRemoteReleaseConfig(context, matchedRelease)
+    vm.evaluateRemoteReleaseUi(context, matchedRelease)
+    assertEquals(false, vm.showRemoteUpdateBanner.value)
+    assertEquals(false, vm.showRemoteUpdateDialog.value)
+
+    // 6. Stale cached config at or below BuildConfig.VERSION_CODE clears force flag on reload
+    val loadedAfterMatch = com.example.data.repository.PreferencesManager.loadRemoteReleaseConfig(context)
+    assertEquals(false, loadedAfterMatch.isForceUpdate)
+    assertEquals(false, loadedAfterMatch.isUpdateAvailable(BuildConfig.VERSION_CODE))
+
+    // 7. Turning isForceUpdate to false allows user to dismiss dialog cleanly
+    val reopenedForce = forceRelease.copy()
+    vm.evaluateRemoteReleaseUi(context, reopenedForce)
+    assertEquals(true, vm.showRemoteUpdateDialog.value)
+    val downgradedOptional = reopenedForce.copy(isForceUpdate = false)
+    com.example.data.repository.ScrapRepository.mergeRemoteReleaseConfig(context, downgradedOptional)
+    vm.evaluateRemoteReleaseUi(context, downgradedOptional)
+    vm.dismissRemoteUpdateDialog()
+    assertEquals(false, vm.showRemoteUpdateDialog.value)
+
+    // 8. Clearing remote release resets state cleanly
     com.example.data.repository.ScrapRepository.mergeRemoteReleaseConfig(context, null)
     vm.evaluateRemoteReleaseUi(context, com.example.data.repository.ScrapRepository.remoteReleaseConfig.value)
     assertEquals(false, vm.showRemoteUpdateBanner.value)

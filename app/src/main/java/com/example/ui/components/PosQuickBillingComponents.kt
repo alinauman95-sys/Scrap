@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -546,6 +548,7 @@ fun EditLotItemDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 500.dp)
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
             Column(
@@ -726,7 +729,10 @@ fun EditLotItemDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -738,7 +744,9 @@ fun EditLotItemDialog(
                             onSave(finalPrice, finalQty, finalDed, unitInput.ifBlank { item.unit })
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.Black),
-                        modifier = Modifier.testTag("save_edited_lot_item_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("save_edited_lot_item_btn")
                     ) {
                         Text("Update Item", color = Color.Black, fontWeight = FontWeight.Bold)
                     }

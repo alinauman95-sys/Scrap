@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddShoppingCart
@@ -78,11 +81,13 @@ fun BatchIcValuationDialog(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .imePadding()
                 .testTag("batch_ic_valuation_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -158,7 +163,9 @@ fun BatchIcValuationDialog(
                         onClick = {
                             batchInput = "KMQE60013M x5\nKM8V9001JM 3\nKLMAG1JETD 10"
                         },
-                        modifier = Modifier.testTag("batch_ic_sample_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("batch_ic_sample_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentPaste,
@@ -174,7 +181,10 @@ fun BatchIcValuationDialog(
                     }
 
                     if (batchInput.isNotBlank()) {
-                        TextButton(onClick = { batchInput = "" }) {
+                        TextButton(
+                            onClick = { batchInput = "" },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text(
                                 text = if (isUrdu) "صاف کریں" else "Clear",
                                 fontSize = 11.5.sp,

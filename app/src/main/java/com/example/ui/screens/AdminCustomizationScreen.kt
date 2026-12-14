@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -879,13 +880,17 @@ private fun AdminRatesCatalogSection(
                         itemToDelete = null
                         Toast.makeText(context, "Item deleted", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.onPrimary)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToDelete = null }) {
+                TextButton(
+                    onClick = { itemToDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1504,13 +1509,17 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
                         showResetConfirmDialog = false
                         Toast.makeText(context, "Rates restored to default baseline", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Confirm Reset", color = MaterialTheme.colorScheme.onPrimary)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) {
+                TextButton(
+                    onClick = { showResetConfirmDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1528,6 +1537,7 @@ private fun EditRateItemDialog(
     onDismiss: () -> Unit,
     onSave: (ScrapRateItem) -> Unit
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf(item.name) }
     var urduName by remember { mutableStateOf(item.urduName) }
     var priceStr by remember { mutableStateOf(item.pricePkr.toString()) }
@@ -1540,7 +1550,6 @@ private fun EditRateItemDialog(
     var isHotDemand by remember { mutableStateOf(item.isHotDemand) }
     var isFeatured by remember { mutableStateOf(item.isFeatured) }
     var category by remember { mutableStateOf(item.category) }
-    var showCategoryMenu by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1549,6 +1558,7 @@ private fun EditRateItemDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1615,7 +1625,10 @@ private fun EditRateItemDialog(
             Button(
                 onClick = {
                     val rawP = priceStr.toDoubleOrNull()
-                    if (rawP == null || !rawP.isFinite() || rawP <= 0.0) return@Button
+                    if (rawP == null || !rawP.isFinite() || rawP <= 0.0) {
+                        Toast.makeText(context, "Enter a valid positive rate in PKR", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
                     val p = com.example.util.InputSanitizer.safeFiniteDouble(rawP, fallback = item.pricePkr, min = 1.0)
                     val c = com.example.util.InputSanitizer.safeFiniteDouble(
                         changeStr.toDoubleOrNull() ?: item.changePkr,
@@ -1654,13 +1667,17 @@ private fun EditRateItemDialog(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                ),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Save Changes", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -1672,6 +1689,7 @@ private fun AddRateItemDialog(
     onDismiss: () -> Unit,
     onAdd: (ScrapRateItem) -> Unit
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var urduName by remember { mutableStateOf("") }
     var priceStr by remember { mutableStateOf("") }
@@ -1690,6 +1708,7 @@ private fun AddRateItemDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1715,10 +1734,14 @@ private fun AddRateItemDialog(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { showCatDropdown = true }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1786,7 +1809,12 @@ private fun AddRateItemDialog(
             Button(
                 onClick = {
                     val rawP = priceStr.toDoubleOrNull()
-                    if (name.isBlank() || rawP == null || !rawP.isFinite() || rawP <= 0.0) {
+                    if (name.isBlank()) {
+                        Toast.makeText(context, "Please enter item name", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    if (rawP == null || !rawP.isFinite() || rawP <= 0.0) {
+                        Toast.makeText(context, "Please enter a valid positive price in PKR", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     val p = com.example.util.InputSanitizer.safeFiniteDouble(rawP, min = 1.0)
@@ -1822,13 +1850,17 @@ private fun AddRateItemDialog(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                ),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Add Item", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -1852,7 +1884,7 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
         val suggestedCode = if (remoteRelease.isUpdateAvailable()) {
             remoteRelease.latestVersionCode
         } else {
-            com.example.BuildConfig.VERSION_CODE + 1
+            com.example.BuildConfig.VERSION_CODE
         }
         mutableStateOf(suggestedCode.toString())
     }
@@ -1931,7 +1963,7 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
                     }
 
                     Text(
-                        text = "نیا APK یا ورژن ریلیز کرنے کے بعد یہاں نیا بلڈ نمبر شائع کریں — پرانے ورژن والے تمام کسٹمرز کو ایپ میں فوراً اپڈیٹ الرٹ اور بٹن دکھائی دے گا۔",
+                        text = "اپنے موجودہ یا نئے APK کا بلڈ نمبر (${com.example.BuildConfig.VERSION_CODE}) شائع کریں — صرف پرانے ورژن والے کسٹمرز کو اپڈیٹ الرٹ نظر آئے گا اور اپڈیٹ کرنے پر خودبخود ہٹ جائے گا۔",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1960,7 +1992,7 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
                         OutlinedTextField(
                             value = versionCodeStr,
                             onValueChange = { next -> versionCodeStr = next.filter { it.isDigit() }.take(6) },
-                            label = { Text("New Build Code", fontSize = 11.sp) },
+                            label = { Text("Target Build Code", fontSize = 11.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -1970,12 +2002,55 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
                         OutlinedTextField(
                             value = versionName,
                             onValueChange = { versionName = it.take(32) },
-                            label = { Text("Version Name (e.g. 2.6)", fontSize = 11.sp) },
+                            label = { Text("Version Name (e.g. ${com.example.BuildConfig.VERSION_NAME})", fontSize = 11.sp) },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1.2f)
                                 .testTag("admin_update_version_name_input")
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                versionCodeStr = com.example.BuildConfig.VERSION_CODE.toString()
+                                versionName = com.example.BuildConfig.VERSION_NAME
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("admin_use_current_build_btn")
+                        ) {
+                            Text(
+                                text = "This Build (${com.example.BuildConfig.VERSION_CODE})",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                versionCodeStr = (com.example.BuildConfig.VERSION_CODE + 1).toString()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("admin_use_next_build_btn")
+                        ) {
+                            Text(
+                                text = "Next Build (${com.example.BuildConfig.VERSION_CODE + 1})",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -2018,6 +2093,23 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
                             onCheckedChange = { isForceUpdate = it },
                             modifier = Modifier.testTag("admin_update_force_switch")
                         )
+                    }
+
+                    val parsedTargetCode = versionCodeStr.toIntOrNull() ?: 0
+                    if (isForceUpdate && parsedTargetCode > com.example.BuildConfig.VERSION_CODE) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "⚠️ Notice: Target Build $parsedTargetCode is HIGHER than this app (Build ${com.example.BuildConfig.VERSION_CODE}). Only turn Force Update ON if APK Build $parsedTargetCode is actually uploaded — otherwise users on Build ${com.example.BuildConfig.VERSION_CODE} will see the update lock!",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                     }
 
                     Row(
