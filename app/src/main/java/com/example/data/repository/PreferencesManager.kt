@@ -1450,5 +1450,126 @@ object PreferencesManager {
             updatedAtMillis = updatedAt
         )
     }
-}
 
+    // --- Admin Stealth Customer Margin & Offline Metals Settings (No API / No Billing) ---
+    private const val KEY_ADMIN_STEALTH_ENABLED = "admin_stealth_customer_mode_v1"
+    private const val KEY_ADMIN_STEALTH_MARGIN_PCT = "admin_stealth_margin_percent_v1"
+    private const val KEY_ADMIN_COPPER_RATE_KG = "admin_offline_copper_rate_kg_v1"
+
+    fun isStealthModeEnabled(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_ADMIN_STEALTH_ENABLED, false)
+    }
+
+    fun setStealthModeEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_ADMIN_STEALTH_ENABLED, enabled).apply()
+    }
+
+    fun getStealthMarginPercent(context: Context): Double {
+        val raw = safeGetString(context, KEY_ADMIN_STEALTH_MARGIN_PCT, "12.0")?.toDoubleOrNull() ?: 12.0
+        return com.example.util.AdminMandiToolsEngine.sanitizeMarginPercent(raw)
+    }
+
+    fun setStealthMarginPercent(context: Context, percent: Double) {
+        val clean = com.example.util.AdminMandiToolsEngine.sanitizeMarginPercent(percent)
+        getPrefs(context).edit().putString(KEY_ADMIN_STEALTH_MARGIN_PCT, clean.toString()).apply()
+    }
+
+    fun getOfflineCopperRateKg(context: Context): Double {
+        val raw = safeGetString(context, KEY_ADMIN_COPPER_RATE_KG, "2400.0")?.toDoubleOrNull() ?: 2400.0
+        return com.example.util.InputSanitizer.safeFiniteDouble(raw, fallback = 2400.0, min = 200.0, max = 50_000.0)
+    }
+
+    fun setOfflineCopperRateKg(context: Context, ratePerKgPkr: Double) {
+        val clean = com.example.util.InputSanitizer.safeFiniteDouble(ratePerKgPkr, fallback = 2400.0, min = 200.0, max = 50_000.0)
+        getPrefs(context).edit().putString(KEY_ADMIN_COPPER_RATE_KG, clean.toString()).apply()
+    }
+
+    private const val KEY_WA_BUBBLE_AUTO_SPEAK = "wa_bubble_auto_speak_v1"
+
+    fun isWhatsAppBubbleAutoSpeak(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_WA_BUBBLE_AUTO_SPEAK, false)
+    }
+
+    fun setWhatsAppBubbleAutoSpeak(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_WA_BUBBLE_AUTO_SPEAK, enabled).apply()
+    }
+
+    // =========================================================================
+    // EARBUD VOICE GB STEALTH SETTINGS (100% FREE, ZERO API, ADMIN CONFIGURABLE)
+    // =========================================================================
+    private const val KEY_EARBUD_WAKE_ENABLED = "earbud_wake_word_enabled_v1"
+    private const val KEY_EARBUD_WAKE_WORD = "earbud_wake_word_value_v1"
+    private const val KEY_EARBUD_STRICT_PREFIX = "earbud_strict_prefix_v1"
+    private const val KEY_EARBUD_SILENT_FAIL = "earbud_silent_on_fail_v1"
+    private const val KEY_EARBUD_VOLUME_TRIGGER = "earbud_volume_trigger_v1"
+    private const val KEY_EARBUD_POCKET_BLACK = "earbud_pocket_black_v1"
+    private const val KEY_EARBUD_ULTRA_SHORT = "earbud_ultra_short_v1"
+    private const val KEY_EARBUD_ONLY_SAFETY = "earbud_only_safety_v1"
+    private const val KEY_EARBUD_AUTO_LOOP = "earbud_auto_loop_v1"
+
+    fun isEarbudWakeWordEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_WAKE_ENABLED, true)
+
+    fun setEarbudWakeWordEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_WAKE_ENABLED, enabled).apply()
+    }
+
+    fun getEarbudWakeWord(context: Context): String {
+        val raw = safeGetString(context, KEY_EARBUD_WAKE_WORD, "check").orEmpty()
+        return raw.trim().lowercase(java.util.Locale.ROOT).ifBlank { "check" }.take(20)
+    }
+
+    fun setEarbudWakeWord(context: Context, word: String) {
+        val clean = word.trim().lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "").ifBlank { "check" }.take(20)
+        getPrefs(context).edit().putString(KEY_EARBUD_WAKE_WORD, clean).apply()
+    }
+
+    fun isEarbudStrictPrefixEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_STRICT_PREFIX, true)
+
+    fun setEarbudStrictPrefixEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_STRICT_PREFIX, enabled).apply()
+    }
+
+    fun isEarbudSilentOnFailEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_SILENT_FAIL, true)
+
+    fun setEarbudSilentOnFailEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_SILENT_FAIL, enabled).apply()
+    }
+
+    fun isEarbudVolumeTriggerEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_VOLUME_TRIGGER, true)
+
+    fun setEarbudVolumeTriggerEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_VOLUME_TRIGGER, enabled).apply()
+    }
+
+    fun isEarbudPocketBlackEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_POCKET_BLACK, true)
+
+    fun setEarbudPocketBlackEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_POCKET_BLACK, enabled).apply()
+    }
+
+    fun isEarbudUltraShortWhisperEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_ULTRA_SHORT, true)
+
+    fun setEarbudUltraShortWhisperEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_ULTRA_SHORT, enabled).apply()
+    }
+
+    fun isEarbudOnlySafetyEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_ONLY_SAFETY, false)
+
+    fun setEarbudOnlySafetyEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_ONLY_SAFETY, enabled).apply()
+    }
+
+    fun isEarbudAutoLoopEnabled(context: Context): Boolean =
+        safeGetBoolean(context, KEY_EARBUD_AUTO_LOOP, true)
+
+    fun setEarbudAutoLoopEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_EARBUD_AUTO_LOOP, enabled).apply()
+    }
+}

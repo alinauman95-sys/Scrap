@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddShoppingCart
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
@@ -96,8 +96,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,15 +108,29 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.repository.RateLockToken
+import com.example.data.repository.ScrapRepository
+import com.example.ui.components.RateLockTokenDialog
+import com.example.ui.components.SavedBundlesDialog
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import com.example.BuildConfig
 import com.example.data.model.AppReleaseCatalog
 import com.example.data.model.MandiCity
@@ -154,25 +168,30 @@ fun RatesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val selectedCity by viewModel.selectedCity.collectAsState()
-    val selectedCategory by viewModel.selectedCategory.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val favorites by viewModel.favorites.collectAsState()
-    val onlyFavorites by viewModel.onlyFavorites.collectAsState()
-    val isAdminMode by viewModel.isAdminMode.collectAsState()
-    val isUrdu by viewModel.isUrdu.collectAsState()
-    val showUrduSubtitles by viewModel.showUrduSubtitles.collectAsState()
-    val allRatesList by viewModel.allRates.collectAsState()
-    val sortOrder by viewModel.sortOrder.collectAsState()
-    val announcementText by viewModel.announcementText.collectAsState()
-    val isAnnouncementEnabled by viewModel.isAnnouncementEnabled.collectAsState()
-    val rateAlerts by viewModel.rateAlerts.collectAsState()
-    val triggeredAlerts by viewModel.triggeredAlerts.collectAsState()
-    val dismissedAlertBanner by viewModel.dismissedAlertBanner.collectAsState()
-    val showWhatsNewBanner by viewModel.showWhatsNewBanner.collectAsState()
-    val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
-    val showRemoteUpdateBanner by viewModel.showRemoteUpdateBanner.collectAsState()
-    val activeCustomerOffer by viewModel.activeCustomerOffer.collectAsState()
+    val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val onlyFavorites by viewModel.onlyFavorites.collectAsStateWithLifecycle()
+    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
+    val showUrduSubtitles by viewModel.showUrduSubtitles.collectAsStateWithLifecycle()
+    val showPriceSpread by viewModel.showPriceSpread.collectAsStateWithLifecycle()
+    val compactNumbers by viewModel.compactNumbers.collectAsStateWithLifecycle()
+    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val allRatesList by viewModel.allRates.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
+    val announcementText by viewModel.announcementText.collectAsStateWithLifecycle()
+    val isAnnouncementEnabled by viewModel.isAnnouncementEnabled.collectAsStateWithLifecycle()
+    val rateAlerts by viewModel.rateAlerts.collectAsStateWithLifecycle()
+    val triggeredAlerts by viewModel.triggeredAlerts.collectAsStateWithLifecycle()
+    val dismissedAlertBanner by viewModel.dismissedAlertBanner.collectAsStateWithLifecycle()
+    val showWhatsNewBanner by viewModel.showWhatsNewBanner.collectAsStateWithLifecycle()
+    val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsStateWithLifecycle()
+    val showRemoteUpdateBanner by viewModel.showRemoteUpdateBanner.collectAsStateWithLifecycle()
+    val activeCustomerOffer by viewModel.activeCustomerOffer.collectAsStateWithLifecycle()
+    val isStealthModeEnabled by viewModel.isStealthModeEnabled.collectAsStateWithLifecycle()
+    val stealthMarginPercent by viewModel.stealthMarginPercent.collectAsStateWithLifecycle()
 
     val filteredRates = remember(selectedCity, selectedCategory, searchQuery, favorites, onlyFavorites, allRatesList, sortOrder) {
         viewModel.getFilteredRates()
@@ -194,13 +213,15 @@ fun RatesScreen(
     var showSellerQuoteDialog by remember { mutableStateOf(false) }
     var showAlertsManagerDialog by remember { mutableStateOf(false) }
     var itemForAlert by remember { mutableStateOf<ScrapRateItem?>(null) }
+    var activeRateLockToken by remember { mutableStateOf<RateLockToken?>(null) }
+    var showSavedBundlesDialog by remember { mutableStateOf(false) }
 
     // Persistent Live Mandi Bulletin Strip (stays visible until user dismisses)
     var isBroadcastVisible by remember(announcementText, isAnnouncementEnabled) {
         mutableStateOf(isAnnouncementEnabled && announcementText.isNotBlank())
     }
 
-    val marketSignal by viewModel.marketSignal.collectAsState()
+    val marketSignal by viewModel.marketSignal.collectAsStateWithLifecycle()
     var isPullRefreshing by remember { mutableStateOf(false) }
 
     val pulseStats = remember(allRatesList) {
@@ -237,6 +258,54 @@ fun RatesScreen(
             // Top Dynamic Banners with Fast Transform+Opacity Transitions
             item(key = "top_banners_container", span = { GridItemSpan(maxLineSpan) }) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Admin Gahak-Proof Stealth Mode Indicator Banner (1-tap restore)
+                    AnimatedVisibility(
+                        visible = isAdminMode && isStealthModeEnabled,
+                        enter = FastMotion.fastFadeScaleIn(),
+                        exit = FastMotion.fastFadeScaleOut()
+                    ) {
+                        Column {
+                            Surface(
+                                color = EmeraldPrimary.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("stealth_mode_active_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isUrdu) {
+                                            "🤫 گاہک موڈ آن ہے (-${stealthMarginPercent.toInt()}% کٹوتی ریٹ)"
+                                        } else {
+                                            "🤫 Gahak Stealth Mode ON (-${stealthMarginPercent.toInt()}% safe offer)"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { viewModel.setStealthModeEnabled(false, context) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("stealth_mode_banner_turn_off_btn")
+                                    ) {
+                                        Text(
+                                            text = if (isUrdu) "اصل ریٹ دکھائیں" else "Show Live",
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 11.5.sp,
+                                            color = EmeraldPrimary
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+
                     // Live Remote App Update Banner (Triggered automatically when Admin publishes higher versionCode)
                     AnimatedVisibility(
                         visible = showRemoteUpdateBanner && remoteReleaseConfig.isUpdateAvailable(),
@@ -636,10 +705,13 @@ fun RatesScreen(
             item(key = "mandi_pulse_strip", span = { GridItemSpan(maxLineSpan) }) {
                 val (upCount, downCount, hotCount) = pulseStats
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    tonalElevation = 1.dp,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        EmeraldPrimary.copy(alpha = 0.28f)
+                    ),
+                    shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rates_market_pulse_strip")
@@ -647,7 +719,15 @@ fun RatesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        EmeraldPrimary.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                            .padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -666,13 +746,24 @@ fun RatesScreen(
                                     shape = RoundedCornerShape(6.dp),
                                     color = EmeraldPrimary.copy(alpha = 0.14f)
                                 ) {
-                                    Text(
-                                        text = marketSignal.outlook.shortBadge,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = EmeraldPrimary,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(EmeraldPrimary)
+                                        )
+                                        Text(
+                                            text = marketSignal.outlook.shortBadge,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = EmeraldPrimary
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = "$upCount▲  $downCount▼  •  🔥$hotCount",
@@ -1156,6 +1247,39 @@ fun RatesScreen(
                         }
                     }
 
+                    // Admin-Only Feature 6: Saved Scrap Bundles (Quick Re-Quote) Chip
+                    if (isAdminMode) {
+                        val savedBundles by viewModel.savedBundles.collectAsStateWithLifecycle()
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = GlassCardBg,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CyberCyan.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { showSavedBundlesDialog = true }
+                                .testTag("open_saved_bundles_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Layers,
+                                    contentDescription = "My Saved Scrap Bundles",
+                                    tint = CyberCyan,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (isUrdu) "📦 بنڈلز (${savedBundles.size})" else "📦 Bundles (${savedBundles.size})",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                                    color = PureWhite
+                                )
+                            }
+                        }
+                    }
+
                     ScrapCategory.values().forEach { category ->
                         val isSelected = category == selectedCategory
                         val pillBg by animateColorAsState(
@@ -1221,11 +1345,18 @@ fun RatesScreen(
                 }
             } else {
                 items(filteredRates, key = { it.id }) { item ->
+                    val effectivePrice = viewModel.getEffectiveDisplayPrice(item.pricePkr)
                     RateItemCard(
                         item = item,
+                        displayPricePkr = effectivePrice,
+                        isStealthActive = isAdminMode && isStealthModeEnabled,
                         isAdminMode = isAdminMode,
                         isFavorite = favorites.contains(item.id),
                         hasActiveAlert = activeAlertItemIds.contains(item.id),
+                        showUrduSubtitles = showUrduSubtitles,
+                        showPriceSpread = showPriceSpread,
+                        compactNumbers = compactNumbers,
+                        hapticFeedbackEnabled = hapticFeedbackEnabled,
                         onToggleFavorite = { viewModel.toggleFavorite(item.id) },
                         onSetAlert = { itemForAlert = item },
                         onAddToCalc = {
@@ -1244,6 +1375,9 @@ fun RatesScreen(
                         },
                         onSpeakRate = {
                             VoiceAnnouncer.speakScrapRate(context, item, selectedCity.cityName, isUrdu)
+                        },
+                        onLockRate = {
+                            activeRateLockToken = viewModel.createAndSaveRateLock(context, item, effectivePrice)
                         },
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(140, easing = EaseOut),
@@ -1298,6 +1432,38 @@ fun RatesScreen(
                 itemForAlert = null
             },
             onDismiss = { itemForAlert = null }
+        )
+    }
+
+    if (isAdminMode) {
+        activeRateLockToken?.let { lockToken ->
+            RateLockTokenDialog(
+                token = lockToken,
+                isUrdu = isUrdu,
+                onDismiss = { activeRateLockToken = null },
+                onSendWhatsApp = { viewModel.sendRateLockWhatsApp(context, it) }
+            )
+        }
+    }
+
+    if (showSavedBundlesDialog && isAdminMode) {
+        SavedBundlesDialog(
+            viewModel = viewModel,
+            onDismiss = { showSavedBundlesDialog = false },
+            onAddBundleToCalc = { bundle ->
+                val cityRates = ScrapRepository.getRatesForCity(selectedCity)
+                bundle.items.forEach { line ->
+                    val matched = cityRates.firstOrNull { it.id == line.rateItemId }
+                    if (matched != null) {
+                        viewModel.addRateToLot(matched, line.quantity)
+                    } else {
+                        viewModel.addCustomLotItem(line.name, line.unit, 0.0, line.quantity, 0.0)
+                    }
+                }
+                showSavedBundlesDialog = false
+                Toast.makeText(context, "Loaded '${bundle.name}' into Calculator!", Toast.LENGTH_SHORT).show()
+                onNavigateToCalculator()
+            }
         )
     }
 
@@ -1566,12 +1732,39 @@ fun RatesScreen(
     }
 }
 
+internal fun formatRateValue(valuePkr: Double, compact: Boolean): String {
+    if (!valuePkr.isFinite()) return "0"
+    val rounded = valuePkr.roundToInt()
+    if (!compact) return String.format(Locale.US, "%,d", rounded)
+    val absVal = abs(valuePkr)
+    val sign = if (valuePkr < 0) "-" else ""
+    return when {
+        absVal >= 1_000_000.0 -> {
+            val m = floor(absVal / 100_000.0 + 0.5) / 10.0
+            if (m % 1.0 == 0.0) "$sign${m.roundToInt()}M"
+            else "$sign${String.format(Locale.US, "%.1f", m)}M"
+        }
+        absVal >= 1_000.0 -> {
+            val k = floor(absVal / 100.0 + 0.5) / 10.0
+            if (k % 1.0 == 0.0) "$sign${k.roundToInt()}k"
+            else "$sign${String.format(Locale.US, "%.1f", k)}k"
+        }
+        else -> "$rounded"
+    }
+}
+
 @Composable
 fun RateItemCard(
     item: ScrapRateItem,
     isAdminMode: Boolean,
     isFavorite: Boolean,
+    displayPricePkr: Double = item.pricePkr,
+    isStealthActive: Boolean = false,
     hasActiveAlert: Boolean = false,
+    showUrduSubtitles: Boolean = true,
+    showPriceSpread: Boolean = true,
+    compactNumbers: Boolean = false,
+    hapticFeedbackEnabled: Boolean = true,
     onToggleFavorite: () -> Unit,
     onSetAlert: () -> Unit = {},
     onAddToCalc: () -> Unit,
@@ -1579,8 +1772,15 @@ fun RateItemCard(
     onEditRate: () -> Unit,
     onViewTrend: () -> Unit = {},
     onSpeakRate: () -> Unit = {},
+    onLockRate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val triggerHaptic = {
+        if (hapticFeedbackEnabled) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        }
+    }
     val alertTint by animateColorAsState(
         targetValue = if (hasActiveAlert) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = FastMotion.easeOutEnter(140),
@@ -1597,19 +1797,44 @@ fun RateItemCard(
         label = "rate_fav_scale"
     )
 
+    val accentColor = when {
+        isStealthActive -> GoldAccent
+        item.isHotDemand -> EmeraldPrimary
+        else -> Color.Transparent
+    }
+    val cardBorderColor = when {
+        isStealthActive -> GoldAccent.copy(alpha = 0.45f)
+        item.isHotDemand -> EmeraldPrimary.copy(alpha = 0.35f)
+        else -> GlassCardBorder
+    }
+
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = GlassCardBg.copy(alpha = 0.85f)
+            containerColor = MaterialTheme.colorScheme.surface
         ),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (item.isHotDemand) 3.dp else 1.dp),
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, GlassCardBorder, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, cardBorderColor, RoundedCornerShape(16.dp))
+            .drawWithContent {
+                drawContent()
+                if (accentColor != Color.Transparent) {
+                    val stripWidth = 3.5.dp.toPx()
+                    val vPad = 14.dp.toPx()
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(0f, vPad),
+                        size = Size(stripWidth, (size.height - vPad * 2f).coerceAtLeast(8f)),
+                        cornerRadius = CornerRadius(stripWidth, stripWidth)
+                    )
+                }
+            }
             .testTag("rate_card_${item.id}")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
             // Header Row: Item Name, Urdu Name, Favorite Star
             Row(
@@ -1643,17 +1868,22 @@ fun RateItemCard(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.urduName,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (showUrduSubtitles && item.urduName.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.urduName,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = onSetAlert,
+                        onClick = {
+                            triggerHaptic()
+                            onSetAlert()
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("set_alert_btn_${item.id}")
@@ -1666,7 +1896,10 @@ fun RateItemCard(
                         )
                     }
                     IconButton(
-                        onClick = onSpeakRate,
+                        onClick = {
+                            triggerHaptic()
+                            onSpeakRate()
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("speak_rate_btn_${item.id}")
@@ -1679,7 +1912,10 @@ fun RateItemCard(
                         )
                     }
                     IconButton(
-                        onClick = onToggleFavorite,
+                        onClick = {
+                            triggerHaptic()
+                            onToggleFavorite()
+                        },
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
@@ -1705,7 +1941,7 @@ fun RateItemCard(
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "Rs. ${item.pricePkr.toInt()}",
+                        text = "Rs. ${formatRateValue(displayPricePkr, compactNumbers)}",
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.Black,
                             fontFeatureSettings = "tnum"
@@ -1732,8 +1968,12 @@ fun RateItemCard(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onViewTrend() }
+                            .clickable {
+                                triggerHaptic()
+                                onViewTrend()
+                            }
                             .testTag("card_trend_btn_${item.id}")
                     ) {
                         Row(
@@ -1756,16 +1996,28 @@ fun RateItemCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             // Range and Grade details (Clean minimal row)
+            val stealthRatio = if (isStealthActive && item.pricePkr > 0.0) {
+                (displayPricePkr / item.pricePkr).coerceIn(0.4, 1.0)
+            } else {
+                1.0
+            }
+            val displayLowRange = item.lowRangePkr * stealthRatio
+            val displayHighRange = item.highRangePkr * stealthRatio
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = if (showPriceSpread) Arrangement.SpaceBetween else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Range: Rs. ${item.lowRangePkr.toInt()} - ${item.highRangePkr.toInt()}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (showPriceSpread) {
+                    Text(
+                        text = "Range: Rs. ${formatRateValue(displayLowRange, compactNumbers)} - ${formatRateValue(displayHighRange, compactNumbers)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1804,7 +2056,10 @@ fun RateItemCard(
             ) {
                 if (isAdminMode) {
                     Button(
-                        onClick = onEditRate,
+                        onClick = {
+                            triggerHaptic()
+                            onEditRate()
+                        },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -1818,9 +2073,37 @@ fun RateItemCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Edit Rate", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
+
+                    IconButton(
+                        onClick = {
+                            triggerHaptic()
+                            onLockRate()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("lock_rate_btn_${item.id}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(GoldAccent.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .border(1.dp, GoldAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Lock this rate for 2 hours",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 } else {
                     OutlinedButton(
-                        onClick = onAddToCalc,
+                        onClick = {
+                            triggerHaptic()
+                            onAddToCalc()
+                        },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1836,7 +2119,10 @@ fun RateItemCard(
                     }
 
                     Button(
-                        onClick = onInquire,
+                        onClick = {
+                            triggerHaptic()
+                            onInquire()
+                        },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -1847,7 +2133,7 @@ fun RateItemCard(
                             .testTag("inquire_dealer_${item.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Chat,
+                            imageVector = Icons.AutoMirrored.Filled.Chat,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(16.dp)
@@ -1860,432 +2146,3 @@ fun RateItemCard(
         }
     }
 }
-
-@Composable
-fun MarketStatusGaugeHero(
-    mandiName: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = GlassCardBg.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(22.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, GlassCardBorder),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Left Metric: STORAGE / MANDI TREND
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "MANDI TREND",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.2.sp,
-                        fontSize = 10.sp
-                    ),
-                    color = TextMutedDark
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "+2.8%",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp
-                    ),
-                    color = NeonMagenta
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(NeonMagenta)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Bullish Today",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = TextMutedDark
-                )
-            }
-
-            // Center: Fast & Lightweight IC Status Gauge
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(118.dp)
-                    .padding(2.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF0F172A))
-                    .border(2.dp, NeonMint.copy(alpha = 0.6f), CircleShape)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Memory,
-                        contentDescription = null,
-                        tint = NeonMint,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "MALIK IC",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color.White
-                    )
-                    Text(
-                        text = "READY",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 8.5.sp,
-                            letterSpacing = 1.sp
-                        ),
-                        color = CyberCyan
-                    )
-                }
-            }
-
-            // Right Metric: LAST AUDIT / LAST SYNC
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "LAST SYNC",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.2.sp,
-                        fontSize = 10.sp
-                    ),
-                    color = TextMutedDark
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "LIVE",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
-                    ),
-                    color = CyberCyan
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(CyberCyan)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Direct Cloud",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = TextMutedDark
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun SecurityCapsuleBanner(modifier: Modifier = Modifier) {
-    Surface(
-        color = GlassCardBg.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(30.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, GlassCardBorder),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(NeonMint)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = null,
-                tint = NeonMint,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "All rates verified • Direct Mandi purchase • Zero commission",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = TextMutedDark
-            )
-        }
-    }
-}
-
-@Composable
-fun QuickScrapCategoriesGrid(
-    onSelectCategory: (ScrapCategory) -> Unit,
-    onNavigateToDecoder: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "QUICK SCRAP DIRECTORY",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.5.sp,
-                fontSize = 11.sp
-            ),
-            color = TextMutedDark,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
-
-        // Row 1 (3 items)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickCategoryGlassCard(
-                title = "Mobile Boards",
-                subtitle = "4G & 5G Scrap",
-                icon = Icons.Default.PhoneAndroid,
-                accentColor = NeonPurple,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectCategory(ScrapCategory.MOBILES) }
-            )
-            QuickCategoryGlassCard(
-                title = "Memory ICs",
-                subtitle = "eMMC & UFS",
-                icon = Icons.Default.Memory,
-                accentColor = NeonMagenta,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectCategory(ScrapCategory.RAM) }
-            )
-            QuickCategoryGlassCard(
-                title = "Keypad Scrap",
-                subtitle = "Gold Purity",
-                icon = Icons.Default.Layers,
-                accentColor = NeonMint,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectCategory(ScrapCategory.MOBILES) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Row 2 (3 items)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickCategoryGlassCard(
-                title = "Laptops & SSD",
-                subtitle = "Motherboards",
-                icon = Icons.Default.Laptop,
-                accentColor = NeonBlue,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectCategory(ScrapCategory.LAPTOPS) }
-            )
-            QuickCategoryGlassCard(
-                title = "CPU Ceramics",
-                subtitle = "Gold Pin Scrap",
-                icon = Icons.Default.Bolt,
-                accentColor = GoldAccent,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectCategory(ScrapCategory.CPU) }
-            )
-            QuickCategoryGlassCard(
-                title = "IC Decoder",
-                subtitle = "Laser Scanner",
-                icon = Icons.Default.CameraAlt,
-                accentColor = CyberCyan,
-                modifier = Modifier.weight(1f),
-                onClick = onNavigateToDecoder
-            )
-        }
-    }
-}
-
-@Composable
-fun QuickCategoryGlassCard(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = GlassCardBg.copy(alpha = 0.75f),
-        shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accentColor.copy(alpha = 0.18f))
-                    .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp
-                ),
-                color = PureWhite,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                color = TextMutedDark,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-fun OrBrowseDivider(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(GlassCardBorder)
-        )
-        Text(
-            text = "OR BROWSE ALL RATES",
-            style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 1.5.sp,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = TextMutedDark,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(GlassCardBorder)
-        )
-    }
-}
-
-@Composable
-fun MandiDirectoryBar(
-    selectedCity: MandiCity,
-    onCityClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "MANDI DIRECTORY",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.5.sp,
-                fontSize = 11.sp
-            ),
-            color = TextMutedDark,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-
-        Surface(
-            color = GlassCardBg.copy(alpha = 0.85f),
-            shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, GlassCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Folder,
-                    contentDescription = null,
-                    tint = TextMutedDark,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = ".../Mandi/",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        fontSize = 13.sp
-                    ),
-                    color = TextMutedDark
-                )
-                Text(
-                    text = selectedCity.cityName,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    ),
-                    color = PureWhite,
-                    modifier = Modifier
-                        .clickable(onClick = onCityClick)
-                        .testTag("directory_city_selector")
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(
-                    onClick = onCityClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Switch City Mandi",
-                        tint = CyberCyan
-                    )
-                }
-            }
-        }
-    }
-}
-
-
-

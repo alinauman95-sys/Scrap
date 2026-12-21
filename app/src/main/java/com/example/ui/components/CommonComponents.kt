@@ -55,8 +55,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -93,14 +93,10 @@ fun AppHeader(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isUrdu by viewModel.isUrdu.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val dealerName by viewModel.dealerName.collectAsState()
-    val dealerLocation by viewModel.dealerLocation.collectAsState()
-    val isAdminMode by viewModel.isAdminMode.collectAsState()
-    val syncStatus by viewModel.syncStatus.collectAsState()
-    val lastSyncTime by viewModel.lastSyncTime.collectAsState()
-    val currentTab by viewModel.currentTab.collectAsState()
+    val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
 
     val surfaceColor by animateColorAsState(
         targetValue = if (isDarkMode) Color(0xFF0F172A) else Color.White,
@@ -135,7 +131,8 @@ fun AppHeader(
 
     Surface(
         color = surfaceColor,
-        tonalElevation = 1.dp,
+        tonalElevation = 2.dp,
+        shadowElevation = if (isDarkMode) 6.dp else 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -198,15 +195,20 @@ fun AppHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isDarkMode) Color(0xFF064E3B) else Color(0xFFD1FAE5)),
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF10B981), Color(0xFF047857))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Memory,
                         contentDescription = "Malik Mobile IC",
-                        tint = EmeraldPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }

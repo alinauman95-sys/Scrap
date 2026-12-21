@@ -248,14 +248,15 @@ object PriceTrendRepository {
 
     private fun resolveLiveMeta(meta: BenchmarkItemMeta): BenchmarkItemMeta {
         val liveItem = ScrapRepository.rates.value.firstOrNull { it.id == meta.rateId } ?: return meta
-        val effectiveCurrent = liveItem.pricePkr
-        val effectiveStart = (effectiveCurrent - (meta.currentPrice - meta.startPrice))
-            .coerceAtLeast(10.0)
+        val effectiveCurrent = liveItem.pricePkr.coerceAtLeast(10.0)
+        // Preserve relative % curve shape so large Admin rate edits never invent wild fake swings
+        val ratio = if (meta.currentPrice > 0.0) meta.startPrice / meta.currentPrice else 1.0
+        val effectiveStart = (effectiveCurrent * ratio).coerceAtLeast(10.0)
         return meta.copy(
             name = liveItem.name,
             urduName = liveItem.urduName,
             unit = liveItem.unit,
-            startPrice = effectiveStart,
+            startPrice = Math.round(effectiveStart * 10.0) / 10.0,
             currentPrice = effectiveCurrent
         )
     }
@@ -283,15 +284,22 @@ object PriceTrendRepository {
         val points = mutableListOf<PriceTrendPoint>()
 
         var current = meta.startPrice
-        // Ensure final price matches currentPrice smoothly
+        var prevRounded = (Math.round(meta.startPrice * 10.0) / 10.0).coerceAtLeast(10.0)
         val totalDeltaSum = meta.trendDeltas.sum()
-        val scale = if (totalDeltaSum != 0.0) (meta.currentPrice - meta.startPrice) / totalDeltaSum else 1.0
+        val scale = if (totalDeltaSum != 0.0) (meta.currentPrice - meta.startPrice) / totalDeltaSum else 0.0
 
         for (i in 0 until 30) {
-            val step = meta.trendDeltas[i] * scale
+            val step = meta.trendDeltas.getOrElse(i) { 0.0 } * scale
             current += step
-            val roundedPrice = (Math.round(current * 10.0) / 10.0).coerceAtLeast(10.0)
-            val roundedChange = (Math.round(step * 10.0) / 10.0)
+            // Anchor final day exactly to live currentPrice so chart & summary card always match
+            val roundedPrice = if (i == 29) {
+                (Math.round(meta.currentPrice * 10.0) / 10.0).coerceAtLeast(10.0)
+            } else {
+                (Math.round(current * 10.0) / 10.0).coerceAtLeast(10.0)
+            }
+            val rawDelta = if (i == 0) 0.0 else roundedPrice - prevRounded
+            val roundedChange = (Math.round(rawDelta * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+            prevRounded = roundedPrice
 
             val note = when (i) {
                 0 -> "30-day baseline start"
@@ -316,10 +324,12 @@ object PriceTrendRepository {
         val prices = points.map { it.pricePkr }
         val high = prices.maxOrNull() ?: meta.currentPrice
         val low = prices.minOrNull() ?: meta.startPrice
-        val avg = (Math.round((prices.average()) * 10.0) / 10.0)
-        val netChangePkr = meta.currentPrice - meta.startPrice
-        val netChangePct = if (meta.startPrice != 0.0) {
-            (Math.round((netChangePkr / meta.startPrice * 100.0) * 10.0) / 10.0)
+        val avg = Math.round(prices.average() * 10.0) / 10.0
+        val startAnchored = points.first().pricePkr
+        val endAnchored = points.last().pricePkr
+        val netChangePkr = (Math.round((endAnchored - startAnchored) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+        val netChangePct = if (startAnchored > 0.0) {
+            (Math.round((netChangePkr / startAnchored * 100.0) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
         } else 0.0
 
         return ScrapTrendSeries(
@@ -328,8 +338,8 @@ object PriceTrendRepository {
             itemName = meta.name,
             itemUrduName = meta.urduName,
             unit = meta.unit,
-            currentPricePkr = meta.currentPrice,
-            baseline30dPricePkr = meta.startPrice,
+            currentPricePkr = endAnchored,
+            baseline30dPricePkr = startAnchored,
             high30d = high,
             low30d = low,
             average30d = avg,
@@ -339,12 +349,19 @@ object PriceTrendRepository {
         )
     }
 
+    const val COMPOSITE_INDEX_ID = "trend_composite_all"
+
     /**
-     * Get trend series for a specific category. If itemId is null, returns benchmark for that category.
+     * Get trend series for a specific category. If category is ALL and itemId is null or
+     * COMPOSITE_INDEX_ID, returns the Composite Market Index; otherwise returns the selected item.
      */
     fun getTrendSeriesForCategory(category: ScrapCategory, itemId: String? = null): ScrapTrendSeries {
         if (category == ScrapCategory.ALL) {
-            return getCompositeMarketIndex()
+            if (itemId == null || itemId == COMPOSITE_INDEX_ID) {
+                return getCompositeMarketIndex()
+            }
+            val match = benchmarkMetas.firstOrNull { it.id == itemId }
+            return if (match != null) buildSeries(match) else getCompositeMarketIndex()
         }
 
         val itemsInCategory = benchmarkMetas.filter { it.category == category }
@@ -369,6 +386,27 @@ object PriceTrendRepository {
     }
 
     /**
+     * Dropdown options for TrendsScreen. For ALL category, prepends the Composite Market Index
+     * so selecting any item in the dropdown updates the chart accurately.
+     */
+    fun getBenchmarkDropdownOptions(category: ScrapCategory): List<BenchmarkItemMeta> {
+        if (category != ScrapCategory.ALL) return getBenchmarkItems(category)
+        val compositeEntry = BenchmarkItemMeta(
+            id = COMPOSITE_INDEX_ID,
+            rateId = "",
+            category = ScrapCategory.ALL,
+            name = "Composite Market Index (All)",
+            urduName = "مجموعی مارکیٹ انڈیکس کباڑ",
+            unit = "Index Pts",
+            startPrice = 1000.0,
+            currentPrice = 1000.0,
+            volatilityPct = 0.0,
+            trendDeltas = emptyList()
+        )
+        return listOf(compositeEntry) + benchmarkMetas
+    }
+
+    /**
      * Composite Market Index representing All Hardware Scrap across 30 days
      */
     fun getCompositeMarketIndex(): ScrapTrendSeries {
@@ -378,13 +416,18 @@ object PriceTrendRepository {
         val points = mutableListOf<PriceTrendPoint>()
         for (i in 0 until 30) {
             // Normalized composite index (base 1000)
-            val avgPctChange = allSeries.map {
-                (it.points[i].pricePkr - it.baseline30dPricePkr) / it.baseline30dPricePkr
-            }.average()
+            val pctChanges = allSeries.mapNotNull { s ->
+                val base = s.baseline30dPricePkr
+                val ptPrice = s.points.getOrNull(i)?.pricePkr
+                if (base > 0.0 && ptPrice != null) (ptPrice - base) / base else null
+            }
+            val avgPctChange = if (pctChanges.isNotEmpty()) pctChanges.average() else 0.0
 
             val indexPrice = Math.round((1000.0 * (1.0 + avgPctChange)) * 10.0) / 10.0
-            val prevPrice = if (i == 0) 1000.0 else points[i - 1].pricePkr
-            val delta = Math.round((indexPrice - prevPrice) * 10.0) / 10.0
+            val prevPrice = if (i == 0) indexPrice else points[i - 1].pricePkr
+            val delta = (Math.round((indexPrice - prevPrice) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+            val roundedPct = (Math.round(avgPctChange * 1000.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+            val pctSign = if (roundedPct > 0.0) "+" else ""
 
             points.add(
                 PriceTrendPoint(
@@ -393,7 +436,11 @@ object PriceTrendRepository {
                     pricePkr = indexPrice,
                     changeFromPrevPkr = delta,
                     volumeKg = 500.0,
-                    note = if (i == 29) "Overall Market Index (+${Math.round(avgPctChange * 1000.0) / 10.0}%)" else ""
+                    note = when (i) {
+                        0 -> "Index baseline (1,000 pts)"
+                        29 -> "Overall Market Index ($pctSign$roundedPct%)"
+                        else -> ""
+                    }
                 )
             )
         }
@@ -402,12 +449,14 @@ object PriceTrendRepository {
         val high = prices.maxOrNull() ?: 1000.0
         val low = prices.minOrNull() ?: 1000.0
         val avg = Math.round(prices.average() * 10.0) / 10.0
-        val netChange = prices.last() - prices.first()
-        val netPct = Math.round((netChange / prices.first() * 100.0) * 10.0) / 10.0
+        val netChange = (Math.round((prices.last() - prices.first()) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+        val netPct = if (prices.first() > 0.0) {
+            (Math.round((netChange / prices.first() * 100.0) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+        } else 0.0
 
         return ScrapTrendSeries(
             category = ScrapCategory.ALL,
-            itemId = "trend_composite_all",
+            itemId = COMPOSITE_INDEX_ID,
             itemName = "Hardware Scrap Composite Index (All Categories)",
             itemUrduName = "مجموعی مارکیٹ انڈیکس کباڑ",
             unit = "Index Pts",
@@ -427,16 +476,18 @@ object PriceTrendRepository {
      */
     fun filterSeriesByTimeframe(series: ScrapTrendSeries, timeframe: ChartTimeframe): ScrapTrendSeries {
         val slicedPoints = series.points.takeLast(timeframe.days)
+        if (slicedPoints.isEmpty()) return series
         val prices = slicedPoints.map { it.pricePkr }
         val high = prices.maxOrNull() ?: series.currentPricePkr
         val low = prices.minOrNull() ?: series.baseline30dPricePkr
         val avg = Math.round(prices.average() * 10.0) / 10.0
-        val netChange = prices.last() - prices.first()
-        val netPct = if (prices.first() != 0.0) {
-            Math.round((netChange / prices.first() * 100.0) * 10.0) / 10.0
+        val netChange = (Math.round((prices.last() - prices.first()) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
+        val netPct = if (prices.first() > 0.0) {
+            (Math.round((netChange / prices.first() * 100.0) * 10.0) / 10.0).let { if (it == -0.0) 0.0 else it }
         } else 0.0
 
         return series.copy(
+            currentPricePkr = prices.last(),
             baseline30dPricePkr = prices.first(),
             high30d = high,
             low30d = low,
@@ -448,10 +499,27 @@ object PriceTrendRepository {
     }
 
     /**
+     * Formats a signed PKR delta cleanly (e.g. "+Rs. 200", "-Rs. 200", "Rs. 0").
+     */
+    fun formatSignedPkr(value: Double): String {
+        val rounded = Math.round(value)
+        return when {
+            rounded > 0 -> "+Rs. ${"%,d".format(rounded)}"
+            rounded < 0 -> "-Rs. ${"%,d".format(-rounded)}"
+            else -> "Rs. 0"
+        }
+    }
+
+    /**
      * Shareable WhatsApp Market Trend Report
      */
     fun formatWhatsAppReport(series: ScrapTrendSeries, timeframe: ChartTimeframe = ChartTimeframe.THIRTY_DAYS): String {
-        val trendSign = if (series.isPositive30d) "📈 +" else "📉 "
+        val pctSign = if (series.netChangePercent > 0.0) "+" else ""
+        val trendIcon = when {
+            series.netChangePkr > 0.0 -> "📈 "
+            series.netChangePkr < 0.0 -> "📉 "
+            else -> "⚖️ "
+        }
         val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
         val shopLocation = ScrapRepository.dealerLocation.value.ifBlank { ScrapRepository.DEALER_LOCATION }
         val o1Name = ScrapRepository.dealerOwner1.value.ifBlank { ScrapRepository.DEALER_OWNER_1 }
@@ -465,11 +533,11 @@ object PriceTrendRepository {
             📍 _${shopLocation}_
             📞 $o1Name: $o1Phone | $o2Name: $o2Phone | $o3Name: $o3Phone
             ━━━━━━━━━━━━━━━━━━━
-            *30-DAY PRICE TREND REPORT*
+            *${timeframe.days}-DAY PRICE TREND REPORT*
             📦 *Category:* ${series.category.displayName} (${series.category.urduName})
             🏷️ *Item:* ${series.itemName}
             💰 *Current Rate:* Rs. ${"%,.0f".format(series.currentPricePkr)} / ${series.unit}
-            ${trendSign}${series.netChangePercent}% (${if (series.netChangePkr >= 0) "+" else ""}Rs. ${"%,.0f".format(series.netChangePkr)}) over ${timeframe.label}
+            ${trendIcon}${pctSign}${series.netChangePercent}% (${formatSignedPkr(series.netChangePkr)}) over ${timeframe.label}
             
             🔺 *Period High:* Rs. ${"%,.0f".format(series.high30d)}
             🔻 *Period Low:* Rs. ${"%,.0f".format(series.low30d)}

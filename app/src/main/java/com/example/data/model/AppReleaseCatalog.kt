@@ -27,6 +27,25 @@ object AppReleaseCatalog {
 
     val releases: List<AppChangelogRelease> = listOf(
         AppChangelogRelease(
+            versionCode = 9,
+            versionName = "3.1",
+            releaseDate = "Dec 2026",
+            titleEn = "10 Mandi Pro Features, UI Polish & Release Audit",
+            titleUr = "10 نئے منڈی فیچرز، جدید ڈیزائن اور فائنل آڈٹ",
+            highlightsEn = listOf(
+                "Batch IC Tray Scanner (Photo Picker + on-device OCR), Safe Margin Buy Limit with Earbud Whisper, and Lot Photo Proof Archive per bill",
+                "2-Hour Rate-Lock Deal Tokens (MLK-XXXX), 1-Tap Overdue Udhaar WhatsApp Reminders, and Saved Scrap Bundles for instant re-quotes",
+                "Admin Audit Log with 1-Tap Undo Last Batch Update, Morning Mandi Opening Broadcast Poster, Full JSON Backup/Restore, and Daily Cash Drawer Closing Summary",
+                "UI & Audit Polish: Centralized theme colors across dark/light mode, AutoMirrored icons, cleaner Khata/RateCard spacing, and 48dp accessible touch targets"
+            ),
+            highlightsUr = listOf(
+                "ٹرے فوٹو سے بیچ آئی سی اسکینر، خفیہ سیف بائے لِمٹ (ایئربڈز وائس کے ساتھ) اور ہر بل کے ساتھ تصویری ثبوت محفوظ کریں",
+                "2 گھنٹے ریٹ لاک ٹوکن، بقایا ادھار کی 1-ٹیپ واٹس ایپ یاد دہانی اور محفوظ اسکریپ بنڈلز",
+                "ایڈمن آڈٹ لاگ و 1-ٹیپ اَنڈو، صبح منڈی پوسٹر، مکمل JSON بیک اپ/ریسٹور اور روزانہ کیش ڈراور رپورٹ",
+                "ڈارک اور لائٹ موڈ کے بہتر رنگ، آٹو مرر آئیکنز، صاف کھاتہ و ریٹ کارڈ ڈیزائن اور مکمل سیکیورٹی آڈٹ"
+            )
+        ),
+        AppChangelogRelease(
             versionCode = 8,
             versionName = "3.0",
             releaseDate = "Dec 2026",

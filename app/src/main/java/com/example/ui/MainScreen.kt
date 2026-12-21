@@ -48,12 +48,14 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -65,8 +67,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,21 +120,20 @@ fun MainScreen(
     viewModel: ScrapViewModel,
     modifier: Modifier = Modifier
 ) {
-    val currentTab by viewModel.currentTab.collectAsState()
-    val lotItems by viewModel.lotItems.collectAsState()
-    val trendSelectedCategory by viewModel.trendSelectedCategory.collectAsState()
-    val isAdminMode by viewModel.isAdminMode.collectAsState()
-    val isUrdu by viewModel.isUrdu.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val showSettingsSheet by viewModel.showSettingsSheet.collectAsState()
-    val showAdminAuthDialog by viewModel.showAdminAuthDialog.collectAsState()
-    val showChangelogDialog by viewModel.showChangelogDialog.collectAsState()
-    val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsState()
-    val showRemoteUpdateDialog by viewModel.showRemoteUpdateDialog.collectAsState()
-    val isRecheckingRemoteUpdate by viewModel.isRecheckingRemoteUpdate.collectAsState()
-    val isPosFocusMode by viewModel.isPosFocusMode.collectAsState()
-    val isInAppFloatingBubbleEnabled by viewModel.isInAppFloatingBubbleEnabled.collectAsState()
-    val customerAnalytics by viewModel.customerAnalytics.collectAsState()
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val lotItems by viewModel.lotItems.collectAsStateWithLifecycle()
+    val trendSelectedCategory by viewModel.trendSelectedCategory.collectAsStateWithLifecycle()
+    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val showAdminAuthDialog by viewModel.showAdminAuthDialog.collectAsStateWithLifecycle()
+    val showChangelogDialog by viewModel.showChangelogDialog.collectAsStateWithLifecycle()
+    val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsStateWithLifecycle()
+    val showRemoteUpdateDialog by viewModel.showRemoteUpdateDialog.collectAsStateWithLifecycle()
+    val isRecheckingRemoteUpdate by viewModel.isRecheckingRemoteUpdate.collectAsStateWithLifecycle()
+    val isPosFocusMode by viewModel.isPosFocusMode.collectAsStateWithLifecycle()
+    val isInAppFloatingBubbleEnabled by viewModel.isInAppFloatingBubbleEnabled.collectAsStateWithLifecycle()
     val hideNavForPosFocus = currentTab == AppTab.CALCULATOR && isPosFocusMode
 
     val context = LocalContext.current
@@ -227,30 +228,33 @@ fun MainScreen(
             bottomBar = {
                 if (!isExpandedWidth && !hideNavForPosFocus) {
                     Surface(
-                color = if (isDarkMode) Color(0xFF0F172A) else Color.White,
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(BorderStroke(1.dp, if (isDarkMode) Color(0xFF1E293B) else Color(0xFFE2E8F0)))
+                color = if (isDarkMode) Color(0xFF0C1219) else Color.White,
+                shadowElevation = if (isDarkMode) 12.dp else 8.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .height(64.dp)
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 1. Scrap Rates Tab
-                    BottomNavItem(
-                        title = if (isUrdu) "ریٹس" else "Rates",
-                        icon = Icons.AutoMirrored.Filled.TrendingUp,
-                        isSelected = currentTab == AppTab.RATES,
-                        isDarkMode = isDarkMode,
-                        onClick = { viewModel.setTab(AppTab.RATES) },
-                        tag = "nav_rates"
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = if (isDarkMode) Color(0xFF1E293B) else Color(0xFFE2E8F0)
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .height(64.dp)
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 1. Scrap Rates Tab
+                        BottomNavItem(
+                            title = if (isUrdu) "ریٹس" else "Rates",
+                            icon = Icons.Default.CurrencyExchange,
+                            isSelected = currentTab == AppTab.RATES,
+                            isDarkMode = isDarkMode,
+                            onClick = { viewModel.setTab(AppTab.RATES) },
+                            tag = "nav_rates"
+                        )
 
                     // 2. 30D Price Trends Tab
                     BottomNavItem(
@@ -298,8 +302,13 @@ fun MainScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF10B981), Color(0xFF059669))
+                                            listOf(Color(0xFF10B981), Color(0xFF047857))
                                         )
+                                    )
+                                    .border(
+                                        width = if (isCalcSelected) 2.dp else 1.dp,
+                                        color = Color.White.copy(alpha = if (isCalcSelected) 0.9f else 0.45f),
+                                        shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -351,8 +360,9 @@ fun MainScreen(
                         tag = "nav_ic_checker"
                     )
 
-                    // 5. Malik IC or Admin Tab
+                    // 5. Malik IC or Admin Tab (scoped badge collection prevents whole-Scaffold recompositions)
                     if (isAdminMode) {
+                        val analytics by viewModel.customerAnalytics.collectAsStateWithLifecycle()
                         BottomNavItem(
                             title = if (isUrdu) "ایڈمن" else "Admin",
                             icon = Icons.Default.AdminPanelSettings,
@@ -360,7 +370,7 @@ fun MainScreen(
                             isDarkMode = isDarkMode,
                             onClick = { viewModel.setTab(AppTab.ADMIN_PANEL) },
                             tag = "nav_admin_customization",
-                            badgeCount = customerAnalytics.onlineUsersNow
+                            badgeCount = analytics.onlineUsersNow
                         )
                     } else {
                         BottomNavItem(
@@ -372,8 +382,9 @@ fun MainScreen(
                             tag = "nav_malik_ic"
                         )
                     }
-                }
                     }
+                }
+            }
                 }
             },
             modifier = Modifier.fillMaxSize()
@@ -393,7 +404,7 @@ fun MainScreen(
                         NavigationRailItem(
                             selected = currentTab == AppTab.RATES,
                             onClick = { viewModel.setTab(AppTab.RATES) },
-                            icon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = "Rates") },
+                            icon = { Icon(Icons.Default.CurrencyExchange, contentDescription = "Rates") },
                             label = { Text(if (isUrdu) "ریٹس" else "Rates", fontSize = 10.sp) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = EmeraldPrimary,
@@ -451,19 +462,20 @@ fun MainScreen(
                             modifier = Modifier.testTag("nav_ic_checker")
                         )
                         if (isAdminMode) {
+                            val railAnalytics by viewModel.customerAnalytics.collectAsStateWithLifecycle()
                             NavigationRailItem(
                                 selected = currentTab == AppTab.ADMIN_PANEL,
                                 onClick = { viewModel.setTab(AppTab.ADMIN_PANEL) },
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            if (customerAnalytics.onlineUsersNow > 0) {
+                                            if (railAnalytics.onlineUsersNow > 0) {
                                                 Badge(
                                                     containerColor = EmeraldPrimary,
                                                     contentColor = Color.White
                                                 ) {
                                                     Text(
-                                                        text = customerAnalytics.onlineUsersNow.toString(),
+                                                        text = railAnalytics.onlineUsersNow.toString(),
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -736,9 +748,10 @@ private fun BottomNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag(tag)
     ) {
         Box(

@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PriceTrendPoint
@@ -53,6 +55,30 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.RateDownRed
 import com.example.ui.theme.RateUpGreen
+import kotlin.math.roundToInt
+
+private fun formatAxisPrice(value: Double): String {
+    return when {
+        value >= 100_000.0 -> {
+            val k = value / 1000.0
+            if (k % 1.0 == 0.0) "${k.roundToInt()}k" else "${"%.1f".format(k)}k"
+        }
+        value >= 10_000.0 -> {
+            val k = value / 1000.0
+            "${"%.1f".format(k)}k"
+        }
+        else -> "%,.0f".format(value)
+    }
+}
+
+private fun formatSignedDeltaPkr(value: Double): String {
+    val rounded = value.roundToInt()
+    return when {
+        rounded > 0 -> "+${"%,d".format(rounded)} PKR"
+        rounded < 0 -> "-${"%,d".format(-rounded)} PKR"
+        else -> "0 PKR"
+    }
+}
 
 /**
  * High-end interactive Recharts-style Area & Spline Price Chart for Compose.
@@ -88,12 +114,14 @@ fun RechartsPriceChart(
     }
 
     var selectedIndex by remember(points) { mutableStateOf<Int?>(points.lastIndex) }
-    val activePoint = selectedIndex?.let { points.getOrNull(it) } ?: points.last()
+    val safeSelectedIdx = (selectedIndex ?: points.lastIndex).coerceIn(0, points.lastIndex)
+    val activePoint = points[safeSelectedIdx]
+    val dotCoreColor = MaterialTheme.colorScheme.surface
 
     val prices = points.map { it.pricePkr }
     val rawMin = prices.minOrNull() ?: 0.0
     val rawMax = prices.maxOrNull() ?: 100.0
-    val paddingSpan = ((rawMax - rawMin) * 0.12).coerceAtLeast(10.0)
+    val paddingSpan = ((rawMax - rawMin) * 0.14).coerceAtLeast(10.0)
     val chartMin = (rawMin - paddingSpan).coerceAtLeast(0.0)
     val chartMax = rawMax + paddingSpan
     val priceRange = (chartMax - chartMin).coerceAtLeast(1.0)
@@ -125,6 +153,8 @@ fun RechartsPriceChart(
             // Interactive Scrubber Header / Tooltip HUD
             ActivePointTooltipHud(
                 activePoint = activePoint,
+                activeDayPosition = safeSelectedIdx + 1,
+                totalDays = points.size,
                 unit = unit,
                 lineColor = lineColor
             )
@@ -137,19 +167,24 @@ fun RechartsPriceChart(
                     .fillMaxWidth()
                     .height(210.dp)
             ) {
-                // Y-Axis Price Scale Labels (Left side)
+                // Y-Axis Price Scale Labels — vertically aligned with Canvas grid padding
                 Column(
                     modifier = Modifier
+                        .width(52.dp)
                         .fillMaxHeight()
-                        .padding(end = 4.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .padding(top = 6.dp, bottom = 14.dp, end = 6.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.End
                 ) {
                     gridLevels.forEach { priceVal ->
                         Text(
-                            text = "Rs.${"%,.0f".format(priceVal)}",
-                            fontSize = 9.sp,
+                            text = formatAxisPrice(priceVal),
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -158,14 +193,14 @@ fun RechartsPriceChart(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 58.dp, end = 12.dp, top = 8.dp, bottom = 20.dp)
+                        .padding(start = 56.dp, end = 12.dp, top = 12.dp, bottom = 20.dp)
                         .testTag("recharts_canvas")
                         .pointerInput(points) {
                             detectTapGestures { offset ->
                                 val count = points.size
-                                if (count > 1) {
+                                if (count > 1 && size.width > 0) {
                                     val stepX = size.width / (count - 1).toFloat()
-                                    val idx = (offset.x / stepX).toInt().coerceIn(0, count - 1)
+                                    val idx = (offset.x / stepX).roundToInt().coerceIn(0, count - 1)
                                     selectedIndex = idx
                                 }
                             }
@@ -174,17 +209,18 @@ fun RechartsPriceChart(
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     val count = points.size
-                                    if (count > 1) {
+                                    if (count > 1 && size.width > 0) {
                                         val stepX = size.width / (count - 1).toFloat()
-                                        val idx = (offset.x / stepX).toInt().coerceIn(0, count - 1)
+                                        val idx = (offset.x / stepX).roundToInt().coerceIn(0, count - 1)
                                         selectedIndex = idx
                                     }
                                 },
                                 onDrag = { change, _ ->
                                     val count = points.size
-                                    if (count > 1) {
+                                    if (count > 1 && size.width > 0) {
+                                        change.consume()
                                         val stepX = size.width / (count - 1).toFloat()
-                                        val idx = (change.position.x / stepX).toInt().coerceIn(0, count - 1)
+                                        val idx = (change.position.x / stepX).roundToInt().coerceIn(0, count - 1)
                                         selectedIndex = idx
                                     }
                                 }
@@ -194,7 +230,7 @@ fun RechartsPriceChart(
                     val width = size.width
                     val height = size.height
                     val count = points.size
-                    if (count < 2) return@Canvas
+                    if (count < 2 || width <= 0f || height <= 0f) return@Canvas
 
                     val stepX = width / (count - 1).toFloat()
 
@@ -277,14 +313,14 @@ fun RechartsPriceChart(
                             center = coords[maxIdx]
                         )
                         drawCircle(
-                            color = Color.Black,
+                            color = dotCoreColor,
                             radius = 2.dp.toPx(),
                             center = coords[maxIdx]
                         )
                     }
                     if (minIdx in coords.indices && minIdx != maxIdx) {
                         drawCircle(
-                            color = lineColor.copy(alpha = 0.5f),
+                            color = lineColor.copy(alpha = 0.55f),
                             radius = 4.dp.toPx(),
                             center = coords[minIdx],
                             style = Stroke(width = 1.5.dp.toPx())
@@ -292,40 +328,38 @@ fun RechartsPriceChart(
                     }
 
                     // 6. Draw Active Touch Scrubber Cursor & Target Dot
-                    selectedIndex?.let { idx ->
-                        if (idx in coords.indices) {
-                            val activeCoord = coords[idx]
+                    if (safeSelectedIdx in coords.indices) {
+                        val activeCoord = coords[safeSelectedIdx]
 
-                            // Vertical Scrubber Dashed Line
-                            drawLine(
-                                color = lineColor.copy(alpha = 0.85f),
-                                start = Offset(activeCoord.x, 0f),
-                                end = Offset(activeCoord.x, height),
-                                strokeWidth = 1.5.dp.toPx(),
-                                pathEffect = dashEffect
-                            )
+                        // Vertical Scrubber Dashed Line
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.85f),
+                            start = Offset(activeCoord.x, 0f),
+                            end = Offset(activeCoord.x, height),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = dashEffect
+                        )
 
-                            // Outer Pulse Halo
-                            drawCircle(
-                                color = lineColor.copy(alpha = 0.22f),
-                                radius = 10.dp.toPx(),
-                                center = activeCoord
-                            )
+                        // Outer Pulse Halo
+                        drawCircle(
+                            color = lineColor.copy(alpha = 0.22f),
+                            radius = 10.dp.toPx(),
+                            center = activeCoord
+                        )
 
-                            // Inner Glow Ring
-                            drawCircle(
-                                color = lineColor,
-                                radius = 5.5.dp.toPx(),
-                                center = activeCoord
-                            )
+                        // Inner Glow Ring
+                        drawCircle(
+                            color = lineColor,
+                            radius = 5.5.dp.toPx(),
+                            center = activeCoord
+                        )
 
-                            // Center Black Core
-                            drawCircle(
-                                color = Color.Black,
-                                radius = 2.5.dp.toPx(),
-                                center = activeCoord
-                            )
-                        }
+                        // Center Surface Core (matches both light & dark themes)
+                        drawCircle(
+                            color = dotCoreColor,
+                            radius = 2.5.dp.toPx(),
+                            center = activeCoord
+                        )
                     }
                 }
             }
@@ -334,7 +368,7 @@ fun RechartsPriceChart(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 58.dp, end = 12.dp, top = 4.dp),
+                    .padding(start = 56.dp, end = 12.dp, top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 if (points.isNotEmpty()) {
@@ -343,7 +377,7 @@ fun RechartsPriceChart(
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (points.size >= 10) {
+                    if (points.size >= 3) {
                         val midIdx = points.size / 2
                         Text(
                             text = points[midIdx].dateStr,
@@ -399,6 +433,8 @@ fun RechartsPriceChart(
 @Composable
 private fun ActivePointTooltipHud(
     activePoint: PriceTrendPoint,
+    activeDayPosition: Int,
+    totalDays: Int,
     unit: String,
     lineColor: Color
 ) {
@@ -421,7 +457,7 @@ private fun ActivePointTooltipHud(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -431,10 +467,12 @@ private fun ActivePointTooltipHud(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${activePoint.dateStr} (Day ${activePoint.day} of 30)",
+                        text = "${activePoint.dateStr} (Day $activeDayPosition of $totalDays)",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
@@ -447,21 +485,31 @@ private fun ActivePointTooltipHud(
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                // Daily Delta Badge (Solid White for up, Outlined for down/neutral)
-                val isPositive = activePoint.changeFromPrevPkr > 0
-                val deltaSign = if (activePoint.changeFromPrevPkr > 0) "+" else ""
+                val roundedDelta = activePoint.changeFromPrevPkr.roundToInt()
+                val badgeBg = when {
+                    roundedDelta > 0 -> RateUpGreen.copy(alpha = 0.16f)
+                    roundedDelta < 0 -> RateDownRed.copy(alpha = 0.14f)
+                    else -> MaterialTheme.colorScheme.surface
+                }
+                val badgeBorder = when {
+                    roundedDelta > 0 -> RateUpGreen.copy(alpha = 0.55f)
+                    roundedDelta < 0 -> RateDownRed.copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.outline
+                }
+                val badgeText = when {
+                    roundedDelta > 0 -> RateUpGreen
+                    roundedDelta < 0 -> RateDownRed
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
 
                 Surface(
-                    color = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    color = badgeBg,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
+                    border = androidx.compose.foundation.BorderStroke(1.dp, badgeBorder)
                 ) {
                     Text(
-                        text = "$deltaSign${"%,.0f".format(activePoint.changeFromPrevPkr)} PKR",
-                        color = if (isPositive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        text = formatSignedDeltaPkr(activePoint.changeFromPrevPkr),
+                        color = badgeText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

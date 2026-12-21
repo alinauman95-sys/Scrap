@@ -24,8 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,12 +61,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Customer
 import com.example.data.model.CustomerItemRateRecord
+import com.example.data.model.DecodedIcChip
 import com.example.data.model.ScrapLotItem
 import com.example.data.model.ScrapRateItem
+import com.example.data.repository.IcDecoderEngine
 import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GlassCardBg
 import com.example.ui.theme.GlassCardBorder
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NeonMint
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RateDownRed
@@ -86,6 +92,10 @@ fun QuickBillSearchCard(
     onAddRateItem: (ScrapRateItem) -> Unit,
     onAddRememberedCustomItem: (CustomerItemRateRecord) -> Unit,
     onAddCustomFromQuery: (String) -> Unit = {},
+    icCatalog: List<DecodedIcChip> = emptyList(),
+    onAddDecodedIc: (DecodedIcChip) -> Unit = {},
+    onOpenIcCamera: () -> Unit = {},
+    isUrdu: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val rememberedMap = remember(rememberedItems) {
@@ -115,6 +125,46 @@ fun QuickBillSearchCard(
                 it.itemName.lowercase(Locale.ROOT).contains(clean) &&
                     normalizePosKey(it.itemName) !in catalogKeys
             }.take(4)
+        }
+    }
+
+    val matchingDecodedIcs = remember(query, icCatalog) {
+        val raw = query.trim()
+        val compact = raw.uppercase(Locale.ROOT).replace(" ", "")
+        if (compact.length < 3) {
+            emptyList()
+        } else {
+            val lower = raw.lowercase(Locale.ROOT)
+            val results = LinkedHashMap<String, DecodedIcChip>()
+
+            // Instant exact / heuristic decode (handles laser aliases & unknown JEDEC codes too)
+            val exactDecoded = runCatching {
+                IcDecoderEngine.applyLiveRates(IcDecoderEngine.decode(compact))
+            }.getOrNull()
+            if (exactDecoded != null &&
+                exactDecoded.partNumber.isNotBlank() &&
+                !IcDecoderEngine.isUnverifiedChip(exactDecoded)
+            ) {
+                results[exactDecoded.partNumber.uppercase(Locale.ROOT)] = exactDecoded
+            }
+
+            // Fast catalog substring match (part number, capacity, brand, or CXDB8 alias)
+            val cxdbAlias = if (lower.startsWith("cxdb8")) "cxdbb" + lower.removePrefix("cxdb8") else null
+            for (chip in icCatalog) {
+                if (results.size >= 5) break
+                val key = chip.partNumber.uppercase(Locale.ROOT)
+                if (key in results) continue
+                val matches = chip.partNumber.contains(lower, ignoreCase = true) ||
+                    chip.manufacturer.contains(lower, ignoreCase = true) ||
+                    chip.romCapacity.contains(lower, ignoreCase = true) ||
+                    chip.ramCapacity.contains(lower, ignoreCase = true) ||
+                    chip.chipType.contains(lower, ignoreCase = true) ||
+                    (cxdbAlias != null && chip.partNumber.contains(cxdbAlias, ignoreCase = true))
+                if (matches) {
+                    results[key] = chip
+                }
+            }
+            results.values.toList()
         }
     }
 
@@ -183,8 +233,11 @@ fun QuickBillSearchCard(
                 onValueChange = onQueryChange,
                 placeholder = {
                     Text(
-                        text = "Search board, IC, RAM, copper to 1-tap add...",
-                        fontSize = 12.sp
+                        text = if (isUrdu) "بورڈ، آئی سی (KMQE, KM8V) یا کاپر تلاش کریں..."
+                        else "Search board, IC (KMQE, KM8V), copper...",
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 leadingIcon = {
@@ -196,17 +249,39 @@ fun QuickBillSearchCard(
                     )
                 },
                 trailingIcon = {
-                    if (query.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onQueryChange("") },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = PureWhite.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                         IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                            onClick = onOpenIcCamera,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("pos_quick_scan_ic_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
-                                tint = PureWhite.copy(alpha = 0.6f),
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Surface(
+                                color = EmeraldPrimary.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(1.dp, NeonMint.copy(alpha = 0.65f)),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CameraAlt,
+                                    contentDescription = if (isUrdu) "کیمرہ سے آئی سی اسکین کریں" else "Scan IC with Camera",
+                                    tint = NeonMint,
+                                    modifier = Modifier.padding(7.dp)
+                                )
+                            }
                         }
                     }
                 },
@@ -279,9 +354,10 @@ fun QuickBillSearchCard(
             if (query.isNotBlank()) {
                 val trimmedQuery = query.trim()
                 val hasExactMatch = matchingRates.any { it.name.equals(trimmedQuery, ignoreCase = true) } ||
-                    matchingCustomRemembered.any { it.itemName.equals(trimmedQuery, ignoreCase = true) }
+                    matchingCustomRemembered.any { it.itemName.equals(trimmedQuery, ignoreCase = true) } ||
+                    matchingDecodedIcs.any { it.partNumber.equals(trimmedQuery, ignoreCase = true) }
 
-                if (matchingRates.isEmpty() && matchingCustomRemembered.isEmpty()) {
+                if (matchingRates.isEmpty() && matchingCustomRemembered.isEmpty() && matchingDecodedIcs.isEmpty()) {
                     Surface(
                         color = NeonMint.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(10.dp),
@@ -323,6 +399,143 @@ fun QuickBillSearchCard(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        // Verified IC Decoder Matches (1-tap straight into bill!)
+                        if (matchingDecodedIcs.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Memory,
+                                    contentDescription = null,
+                                    tint = CyberCyan,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (isUrdu) "آئی سی ڈیکوڈر (${matchingDecodedIcs.size}) — 1 ٹیپ بل میں شامل"
+                                    else "IC Decoder (${matchingDecodedIcs.size}) — Tap to add to bill",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CyberCyan
+                                )
+                            }
+                            matchingDecodedIcs.forEachIndexed { idx, chip ->
+                                val capLabel = IcDecoderEngine.getDisplayCapacityLabel(chip)
+                                val isDiscreteRam = IcDecoderEngine.isDiscreteRamChip(chip)
+                                val isUfs = !isDiscreteRam && chip.chipType.contains("UFS", ignoreCase = true)
+                                val rememberedIc = rememberedMap[normalizePosKey("IC: ${chip.partNumber} ($capLabel)")]
+                                val effectivePrice = if (autoApplyLastRate && rememberedIc != null) {
+                                    rememberedIc.lastRatePkr
+                                } else {
+                                    chip.scrapValuePkr
+                                }
+                                val accentColor = when {
+                                    isDiscreteRam -> PureWhite.copy(alpha = 0.5f)
+                                    isUfs -> CyberCyan
+                                    else -> NeonMint
+                                }
+
+                                Surface(
+                                    color = accentColor.copy(alpha = 0.11f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !isDiscreteRam && effectivePrice > 0.0) {
+                                            onAddDecodedIc(chip)
+                                        }
+                                        .testTag(
+                                            if (idx == 0) "pos_quick_ic_exact_match"
+                                            else "pos_quick_ic_add_${chip.partNumber.lowercase(Locale.ROOT)}"
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = chip.partNumber,
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = PureWhite,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Surface(
+                                                    color = accentColor.copy(alpha = 0.22f),
+                                                    shape = RoundedCornerShape(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = capLabel,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = accentColor,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = buildString {
+                                                    append("${chip.manufacturer} • ${chip.chipType}")
+                                                    if (isDiscreteRam) append(" • RAM Only")
+                                                    else if (rememberedIc != null) append(" • 📌 Last Rs. ${rememberedIc.lastRatePkr.toInt()}")
+                                                },
+                                                fontSize = 10.sp,
+                                                color = PureWhite.copy(alpha = 0.72f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            color = if (isDiscreteRam || effectivePrice <= 0.0) {
+                                                PureWhite.copy(alpha = 0.08f)
+                                            } else {
+                                                accentColor.copy(alpha = 0.22f)
+                                            },
+                                            shape = RoundedCornerShape(6.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isDiscreteRam || effectivePrice <= 0.0) {
+                                                    PureWhite.copy(alpha = 0.2f)
+                                                } else {
+                                                    accentColor.copy(alpha = 0.65f)
+                                                }
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (isDiscreteRam || effectivePrice <= 0.0) {
+                                                    "RAM Rs. 0"
+                                                } else {
+                                                    "+ Rs. ${effectivePrice.toInt()}"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = if (isDiscreteRam || effectivePrice <= 0.0) {
+                                                    PureWhite.copy(alpha = 0.65f)
+                                                } else {
+                                                    accentColor
+                                                },
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         matchingCustomRemembered.forEach { rec ->
                             Surface(
                                 color = CyberCyan.copy(alpha = 0.12f),
@@ -791,7 +1004,7 @@ fun KhataBakayaSummaryBanner(
                         color = PureWhite.copy(alpha = 0.8f)
                     )
                     Text(
-                        text = "Rs. ${totalBakayaUdhaarPkr.toInt()} PKR",
+                        text = "Rs. ${java.text.NumberFormat.getNumberInstance(java.util.Locale.US).format(kotlin.math.round(totalBakayaUdhaarPkr).toLong())} PKR",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Black,
                         color = if (totalBakayaUdhaarPkr > 0) RateDownRed else NeonMint,
@@ -814,7 +1027,9 @@ fun KhataBakayaSummaryBanner(
                     selected = !onlyUdhaarFilter,
                     onClick = { onToggleUdhaarFilter(false) },
                     label = { Text("All ($totalCustomers)", fontSize = 11.sp) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                 )
                 FilterChip(
                     selected = onlyUdhaarFilter,
@@ -826,6 +1041,7 @@ fun KhataBakayaSummaryBanner(
                     ),
                     modifier = Modifier
                         .weight(1.3f)
+                        .heightIn(min = 48.dp)
                         .testTag("khata_filter_udhaar_chip")
                 )
             }

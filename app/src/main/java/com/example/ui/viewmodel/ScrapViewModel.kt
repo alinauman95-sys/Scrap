@@ -43,15 +43,24 @@ import com.example.util.QuickBubbleNotifier
 import com.example.util.RateAlertNotifier
 import com.example.widget.QuickIcWidgetProvider
 import com.example.worker.RateSyncWorkScheduler
+import com.example.data.repository.AdminAuditEntry
 import com.example.data.repository.AdminUserDoc
+import com.example.data.repository.BatchRateSnapshot
+import com.example.data.repository.BundleLineItem
+import com.example.data.repository.CashDrawerEntry
 import com.example.data.repository.CustomerAnalyticsManager
+import com.example.data.repository.DailyCashSummary
 import com.example.data.repository.FirestoreDailyRatesRepository
 import com.example.data.repository.FirestoreIcRepository
 import com.example.data.repository.FirestoreRateSyncManager
 import com.example.data.repository.IcDecoderEngine
 import com.example.data.repository.IcFirestoreSearchResult
+import com.example.data.repository.MandiUpgradesStore
 import com.example.data.repository.MarketSignalEngine
+import com.example.data.repository.OverdueUdhaarEntry
 import com.example.data.repository.PreferencesManager
+import com.example.data.repository.RateLockToken
+import com.example.data.repository.SavedScrapBundle
 import com.example.data.repository.ScrapRepository
 import com.example.data.repository.UserDataRepository
 import com.google.firebase.Firebase
@@ -930,10 +939,14 @@ class ScrapViewModel : ViewModel() {
         val cleanName = device.customerName.trim()
         return _customers.value.firstOrNull { existing ->
             val existingPhoneKey = normalizePhoneKey(existing.phone)
-            (devicePhoneKey.length >= 7 && existingPhoneKey == devicePhoneKey) ||
-                (cleanName.isNotBlank() &&
+            val bothHaveValidPhones = devicePhoneKey.length >= 7 && existingPhoneKey.length >= 7
+            if (bothHaveValidPhones) {
+                existingPhoneKey == devicePhoneKey
+            } else {
+                cleanName.isNotBlank() &&
                     (existing.name.equals(cleanName, ignoreCase = true) ||
-                        existing.shopName.equals(cleanName, ignoreCase = true)))
+                        existing.shopName.equals(cleanName, ignoreCase = true))
+            }
         }
     }
 
@@ -1226,6 +1239,51 @@ class ScrapViewModel : ViewModel() {
     @androidx.annotation.VisibleForTesting
     internal fun setAdminModeForTest(enabled: Boolean) {
         _isAdminMode.value = enabled
+        if (!enabled) {
+            _isStealthModeEnabled.value = false
+        }
+    }
+
+    // Admin-Only Gahak-Proof Stealth Customer Mode (100% offline, never persisted for non-admins)
+    private val _isStealthModeEnabled = MutableStateFlow(false)
+    val isStealthModeEnabled: StateFlow<Boolean> = _isStealthModeEnabled.asStateFlow()
+
+    private val _stealthMarginPercent = MutableStateFlow(12.0)
+    val stealthMarginPercent: StateFlow<Double> = _stealthMarginPercent.asStateFlow()
+
+    fun setStealthModeEnabled(enabled: Boolean, context: Context? = appContextRef) {
+        if (!_isAdminMode.value) {
+            _isStealthModeEnabled.value = false
+            return
+        }
+        _isStealthModeEnabled.value = enabled
+        context?.let { PreferencesManager.setStealthModeEnabled(it.applicationContext, enabled) }
+    }
+
+    fun setStealthMarginPercent(percent: Double, context: Context? = appContextRef) {
+        if (!_isAdminMode.value) return
+        val clean = com.example.util.AdminMandiToolsEngine.sanitizeMarginPercent(percent)
+        _stealthMarginPercent.value = clean
+        context?.let { PreferencesManager.setStealthMarginPercent(it.applicationContext, clean) }
+    }
+
+    fun getEffectiveDisplayPrice(realPricePkr: Double): Double {
+        return if (_isAdminMode.value && _isStealthModeEnabled.value) {
+            com.example.util.AdminMandiToolsEngine.applyStealthBuyPrice(realPricePkr, _stealthMarginPercent.value)
+        } else {
+            realPricePkr
+        }
+    }
+
+    fun addLaptopBundleToLot(items: List<ScrapLotItem>) {
+        if (!_isAdminMode.value || items.isEmpty()) return
+        val current = _lotItems.value.toMutableList()
+        items.forEach { entry ->
+            if (entry.quantity > 0.0 && entry.unitPricePkr > 0.0) {
+                current.add(entry.copy(id = UUID.randomUUID().toString()))
+            }
+        }
+        _lotItems.value = current
     }
 
     private val _showAdminAuthDialog = MutableStateFlow(false)
@@ -1268,6 +1326,7 @@ class ScrapViewModel : ViewModel() {
             val hadSignedInUser = activeCloudUid != null || _isAdminMode.value
             _isVerifyingAdmin.value = false
             _isAdminMode.value = false
+            _isStealthModeEnabled.value = false
             FirestoreRateSyncManager.setAdminVerified(false)
             _adminAuthError.value = null
             PreferencesManager.clearSensitiveLedgerCache(appContext)
@@ -1294,6 +1353,7 @@ class ScrapViewModel : ViewModel() {
                 _isVerifyingAdmin.value = false
                 if (isAuthorized) {
                     _isAdminMode.value = true
+                    _isStealthModeEnabled.value = PreferencesManager.isStealthModeEnabled(appContext)
                     FirestoreRateSyncManager.setAdminVerified(true)
                     _adminAuthError.value = null
                     _showAdminAuthDialog.value = false
@@ -1304,6 +1364,7 @@ class ScrapViewModel : ViewModel() {
                     action?.invoke()
                 } else {
                     _isAdminMode.value = false
+                    _isStealthModeEnabled.value = false
                     FirestoreRateSyncManager.setAdminVerified(false)
                     PreferencesManager.clearSensitiveLedgerCache(appContext)
                     stopCloudSync(clearState = false)
@@ -1336,24 +1397,9 @@ class ScrapViewModel : ViewModel() {
     fun loadLocalPreferences(context: Context) {
         val appContext = context.applicationContext ?: context
         appContextRef = appContext
+        // Apply local prefs immediately so the first frame renders without waiting for cloud/notification setup
         runCatching { ScrapRepository.initLocal(appContext) }
             .onFailure { android.util.Log.e("ScrapViewModel", "initLocal failed", it) }
-        // Public read-only live rate & IC catalog listeners for customers
-        runCatching { ScrapRepository.initCloudSync(appContext) }
-            .onFailure { android.util.Log.e("ScrapViewModel", "initCloudSync failed", it) }
-        runCatching { FirestoreDailyRatesRepository.init(appContext) }
-            .onFailure { android.util.Log.e("ScrapViewModel", "Daily rates init failed", it) }
-
-        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
-            try {
-                IcDecoderEngine.initFromAssets(appContext)
-                IcDecoderEngine.warmUpCache()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                android.util.Log.e("ScrapViewModel", "IC decoder warmup failed", t)
-            }
-        }
 
         val savedLang = PreferencesManager.getAppLanguage(appContext)
         val initialLang = if (savedLang == "ur") AppLanguage.URDU else AppLanguage.ENGLISH
@@ -1386,16 +1432,44 @@ class ScrapViewModel : ViewModel() {
             }
         }
         _isDarkMode.value = PreferencesManager.isDarkMode(appContext)
-
-        runCatching { RateAlertNotifier.ensureChannel(appContext) }
-        if (_isQuickBubbleNotifEnabled.value) {
-            runCatching { QuickBubbleNotifier.showQuickBubble(appContext, _isUrdu.value) }
+        _stealthMarginPercent.value = PreferencesManager.getStealthMarginPercent(appContext)
+        _isStealthModeEnabled.value = if (_isAdminMode.value) {
+            PreferencesManager.isStealthModeEnabled(appContext)
+        } else {
+            false
         }
+
+        val quickBubbleEnabled = _isQuickBubbleNotifEnabled.value
+        val isUrduNow = _isUrdu.value
+        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
+            runCatching { ScrapRepository.initCloudSync(appContext) }
+                .onFailure { android.util.Log.e("ScrapViewModel", "initCloudSync failed", it) }
+            runCatching { FirestoreDailyRatesRepository.init(appContext) }
+                .onFailure { android.util.Log.e("ScrapViewModel", "Daily rates init failed", it) }
+            runCatching { RateAlertNotifier.ensureChannel(appContext) }
+            if (quickBubbleEnabled) {
+                runCatching { QuickBubbleNotifier.showQuickBubble(appContext, isUrduNow) }
+            }
+            try {
+                IcDecoderEngine.initFromAssets(appContext)
+                IcDecoderEngine.warmUpCache()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.e("ScrapViewModel", "IC decoder warmup failed", t)
+            }
+        }
+
         _savedQuotes.value = runCatching { PreferencesManager.loadSavedQuotes(appContext) }.getOrDefault(emptyList())
         _autoApplyCustomerLastRate.value = runCatching { PreferencesManager.isAutoApplyCustomerLastRate(appContext) }.getOrDefault(true)
         runCatching { recomputePersonalLoyalty(appContext) }
         _rateAlerts.value = runCatching { PreferencesManager.loadRateAlerts(appContext) }.getOrDefault(emptyList())
         runCatching { evaluatePriceAlerts(appContext) }
+        _auditLog.value = runCatching { MandiUpgradesStore.loadAuditLog(appContext) }.getOrDefault(emptyList())
+        _lastBatchSnapshot.value = runCatching { MandiUpgradesStore.loadLastBatchSnapshot(appContext) }.getOrNull()
+        _savedBundles.value = runCatching { MandiUpgradesStore.loadSavedBundles(appContext) }.getOrDefault(emptyList())
+        _cashDrawerEntries.value = runCatching { MandiUpgradesStore.loadCashDrawerEntries(appContext) }.getOrDefault(emptyList())
+        _activeRateLocks.value = runCatching { MandiUpgradesStore.loadRateLocks(appContext) }.getOrDefault(emptyList())
 
         val lastSeenVersionCode = PreferencesManager.getLastSeenChangelogVersionCode(appContext)
         _showWhatsNewBanner.value = AppReleaseCatalog.hasUnseenUpdate(
@@ -1604,6 +1678,7 @@ class ScrapViewModel : ViewModel() {
         viewModelScope.launch {
             val res = repo.grantPartnerAdmin(partnerUid, partnerEmail, label)
             if (res.isSuccess) {
+                logAdminAudit(context, "GRANT_ADMIN", partnerEmail.ifBlank { partnerUid }, "Added partner admin: ${label.ifBlank { partnerUid }}")
                 Toast.makeText(context, "Partner Admin added to cloud allowlist!", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(
@@ -1621,6 +1696,7 @@ class ScrapViewModel : ViewModel() {
         viewModelScope.launch {
             val res = repo.revokePartnerAdmin(partnerUid)
             if (res.isSuccess) {
+                logAdminAudit(context, "REVOKE_ADMIN", partnerUid, "Revoked partner admin access")
                 Toast.makeText(context, "Partner Admin access removed.", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, "Failed to revoke access.", Toast.LENGTH_SHORT).show()
@@ -1635,6 +1711,7 @@ class ScrapViewModel : ViewModel() {
     ) {
         val appCtx = context.applicationContext
         _isAdminMode.value = false
+        _isStealthModeEnabled.value = false
         FirestoreRateSyncManager.setAdminVerified(false)
         _selectedCustomer.value = null
         pendingAdminAction = null
@@ -1761,6 +1838,7 @@ class ScrapViewModel : ViewModel() {
             newCategory = newCat,
             newUnit = newUnit
         )
+        logAdminAudit(context, "UPDATE_RATE", newName, "Set price to Rs. ${newPrice.toInt()} / $newUnit")
     }
 
     fun addNewScrapRateItem(
@@ -1797,31 +1875,57 @@ class ScrapViewModel : ViewModel() {
     fun addNewScrapRateItemPersisted(context: Context, item: ScrapRateItem) {
         if (!_isAdminMode.value) return
         ScrapRepository.addNewItemRate(context, item)
+        logAdminAudit(context, "ADD_RATE", item.name, "Added rate Rs. ${item.pricePkr.toInt()} / ${item.unit}")
     }
 
     fun deleteScrapRateItem(context: Context, id: String) {
         if (!_isAdminMode.value) return
+        val existingName = ScrapRepository.rates.value.firstOrNull { it.id == id }?.name ?: id
         ScrapRepository.deleteItemRate(context, id)
+        logAdminAudit(context, "DELETE_RATE", existingName, "Deleted rate item")
     }
 
     fun batchAdjustRates(context: Context, category: ScrapCategory?, percentageChange: Double, fixedPkrChange: Double) {
         if (!_isAdminMode.value) return
+        val label = buildString {
+            append(category?.displayName ?: "All Categories")
+            if (percentageChange != 0.0) append(" (${if (percentageChange > 0) "+" else ""}$percentageChange%)")
+            if (fixedPkrChange != 0.0) append(" (${if (fixedPkrChange > 0) "+" else ""}${fixedPkrChange.toInt()} PKR)")
+        }
+        _lastBatchSnapshot.value = MandiUpgradesStore.saveLastBatchSnapshot(context, label, ScrapRepository.rates.value)
         ScrapRepository.batchAdjustRates(context, category, percentageChange, fixedPkrChange)
+        logAdminAudit(context, "BATCH_ADJUST", label, "Applied batch adjustment (Undo snapshot saved)")
     }
 
     fun bulkUpdateAllRates(context: Context, priceUpdates: Map<String, Double>): Int {
         if (!_isAdminMode.value) return 0
-        return ScrapRepository.bulkUpdateRates(context.applicationContext, priceUpdates)
+        _lastBatchSnapshot.value = MandiUpgradesStore.saveLastBatchSnapshot(
+            context,
+            "Bulk Update (${priceUpdates.size} items)",
+            ScrapRepository.rates.value
+        )
+        val count = ScrapRepository.bulkUpdateRates(context.applicationContext, priceUpdates)
+        if (count > 0) {
+            logAdminAudit(context, "BULK_UPDATE", "$count items", "Bulk updated $count rates (Undo snapshot saved)")
+        }
+        return count
     }
 
     fun updateCityMultiplier(context: Context, city: MandiCity, multiplier: Double) {
         if (!_isAdminMode.value) return
         ScrapRepository.updateCityMultiplier(context, city, multiplier)
+        logAdminAudit(context, "CITY_MARGIN", city.cityName, "Updated multiplier to ${"%.3f".format(multiplier)}x")
     }
 
     fun resetRatesToDefault(context: Context? = null) {
         if (!_isAdminMode.value) return
+        if (context != null) {
+            _lastBatchSnapshot.value = MandiUpgradesStore.saveLastBatchSnapshot(context, "Before Reset", ScrapRepository.rates.value)
+        }
         ScrapRepository.resetToDefaultRates(context)
+        if (context != null) {
+            logAdminAudit(context, "RESET_RATES", "All Rates", "Reset catalog to Mandi defaults")
+        }
     }
 
     // Filtered rates derived
@@ -2329,6 +2433,175 @@ class ScrapViewModel : ViewModel() {
     private val _autoApplyCustomerLastRate = MutableStateFlow(true)
     val autoApplyCustomerLastRate: StateFlow<Boolean> = _autoApplyCustomerLastRate.asStateFlow()
 
+    // Mandi Upgrades StateFlows (Audit Log, Batch Undo, Saved Bundles, Cash Drawer, Rate Locks)
+    private val _auditLog = MutableStateFlow<List<AdminAuditEntry>>(emptyList())
+    val auditLog: StateFlow<List<AdminAuditEntry>> = _auditLog.asStateFlow()
+
+    private val _lastBatchSnapshot = MutableStateFlow<BatchRateSnapshot?>(null)
+    val lastBatchSnapshot: StateFlow<BatchRateSnapshot?> = _lastBatchSnapshot.asStateFlow()
+
+    private val _savedBundles = MutableStateFlow<List<SavedScrapBundle>>(emptyList())
+    val savedBundles: StateFlow<List<SavedScrapBundle>> = _savedBundles.asStateFlow()
+
+    private val _cashDrawerEntries = MutableStateFlow<List<CashDrawerEntry>>(emptyList())
+    val cashDrawerEntries: StateFlow<List<CashDrawerEntry>> = _cashDrawerEntries.asStateFlow()
+
+    private val _activeRateLocks = MutableStateFlow<List<RateLockToken>>(emptyList())
+    val activeRateLocks: StateFlow<List<RateLockToken>> = _activeRateLocks.asStateFlow()
+
+    private fun logAdminAudit(context: Context, action: String, target: String, summary: String) {
+        val actor = currentFirebaseUser()?.email?.ifBlank { "Admin" } ?: "Admin"
+        _auditLog.value = MandiUpgradesStore.appendAuditEntry(context, actor, action, target, summary)
+    }
+
+    fun undoLastBatchRateUpdate(context: Context): Int {
+        if (!_isAdminMode.value) return 0
+        val snap = _lastBatchSnapshot.value ?: MandiUpgradesStore.loadLastBatchSnapshot(context) ?: return 0
+        val restoredCount = ScrapRepository.bulkUpdateRates(context.applicationContext, snap.pricesById)
+        MandiUpgradesStore.clearLastBatchSnapshot(context)
+        _lastBatchSnapshot.value = null
+        logAdminAudit(context, "UNDO_BATCH", snap.label, "Restored $restoredCount rate(s) to previous snapshot")
+        return restoredCount
+    }
+
+    fun buildFullBackupJson(): String {
+        return MandiUpgradesStore.exportFullBackupJson(
+            rates = ScrapRepository.rates.value,
+            cityMultipliers = ScrapRepository.cityMultipliers.value,
+            customers = _customers.value,
+            invoices = _posInvoices.value,
+            bundles = _savedBundles.value
+        )
+    }
+
+    fun restoreFullBackupJson(context: Context, rawJson: String): String {
+        if (!_isAdminMode.value) return "Admin login required to restore backup."
+        val parsed = MandiUpgradesStore.parseAndValidateBackupJson(rawJson)
+            .getOrElse { return "Invalid backup file: ${it.message}" }
+
+        val existingIds = ScrapRepository.rates.value.map { it.id }.toSet()
+        val priceUpdates = parsed.rates.filter { it.id in existingIds }.associate { it.id to it.pricePkr }
+        val updatedCount = if (priceUpdates.isNotEmpty()) {
+            ScrapRepository.bulkUpdateRates(context.applicationContext, priceUpdates)
+        } else 0
+        var addedCount = 0
+        parsed.rates.filter { it.id !in existingIds }.forEach { newItem ->
+            ScrapRepository.addNewItemRate(context, newItem)
+            addedCount++
+        }
+        parsed.cityMultipliers.forEach { (city, mult) ->
+            ScrapRepository.updateCityMultiplier(context, city, mult)
+        }
+        if (parsed.customers.isNotEmpty()) {
+            _customers.value = parsed.customers
+            PreferencesManager.saveCustomers(context, parsed.customers)
+        }
+        if (parsed.invoices.isNotEmpty()) {
+            _posInvoices.value = parsed.invoices
+            PreferencesManager.saveInvoices(context, parsed.invoices)
+        }
+        if (parsed.bundles.isNotEmpty()) {
+            _savedBundles.value = parsed.bundles
+            MandiUpgradesStore.saveBundles(context, parsed.bundles)
+        }
+        val summary = "Restored $updatedCount rates (+$addedCount new), ${parsed.cityMultipliers.size} cities, ${parsed.customers.size} customers, ${parsed.invoices.size} bills, ${parsed.bundles.size} bundles."
+        logAdminAudit(context, "RESTORE_BACKUP", "JSON Backup", summary)
+        return summary
+    }
+
+    fun recordCashDrawerEntry(context: Context, type: String, amountPkr: Double, note: String) {
+        if (!_isAdminMode.value) return
+        if (!amountPkr.isFinite() || amountPkr <= 0.0) return
+        val allowedType = when (type.uppercase(Locale.US)) {
+            "OPENING_CASH", "EXPENSE", "WASOOLI" -> type.uppercase(Locale.US)
+            else -> "EXPENSE"
+        }
+        val entry = CashDrawerEntry(
+            id = "cash_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}",
+            type = allowedType,
+            amountPkr = amountPkr.coerceAtMost(1_000_000_000.0),
+            note = note.trim().take(120),
+            timestamp = System.currentTimeMillis()
+        )
+        val updated = (_cashDrawerEntries.value + entry).takeLast(500)
+        _cashDrawerEntries.value = updated
+        MandiUpgradesStore.saveCashDrawerEntries(context, updated)
+    }
+
+    fun shareDailyCashClosingWhatsApp(context: Context, summary: DailyCashSummary) {
+        if (!_isAdminMode.value) return
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val report = MandiUpgradesStore.buildCashClosingReport(
+            summary = summary,
+            shopName = shopName,
+            isUrdu = _isUrdu.value
+        )
+        contactAliMalikWhatsApp(context, report)
+    }
+
+    fun saveNewScrapBundle(context: Context, name: String, items: List<BundleLineItem>) {
+        if (!_isAdminMode.value) return
+        val cleanName = name.trim().take(60)
+        if (cleanName.isBlank() || items.isEmpty()) return
+        val bundle = SavedScrapBundle(
+            id = "bnd_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(4)}",
+            name = cleanName,
+            items = items,
+            updatedAt = System.currentTimeMillis()
+        )
+        val updated = (listOf(bundle) + _savedBundles.value).take(50)
+        _savedBundles.value = updated
+        MandiUpgradesStore.saveBundles(context, updated)
+    }
+
+    fun deleteSavedBundle(context: Context, id: String) {
+        if (!_isAdminMode.value) return
+        val updated = _savedBundles.value.filterNot { it.id == id }
+        _savedBundles.value = updated
+        MandiUpgradesStore.saveBundles(context, updated)
+    }
+
+    fun createAndSaveRateLock(context: Context, item: ScrapRateItem, pricePkr: Double): RateLockToken? {
+        if (!_isAdminMode.value) return null
+        val token = MandiUpgradesStore.createRateLockToken(
+            item = item,
+            cityName = _selectedCity.value.cityName,
+            lockedPricePkr = pricePkr
+        )
+        val updated = (listOf(token) + _activeRateLocks.value.filterNot { it.isExpired() }).take(20)
+        _activeRateLocks.value = updated
+        MandiUpgradesStore.saveRateLocks(context, updated)
+        return token
+    }
+
+    fun sendRateLockWhatsApp(context: Context, token: RateLockToken) {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val expiryStr = SimpleDateFormat("hh:mm a, dd MMM", Locale.getDefault()).format(Date(token.expiresAt))
+        val msg = buildString {
+            append("🔒 *${shopName.uppercase(Locale.US)} — 2-HOUR RATE LOCK*\n")
+            append("🎫 *Deal Code:* ${token.code}\n")
+            append("📦 *Item:* ${token.itemName}\n")
+            append("💰 *Locked Rate:* Rs. ${token.lockedPricePkr.toInt()} / ${token.unit}\n")
+            append("🏙️ *City:* ${token.cityName}\n")
+            append("⏰ *Valid Until:* $expiryStr\n\n")
+            append("Assalam-o-Alaikum, please confirm my locked scrap rate using code *${token.code}*.")
+        }
+        contactAliMalikWhatsApp(context, msg)
+    }
+
+    fun sendOverdueUdhaarReminderWhatsApp(context: Context, entry: OverdueUdhaarEntry) {
+        val shopName = ScrapRepository.dealerName.value.ifBlank { ScrapRepository.DEALER_NAME }
+        val o1Phone = ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        val msg = MandiUpgradesStore.buildUdhaarReminderMessage(
+            entry = entry,
+            shopName = shopName,
+            ownerPhone = o1Phone,
+            isUrdu = _isUrdu.value
+        )
+        val waNumber = resolveWhatsAppNumber(entry.customer.phone)
+        openWhatsApp(context, waNumber, entry.customer.phone.ifBlank { o1Phone }, msg)
+    }
+
     fun setAutoApplyCustomerLastRate(context: Context, enabled: Boolean) {
         _autoApplyCustomerLastRate.value = enabled
         PreferencesManager.setAutoApplyCustomerLastRate(context.applicationContext, enabled)
@@ -2772,6 +3045,12 @@ class ScrapViewModel : ViewModel() {
         val newBalance = (previousBalance - amountPaidPkr).coerceAtLeast(0.0)
         val updatedCustomer = customer.copy(balanceDuePkr = newBalance)
         addOrUpdateCustomer(context, updatedCustomer)
+        recordCashDrawerEntry(
+            context = context,
+            type = "WASOOLI",
+            amountPkr = amountPaidPkr,
+            note = "Wasooli: ${customer.name} ($paymentMethod)"
+        )
 
         Toast.makeText(
             context,
@@ -2864,6 +3143,14 @@ class ScrapViewModel : ViewModel() {
 
     fun dialMalikRizwan(context: Context) {
         dialPhone(context, ScrapRepository.dealerPhone3.value.ifBlank { ScrapRepository.DEALER_PHONE_3 })
+    }
+
+    fun contactCustomWhatsAppNumber(context: Context, rawPhone: String, message: String) {
+        val targetWa = resolveWhatsAppNumber(rawPhone)
+        val fallbackPhone = rawPhone.ifBlank {
+            ScrapRepository.dealerPhone1.value.ifBlank { ScrapRepository.DEALER_PHONE_1 }
+        }
+        openWhatsApp(context, targetWa, fallbackPhone, message)
     }
 
     private fun openWhatsApp(context: Context, whatsappNumber: String, fallbackPhone: String, message: String) {

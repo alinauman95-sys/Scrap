@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,8 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.data.model.ChartTimeframe
 import com.example.data.model.PriceTrendPoint
 import com.example.data.model.ScrapCategory
@@ -106,16 +109,23 @@ fun TrendsScreen(
     var selectedCategory by remember { mutableStateOf(initialCategory) }
     var selectedTimeframe by remember { mutableStateOf(ChartTimeframe.THIRTY_DAYS) }
 
+    androidx.compose.runtime.LaunchedEffect(initialCategory) {
+        selectedCategory = initialCategory
+    }
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.refreshLiveMacroSignals(context, forceNetwork = false)
     }
 
     val benchmarkItems = remember(selectedCategory, allRates) {
-        PriceTrendRepository.getBenchmarkItems(selectedCategory)
+        PriceTrendRepository.getBenchmarkDropdownOptions(selectedCategory)
     }
 
     var selectedItemId by remember(selectedCategory) {
-        mutableStateOf(benchmarkItems.firstOrNull()?.id)
+        mutableStateOf(
+            if (selectedCategory == ScrapCategory.ALL) PriceTrendRepository.COMPOSITE_INDEX_ID
+            else benchmarkItems.firstOrNull()?.id
+        )
     }
 
     val rawSeries = remember(selectedCategory, selectedItemId, allRates) {
@@ -130,6 +140,11 @@ fun TrendsScreen(
     var showHistoricalTable by remember { mutableStateOf(false) }
 
     val categoryColor = MaterialTheme.colorScheme.primary
+    val trendLineColor = when {
+        displayedSeries.netChangePkr > 0.0 -> RateUpGreen
+        displayedSeries.netChangePkr < 0.0 -> RateDownRed
+        else -> categoryColor
+    }
 
     LazyColumn(
         modifier = modifier
@@ -179,54 +194,78 @@ fun TrendsScreen(
                         shareReportViaWhatsApp(context, report, dealerWhatsapp1)
                     },
                     modifier = Modifier
-                        .size(36.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+                        .size(48.dp)
                         .testTag("share_trend_report_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Share",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share trend report",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // 3. Benchmark Item Selector & Timeframe Filter Pills
+        // 3. Benchmark Item Selector & Timeframe Filter Pills (clean 2-row layout — no clipping on narrow phones)
         item {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Benchmark Item dropdown
-                Box {
+                // Full-width Benchmark Item dropdown
+                Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { showBenchmarkDropdown = true }
                             .border(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(10.dp)
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f),
+                                shape = RoundedCornerShape(12.dp)
                             )
                             .testTag("benchmark_item_selector")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = displayedSeries.itemName.take(24) + if (displayedSeries.itemName.length > 24) "..." else "",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("▾", fontSize = 12.sp, color = categoryColor)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayedSeries.itemName,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (isUrdu) {
+                                    Text(
+                                        text = displayedSeries.itemUrduName,
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("▾", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = categoryColor)
                         }
                     }
 
@@ -261,31 +300,37 @@ fun TrendsScreen(
                     }
                 }
 
-                // Timeframe Selector (7D | 15D | 30D)
+                // Segmented Timeframe Selector (7D | 15D | 30D (Full))
                 Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ChartTimeframe.values().forEach { tf ->
                         val isSelected = selectedTimeframe == tf
                         Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (isSelected) categoryColor else Color.Transparent)
                                 .clickable { selectedTimeframe = tf }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                                 .testTag("timeframe_${tf.days}d")
                         ) {
                             Text(
                                 text = tf.label,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -341,21 +386,30 @@ fun TrendsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         // Gain/Loss Badge
-                        val isGain = displayedSeries.netChangePkr >= 0
+                        val isGain = displayedSeries.netChangePkr > 0.0
+                        val isLoss = displayedSeries.netChangePkr < 0.0
+                        val badgeColor = when {
+                            isGain -> RateUpGreen
+                            isLoss -> RateDownRed
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val pctSign = if (displayedSeries.netChangePercent > 0.0) "+" else ""
                         Surface(
-                            color = if (isGain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            color = badgeColor.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(6.dp),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                if (isGain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                badgeColor.copy(alpha = 0.45f)
                             )
                         ) {
                             Text(
-                                text = "${if (isGain) "+" else ""}${displayedSeries.netChangePercent}% (${if (isGain) "+" else ""}Rs.${"%,.0f".format(displayedSeries.netChangePkr)})",
+                                text = "$pctSign${displayedSeries.netChangePercent}% (${PriceTrendRepository.formatSignedPkr(displayedSeries.netChangePkr)})",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isGain) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                color = badgeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -416,7 +470,7 @@ fun TrendsScreen(
             RechartsPriceChart(
                 points = displayedSeries.points,
                 unit = displayedSeries.unit,
-                lineColor = categoryColor
+                lineColor = trendLineColor
             )
         }
 
@@ -437,6 +491,7 @@ fun TrendsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { showHistoricalTable = !showHistoricalTable },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -523,14 +578,23 @@ fun TrendsScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
 
-                                    val isPos = pt.changeFromPrevPkr >= 0
-                                    val clr = if (pt.changeFromPrevPkr > 0) RateUpGreen else if (pt.changeFromPrevPkr < 0) RateDownRed else Color.Gray
+                                    val roundedDelta = pt.changeFromPrevPkr.roundToInt()
+                                    val deltaText = when {
+                                        roundedDelta > 0 -> "+${"%,d".format(roundedDelta)}"
+                                        roundedDelta < 0 -> "-${"%,d".format(-roundedDelta)}"
+                                        else -> "0"
+                                    }
+                                    val clr = when {
+                                        roundedDelta > 0 -> RateUpGreen
+                                        roundedDelta < 0 -> RateDownRed
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                     Surface(
                                         color = clr.copy(alpha = 0.12f),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            text = "${if (isPos) "+" else ""}${"%,.0f".format(pt.changeFromPrevPkr)}",
+                                            text = deltaText,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = clr,
@@ -589,22 +653,26 @@ fun TrendsScreen(
                                     context.startActivity(intent)
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text(dealerOwner1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner1, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         // WhatsApp Partner 2
                         Button(
                             onClick = {
-                                val msg = "Assalam-o-Alaikum $dealerOwner2 Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
+                                val msg = "Assalam-o-Alaikum $dealerOwner2 Bhai, I am checking the ${selectedTimeframe.days}-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
                                 openWhatsApp(context, dealerWhatsapp2, msg)
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -614,16 +682,18 @@ fun TrendsScreen(
                         ) {
                             Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text(dealerOwner2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner2, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         // WhatsApp Partner 3
                         Button(
                             onClick = {
-                                val msg = "Assalam-o-Alaikum $dealerOwner3 Bhai, I am checking the 30-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
+                                val msg = "Assalam-o-Alaikum $dealerOwner3 Bhai, I am checking the ${selectedTimeframe.days}-day price trend for ${displayedSeries.itemName} (Rs. ${"%,.0f".format(displayedSeries.currentPricePkr)}). I have scrap lot available for sale."
                                 openWhatsApp(context, dealerWhatsapp3, msg)
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -633,7 +703,7 @@ fun TrendsScreen(
                         ) {
                             Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text(dealerOwner3, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(dealerOwner3, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

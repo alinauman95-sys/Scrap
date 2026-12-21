@@ -75,12 +75,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.components.BoardLotGraderDialog
+import com.example.ui.components.CameraChipScannerDialog
 import com.example.ui.components.DailyMandiSummaryDialog
 import com.example.ui.components.EditLotItemDialog
 import com.example.ui.components.KhataBakayaSummaryBanner
 import com.example.ui.components.PreciousMetalsCalculator
 import com.example.ui.components.QuickBillSearchCard
 import com.example.ui.components.SavedQuotesPanel
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.NotificationsActive
+import com.example.ui.components.LotPhotoProofDialog
+import com.example.ui.components.OverdueUdhaarReminderDialog
 import com.example.ui.components.ThermalReceiptDialog
 import com.example.ui.components.VoiceToBillDialog
 import androidx.compose.material3.Card
@@ -101,6 +106,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,6 +135,7 @@ import com.example.data.model.LoyaltyTier
 import com.example.data.model.PosInvoice
 import com.example.data.model.ScrapLotItem
 import com.example.data.model.ScrapRateItem
+import com.example.data.repository.IcDecoderEngine
 import com.example.data.repository.ScrapRepository
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.EmeraldPrimary
@@ -168,6 +175,7 @@ fun CalculatorScreen(
     val allRatesState by viewModel.allRates.collectAsState()
     val customerLastRates by viewModel.customerLastRates.collectAsState()
     val autoApplyCustomerLastRate by viewModel.autoApplyCustomerLastRate.collectAsState()
+    val learnedChipsRevision by viewModel.learnedChipsRevision.collectAsStateWithLifecycle()
 
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
@@ -180,12 +188,15 @@ fun CalculatorScreen(
     var showDailyMandiSummary by remember { mutableStateOf(false) }
     var showGraderDialog by remember { mutableStateOf(false) }
     var showVoiceBillDialog by remember { mutableStateOf(false) }
+    var showIcScannerDialog by remember { mutableStateOf(false) }
     var showMorePosToolsInFocus by remember { mutableStateOf(false) }
     var showDisplayAndFontStrip by remember { mutableStateOf(false) }
     var activeInvoiceForReceipt by remember { mutableStateOf<PosInvoice?>(null) }
     var activeThermalInvoice by remember { mutableStateOf<PosInvoice?>(null) }
     var activeCustomerForWasooli by remember { mutableStateOf<Customer?>(null) }
     var editingLotItem by remember { mutableStateOf<ScrapLotItem?>(null) }
+    var invoiceIdForPhotoProof by remember { mutableStateOf<String?>(null) }
+    var showOverdueRemindersDialog by remember { mutableStateOf(false) }
     var quickSearchQuery by remember { mutableStateOf("") }
     var posSubTab by remember { mutableStateOf(0) } // 0: Scrap POS, 1: Gold & Metal Yield, 2: Saved Quotes
 
@@ -200,6 +211,9 @@ fun CalculatorScreen(
 
     val liveMandiRates = remember(selectedCity, allRatesState) {
         ScrapRepository.getRatesForCity(selectedCity)
+    }
+    val allIcCatalog = remember(allRatesState, learnedChipsRevision) {
+        IcDecoderEngine.getFilteredChips(sortOrder = IcDecoderEngine.IcSortOrder.NEWEST_FIRST)
     }
     val rememberedItemsForCustomer = remember(selectedCustomer, customerLastRates, posInvoices, isAdminMode) {
         if (isAdminMode) viewModel.getCustomerRememberedItems(selectedCustomer) else emptyList()
@@ -974,6 +988,32 @@ fun CalculatorScreen(
                                 quickSearchQuery = ""
                                 focusManager.clearFocus()
                                 showAddDialog = true
+                            },
+                            icCatalog = allIcCatalog,
+                            isUrdu = isUrdu,
+                            onAddDecodedIc = { chip ->
+                                val capLabel = IcDecoderEngine.getDisplayCapacityLabel(chip)
+                                val remembered = if (isAdminMode) {
+                                    viewModel.getCustomerLastRateForItem(selectedCustomer, "IC: ${chip.partNumber} ($capLabel)")
+                                } else null
+                                viewModel.addDecodedIcToLot(chip, 1.0)
+                                quickSearchQuery = ""
+                                focusManager.clearFocus()
+                                val shownPrice = if (autoApplyCustomerLastRate && remembered != null) {
+                                    remembered.lastRatePkr
+                                } else {
+                                    chip.scrapValuePkr
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (isUrdu) "✓ ${chip.partNumber} ($capLabel) — Rs. ${shownPrice.toInt()} بل میں شامل ہو گیا"
+                                    else "✓ Added ${chip.partNumber} ($capLabel) — Rs. ${shownPrice.toInt()} to bill",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onOpenIcCamera = {
+                                focusManager.clearFocus()
+                                showIcScannerDialog = true
                             }
                         )
                     }
@@ -1816,8 +1856,28 @@ fun CalculatorScreen(
             onReceivePayment = { cust, amount, method, sendWa ->
                 viewModel.recordCustomerPayment(context, cust, amount, method, sendWa)
             },
+            onOpenOverdueReminders = {
+                showOverdueRemindersDialog = true
+            },
             onDismiss = { showCustomerManager = false }
         )
+    }
+
+    if (showOverdueRemindersDialog && isAdminMode) {
+        OverdueUdhaarReminderDialog(
+            viewModel = viewModel,
+            onDismiss = { showOverdueRemindersDialog = false }
+        )
+    }
+
+    if (isAdminMode) {
+        invoiceIdForPhotoProof?.let { proofInvoiceId ->
+            LotPhotoProofDialog(
+                invoiceId = proofInvoiceId,
+                isUrdu = isUrdu,
+                onDismiss = { invoiceIdForPhotoProof = null }
+            )
+        }
     }
 
     if (activeCustomerForWasooli != null && isAdminMode) {
@@ -2080,6 +2140,23 @@ fun CalculatorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (isAdminMode) {
+                            OutlinedButton(
+                                onClick = {
+                                    invoiceIdForPhotoProof = invoice.invoiceId
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("pos_receipt_photo_proof_btn")
+                            ) {
+                                Icon(imageVector = Icons.Default.AddAPhoto, contentDescription = "Lot Photo Proof", modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (isUrdu) "تصویری ثبوت" else "Photo Proof", fontSize = 11.sp)
+                            }
+                        }
+
                         OutlinedButton(
                             onClick = {
                                 viewModel.shareInvoiceSlipWhatsApp(
@@ -2149,6 +2226,78 @@ fun CalculatorScreen(
         )
     }
 
+    if (showIcScannerDialog) {
+        CameraChipScannerDialog(
+            onDismiss = { showIcScannerDialog = false },
+            isUrdu = isUrdu,
+            onChipScanned = { chipCode ->
+                val decoded = runCatching {
+                    IcDecoderEngine.applyLiveRates(IcDecoderEngine.decode(chipCode))
+                }.getOrNull()
+                showIcScannerDialog = false
+                if (decoded != null &&
+                    !IcDecoderEngine.isUnverifiedChip(decoded) &&
+                    !IcDecoderEngine.isDiscreteRamChip(decoded) &&
+                    decoded.scrapValuePkr > 0.0
+                ) {
+                    val capLabel = IcDecoderEngine.getDisplayCapacityLabel(decoded)
+                    val remembered = if (isAdminMode) {
+                        viewModel.getCustomerLastRateForItem(selectedCustomer, "IC: ${decoded.partNumber} ($capLabel)")
+                    } else null
+                    val shownPrice = if (autoApplyCustomerLastRate && remembered != null) {
+                        remembered.lastRatePkr
+                    } else {
+                        decoded.scrapValuePkr
+                    }
+                    viewModel.addDecodedIcToLot(decoded, 1.0)
+                    quickSearchQuery = ""
+                    focusManager.clearFocus()
+                    Toast.makeText(
+                        context,
+                        if (isUrdu) "✓ ${decoded.partNumber} ($capLabel) — Rs. ${shownPrice.toInt()} بل میں شامل"
+                        else "✓ Added ${decoded.partNumber} ($capLabel) — Rs. ${shownPrice.toInt()} to bill",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    quickSearchQuery = chipCode
+                    val msg = when {
+                        decoded != null && IcDecoderEngine.isDiscreteRamChip(decoded) ->
+                            if (isUrdu) "${decoded.partNumber} صرف RAM ہے (Rs. 0)" else "${decoded.partNumber} is RAM-only (Rs. 0)"
+                        else ->
+                            if (isUrdu) "$chipCode بل سرچ میں ڈال دیا گیا — تصدیق کریں" else "Loaded $chipCode in billing search"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onMultiChipsAddToLot = { storageChips ->
+                viewModel.addMultiChipsToLot(storageChips)
+                showIcScannerDialog = false
+                quickSearchQuery = ""
+                focusManager.clearFocus()
+                Toast.makeText(
+                    context,
+                    if (isUrdu) "✓ ${storageChips.size} اسٹوریج آئی سی بل میں شامل"
+                    else "✓ Added ${storageChips.size} storage IC(s) to bill",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onSendBoardWhatsApp = { msg ->
+                viewModel.contactAliMalikWhatsApp(context, msg)
+            },
+            onSearchOnline = { code ->
+                quickSearchQuery = code
+                viewModel.searchUnknownIcOnline(context, code)
+                showIcScannerDialog = false
+                Toast.makeText(
+                    context,
+                    if (isUrdu) "$code کی آن لائن تلاش شروع — ملتے ہی یہاں دکھے گا"
+                    else "Searching $code online — will appear here when found",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
     // Recent Invoices History Dialog
     if (showRecentInvoices) {
         AlertDialog(
@@ -2213,6 +2362,21 @@ fun CalculatorScreen(
                                             )
                                         }
                                     }
+                                    if (isAdminMode) {
+                                        IconButton(
+                                            onClick = { invoiceIdForPhotoProof = inv.invoiceId },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("invoice_photo_proof_btn_${inv.invoiceId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AddAPhoto,
+                                                contentDescription = "Lot Photo Proof",
+                                                tint = GoldAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                     IconButton(
                                         onClick = { viewModel.shareInvoiceSlipWhatsApp(context, inv, inv.customerPhone) },
                                         modifier = Modifier.size(48.dp)
@@ -2248,6 +2412,7 @@ fun CustomerManagerDialog(
     onDeleteCustomer: (String) -> Unit,
     onShareLedger: (Customer) -> Unit,
     onReceivePayment: (Customer, Double, String, Boolean) -> Unit,
+    onOpenOverdueReminders: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2314,8 +2479,31 @@ fun CustomerManagerDialog(
                     Text(
                         text = if (isAddingNew) "Add New Customer / Dealer" else "Customer Khata (${customers.size})",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 16.sp,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (!isAddingNew && udhaarCount > 0) {
+                        TextButton(
+                            onClick = onOpenOverdueReminders,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("open_overdue_udhaar_reminders_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = "Overdue Udhaar Reminders",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Remind ($udhaarCount)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = GoldAccent
+                            )
+                        }
+                    }
                     IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                     }

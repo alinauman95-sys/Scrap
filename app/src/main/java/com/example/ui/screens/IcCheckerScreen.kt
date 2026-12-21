@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlaylistAddCheck
@@ -64,7 +65,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -80,12 +81,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.DecodedIcChip
 import com.example.data.repository.IcDecoderEngine
+import com.example.data.repository.ScrapRepository
+import com.example.ui.WhatsAppScanPermissionActivity
 import com.example.ui.components.BatchIcValuationDialog
 import com.example.ui.components.CameraChipScannerDialog
+import com.example.ui.components.EarbudVoiceGbDialog
+import com.example.ui.components.LaptopModelLookupPanel
 import com.example.ui.components.PhoneModelLookupPanel
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.FastMotion
@@ -93,7 +100,16 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.viewmodel.OnlineIcSearchState
 import com.example.ui.viewmodel.ScrapViewModel
 import com.example.util.VoiceAnnouncer
+import com.example.util.WhatsAppOverlayHelper
 import java.util.Locale
+
+private val CAP_16GB_REGEX = Regex("""\b16\s*GB\b""")
+private val CAP_32GB_REGEX = Regex("""\b32\s*GB\b""")
+private val CAP_64GB_REGEX = Regex("""\b64\s*GB\b""")
+private val CAP_128GB_REGEX = Regex("""\b128\s*GB\b""")
+private val CAP_256GB_REGEX = Regex("""\b256\s*GB\b""")
+private val CAP_512GB_PLUS_REGEX = Regex("""\b(512\s*GB|1\s*TB|2\s*TB)\b""")
+private val WhatsAppBubbleCyan = Color(0xFF0284C7)
 
 @Composable
 fun IcCheckerScreen(
@@ -104,15 +120,17 @@ fun IcCheckerScreen(
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val query by viewModel.icQuery.collectAsState()
-    val decoded by viewModel.decodedChip.collectAsState()
-    val isUrdu by viewModel.isUrdu.collectAsState()
-    val allRates by viewModel.allRates.collectAsState()
-    val onlineSearchState by viewModel.onlineIcSearchState.collectAsState()
-    val learnedChipsVersion by viewModel.learnedChipsRevision.collectAsState()
-    val isAdminMode by viewModel.isAdminMode.collectAsState()
-    val cloudSavedChipCodes by viewModel.cloudSavedChipCodes.collectAsState()
-    val cloudSavingChipCode by viewModel.cloudSavingChipCode.collectAsState()
+    val query by viewModel.icQuery.collectAsStateWithLifecycle()
+    val decoded by viewModel.decodedChip.collectAsStateWithLifecycle()
+    val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
+    val allRates by viewModel.allRates.collectAsStateWithLifecycle()
+    val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
+    val onlineSearchState by viewModel.onlineIcSearchState.collectAsStateWithLifecycle()
+    val learnedChipsVersion by viewModel.learnedChipsRevision.collectAsStateWithLifecycle()
+    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val cloudSavedChipCodes by viewModel.cloudSavedChipCodes.collectAsStateWithLifecycle()
+    val cloudSavingChipCode by viewModel.cloudSavingChipCode.collectAsStateWithLifecycle()
+    val isWhatsAppBubbleRunning by WhatsAppOverlayHelper.isBubbleRunning.collectAsStateWithLifecycle()
 
     val normalizedQuery = remember(query) {
         query.trim().uppercase(Locale.ROOT).replace(" ", "")
@@ -131,9 +149,9 @@ fun IcCheckerScreen(
         }
     }
 
-    var icSubTab by remember { mutableStateOf(0) } // 0: IC Decoder & Scan, 1: Phone Model -> Inside IC
+    var icSubTab by remember { mutableStateOf(0) } // 0: IC Decoder & Scan, 1: Mobile -> IC, 2: Laptop Intel/Non-Intel DB
     var showScannerDialog by remember { mutableStateOf(false) }
-    val pendingScannerLaunch by viewModel.pendingScannerLaunch.collectAsState()
+    val pendingScannerLaunch by viewModel.pendingScannerLaunch.collectAsStateWithLifecycle()
     LaunchedEffect(pendingScannerLaunch) {
         if (pendingScannerLaunch) {
             icSubTab = 0
@@ -142,6 +160,7 @@ fun IcCheckerScreen(
         }
     }
     var showBatchValuatorDialog by remember { mutableStateOf(false) }
+    var showEarbudVoiceDialog by remember { mutableStateOf(false) }
     var detailedChipToShow by remember { mutableStateOf<DecodedIcChip?>(null) }
 
     // Fast Filtering States
@@ -167,10 +186,15 @@ fun IcCheckerScreen(
         IcDecoderEngine.getDatabaseStats()
     }
 
+    // Pre-cache sorted chip list so typing in search never re-sorts 1,600+ records per keystroke
+    val allCachedChips = remember(selectedSortOrder, allRates, learnedChipsVersion) {
+        IcDecoderEngine.getFilteredChips(sortOrder = selectedSortOrder)
+    }
+
     // Filtered IC List (Instant, fast, synced with pre-cached live GB Mandi rates + learned chips)
-    val filteredChips = remember(selectedFamilyFilter, selectedCapacityFilter, selectedBrandFilter, query, selectedSortOrder, allRates, learnedChipsVersion) {
-        val q = query.trim().lowercase()
-        val allCached = IcDecoderEngine.getFilteredChips(sortOrder = selectedSortOrder)
+    val filteredChips = remember(selectedFamilyFilter, selectedCapacityFilter, selectedBrandFilter, query, allCachedChips) {
+        val q = query.trim().lowercase(Locale.ROOT)
+        val allCached = allCachedChips
         val baseList = when (selectedFamilyFilter) {
             "EMMC" -> allCached.filter {
                 it.chipType.contains("eMMC", ignoreCase = true) ||
@@ -243,12 +267,12 @@ fun IcCheckerScreen(
             baseList.filter { chip ->
                 val capText = "${chip.romCapacity} ${chip.ramCapacity}".uppercase(Locale.ROOT)
                 when (selectedCapacityFilter) {
-                    "16GB" -> Regex("""\b16\s*GB\b""").containsMatchIn(capText)
-                    "32GB" -> Regex("""\b32\s*GB\b""").containsMatchIn(capText)
-                    "64GB" -> Regex("""\b64\s*GB\b""").containsMatchIn(capText)
-                    "128GB" -> Regex("""\b128\s*GB\b""").containsMatchIn(capText)
-                    "256GB" -> Regex("""\b256\s*GB\b""").containsMatchIn(capText)
-                    "512GB+" -> Regex("""\b(512\s*GB|1\s*TB|2\s*TB)\b""").containsMatchIn(capText)
+                    "16GB" -> CAP_16GB_REGEX.containsMatchIn(capText)
+                    "32GB" -> CAP_32GB_REGEX.containsMatchIn(capText)
+                    "64GB" -> CAP_64GB_REGEX.containsMatchIn(capText)
+                    "128GB" -> CAP_128GB_REGEX.containsMatchIn(capText)
+                    "256GB" -> CAP_256GB_REGEX.containsMatchIn(capText)
+                    "512GB+" -> CAP_512GB_PLUS_REGEX.containsMatchIn(capText)
                     else -> true
                 }
             }
@@ -282,7 +306,7 @@ fun IcCheckerScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Top Sub-Tab Switcher: IC Decoder & Scan vs Phone Model -> Inside IC Lookup
+        // Top Sub-Tab Switcher: IC Decoder & Scan | Phone Model -> IC | Laptop Intel/Non-Intel DB
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 1.dp,
@@ -291,8 +315,8 @@ fun IcCheckerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -300,17 +324,23 @@ fun IcCheckerScreen(
                     border = BorderStroke(1.dp, if (icSubTab == 0) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { icSubTab = 0 }
                         .testTag("ic_subtab_decoder")
                 ) {
-                    Text(
-                        text = if (isUrdu) "🔌 آئی سی ڈیکوڈر / اسکین" else "🔌 IC Decoder & Scan",
-                        fontSize = 12.sp,
-                        fontWeight = if (icSubTab == 0) FontWeight.Bold else FontWeight.Medium,
-                        color = if (icSubTab == 0) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp)
-                    )
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isUrdu) "🔌 ڈیکوڈر" else "🔌 IC Decoder",
+                            fontSize = 11.5.sp,
+                            fontWeight = if (icSubTab == 0) FontWeight.Bold else FontWeight.Medium,
+                            color = if (icSubTab == 0) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Surface(
@@ -319,17 +349,48 @@ fun IcCheckerScreen(
                     border = BorderStroke(1.dp, if (icSubTab == 1) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { icSubTab = 1 }
                         .testTag("ic_subtab_phone_lookup")
                 ) {
-                    Text(
-                        text = if (isUrdu) "📱 موبائل ماڈل ← آئی سی" else "📱 Phone Model → IC",
-                        fontSize = 12.sp,
-                        fontWeight = if (icSubTab == 1) FontWeight.Bold else FontWeight.Medium,
-                        color = if (icSubTab == 1) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp)
-                    )
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isUrdu) "📱 موبائل DB" else "📱 Mobile DB",
+                            fontSize = 11.5.sp,
+                            fontWeight = if (icSubTab == 1) FontWeight.Bold else FontWeight.Medium,
+                            color = if (icSubTab == 1) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (icSubTab == 2) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, if (icSubTab == 2) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { icSubTab = 2 }
+                        .testTag("ic_subtab_laptop_lookup")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isUrdu) "💻 لیپ ٹاپ DB" else "💻 Laptop DB",
+                            fontSize = 11.5.sp,
+                            fontWeight = if (icSubTab == 2) FontWeight.Bold else FontWeight.Medium,
+                            color = if (icSubTab == 2) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -343,6 +404,40 @@ fun IcCheckerScreen(
                 },
                 onAddStorageToLot = { decodedChip ->
                     viewModel.addDecodedIcToLot(decodedChip, 1.0)
+                    onNavigateToCalculator()
+                },
+                onSendWhatsApp = { msg ->
+                    viewModel.contactAliMalikWhatsApp(context, msg)
+                }
+            )
+            return@Column
+        }
+
+        if (icSubTab == 2) {
+            val cityRates = remember(allRates, selectedCity) {
+                ScrapRepository.getRatesForCity(selectedCity)
+            }
+            LaptopModelLookupPanel(
+                isUrdu = isUrdu,
+                cityRates = cityRates,
+                selectedCity = selectedCity,
+                onDecodePartNumber = { partNo ->
+                    icSubTab = 0
+                    viewModel.performIcSearch(partNo)
+                },
+                onAddBoardRateToLot = { resolved ->
+                    val linked = resolved.linkedBoardRateItem
+                    if (linked != null) {
+                        viewModel.addRateToLot(linked, 1.0)
+                    } else {
+                        viewModel.addCustomLotItem(
+                            name = "${resolved.entry.modelName} (${resolved.entry.greenIcGrade.labelEn})",
+                            unit = "KG",
+                            pricePkr = resolved.liveBoardRatePerKgPkr,
+                            quantity = 1.0,
+                            deduction = 0.0
+                        )
+                    }
                     onNavigateToCalculator()
                 },
                 onSendWhatsApp = { msg ->
@@ -567,6 +662,186 @@ fun IcCheckerScreen(
                         }
                     }
                 }
+
+                if (isAdminMode) {
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isWhatsAppBubbleRunning) EmeraldPrimary else EmeraldPrimary.copy(alpha = 0.40f)
+                        ),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { WhatsAppScanPermissionActivity.launchOrStop(context) }
+                            .testTag("whatsapp_bubble_scan_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        if (isWhatsAppBubbleRunning) {
+                                            listOf(
+                                                EmeraldPrimary.copy(alpha = 0.22f),
+                                                EmeraldPrimary.copy(alpha = 0.08f)
+                                            )
+                                        } else {
+                                            listOf(
+                                                Color(0xFF059669).copy(alpha = 0.14f),
+                                                Color(0xFF0284C7).copy(alpha = 0.06f)
+                                            )
+                                        }
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isWhatsAppBubbleRunning) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(EmeraldPrimary)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isWhatsAppBubbleRunning) {
+                                            if (isUrdu) "واٹس ایپ فلوٹنگ ببل آن ہے" else "WhatsApp Floating Bubble Active"
+                                        } else {
+                                            if (isUrdu) "🫧 واٹس ایپ فلوٹنگ GB ببل شروع کریں" else "🫧 Start WhatsApp Floating GB Bubble"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isWhatsAppBubbleRunning) EmeraldPrimary else Color(0xFF047857),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(1.dp))
+                                Text(
+                                    text = if (isWhatsAppBubbleRunning) {
+                                        if (isUrdu) "واٹس ایپ میں تصویر کھول کر 🔍 GB Scan دبائیں • بند کرنے کے لیے ٹیپ کریں"
+                                        else "Open WhatsApp board photo & tap 🔍 GB Scan • Tap here to stop"
+                                    } else {
+                                        if (isUrdu) "واٹس ایپ چھوڑے بغیر تصویر دیکھ کر فوراً GB اور ریٹ معلوم کریں (آف لائن)"
+                                        else "Detect board GB & rate directly over WhatsApp without leaving chat (Offline)"
+                                    },
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (isWhatsAppBubbleRunning) Color(0xFFDC2626) else EmeraldPrimary,
+                                shadowElevation = 1.dp
+                            ) {
+                                Text(
+                                    text = if (isWhatsAppBubbleRunning) {
+                                        if (isUrdu) "بند کریں" else "STOP"
+                                    } else {
+                                        if (isUrdu) "آن کریں" else "START"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Admin-Only: 100% Free, Zero-API Earbud Voice GB Launcher
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, WhatsAppBubbleCyan.copy(alpha = 0.42f)),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showEarbudVoiceDialog = true }
+                            .testTag("open_earbud_voice_gb_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            WhatsAppBubbleCyan.copy(alpha = 0.14f),
+                                            EmeraldPrimary.copy(alpha = 0.06f)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Headset,
+                                    contentDescription = "Earbud Voice GB",
+                                    tint = WhatsAppBubbleCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isUrdu) "🎧 ایئربڈ وائس GB — کوڈ بولیں، GB سنیں"
+                                        else "🎧 Earbud Voice GB — Speak Code, Hear GB",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = WhatsAppBubbleCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isUrdu) "مفت و آف لائن • شروع کے 3–5 حروف بولیں (کوئی API یا بلنگ نہیں)"
+                                        else "100% Free Offline • Speak first 3–5 chars (Zero API/Billing)",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = WhatsAppBubbleCyan
+                            ) {
+                                Text(
+                                    text = if (isUrdu) "مائیک" else "VOICE",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -593,32 +868,34 @@ fun IcCheckerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = EmeraldPrimary.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showBatchValuatorDialog = true }
-                        .testTag("open_batch_ic_valuator_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                if (isAdminMode) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = EmeraldPrimary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showBatchValuatorDialog = true }
+                            .testTag("open_batch_ic_valuator_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.PlaylistAddCheck,
-                            contentDescription = "Batch IC List",
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (isUrdu) "بیچ لسٹ" else "Batch List",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldPrimary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlaylistAddCheck,
+                                contentDescription = "Batch IC List",
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isUrdu) "بیچ لسٹ" else "Batch List",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary
+                            )
+                        }
                     }
                 }
 
@@ -1368,7 +1645,7 @@ fun IcCheckerScreen(
         )
     }
 
-    if (showBatchValuatorDialog) {
+    if (showBatchValuatorDialog && isAdminMode) {
         BatchIcValuationDialog(
             isUrdu = isUrdu,
             onDismiss = { showBatchValuatorDialog = false },
@@ -1382,6 +1659,21 @@ fun IcCheckerScreen(
             onShareWhatsApp = { msg ->
                 viewModel.contactAliMalikWhatsApp(context, msg)
                 showBatchValuatorDialog = false
+            }
+        )
+    }
+
+    if (showEarbudVoiceDialog && isAdminMode) {
+        EarbudVoiceGbDialog(
+            icCatalog = allCachedChips,
+            isUrdu = isUrdu,
+            onDismiss = { showEarbudVoiceDialog = false },
+            onSelectDecodedCode = { code ->
+                viewModel.performIcSearch(code)
+            },
+            onAddToBill = { chip ->
+                viewModel.addDecodedIcToLot(chip, 1.0)
+                onNavigateToCalculator()
             }
         )
     }
@@ -1403,18 +1695,36 @@ private fun CompactIcRowItem(
     onAddToLot: () -> Unit,
     onWhatsApp: () -> Unit
 ) {
+    val isDiscreteRam = IcDecoderEngine.isDiscreteRamChip(chip)
+    val isUfsChip = !isDiscreteRam && chip.chipType.contains("UFS", ignoreCase = true)
+    val capBadgeBg = when {
+        isDiscreteRam -> MaterialTheme.colorScheme.surfaceVariant
+        isUfsChip -> WhatsAppBubbleCyan.copy(alpha = 0.14f)
+        else -> EmeraldPrimary.copy(alpha = 0.14f)
+    }
+    val capBadgeFg = when {
+        isDiscreteRam -> MaterialTheme.colorScheme.onSurfaceVariant
+        isUfsChip -> WhatsAppBubbleCyan
+        else -> EmeraldPrimary
+    }
+
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            1.dp,
+            if (isUfsChip) WhatsAppBubbleCyan.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1422,40 +1732,43 @@ private fun CompactIcRowItem(
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = chip.partNumber,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
-                    // Capacity Pill (shows RAM GB for discrete LPDDR RAM instead of N/A)
+                    // Color-coded Capacity Pill (Cyan for UFS, Emerald for eMCP/eMMC, Slate for RAM)
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = EmeraldPrimary.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(5.dp),
+                        color = capBadgeBg
                     ) {
                         Text(
                             text = IcDecoderEngine.getDisplayCapacityLabel(chip),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = EmeraldPrimary,
+                            color = capBadgeFg,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
                         )
                     }
 
                     // Package Tag
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(5.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
                     ) {
                         Text(
                             text = chip.bgaPackage,
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp)
                         )
                     }
                 }
@@ -1465,21 +1778,25 @@ private fun CompactIcRowItem(
                 Text(
                     text = "${chip.manufacturer} • ${chip.chipType}",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             // Right Column: Price and Action Buttons
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val isDiscreteRam = IcDecoderEngine.isDiscreteRamChip(chip)
-                Column(horizontalAlignment = Alignment.End) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 2.dp)) {
                     Text(
                         text = if (isDiscreteRam) "Rs. 0" else "Rs. ${"%,.0f".format(chip.scrapValuePkr)}",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Black,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = if (isDiscreteRam) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
                     )
                     Text(

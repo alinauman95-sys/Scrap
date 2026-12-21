@@ -141,6 +141,13 @@ jobs:
           NOTES="Signed Release APK & App Bundle for Malik Mobile IC v${{ steps.version.outputs.name }} (Build ${{ steps.version.outputs.code }})."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" "$AAB_FILE" --clobber
+            if [ -f "RELEASE_NOTES.md" ]; then
+              gh release edit "$TAG" --notes-file RELEASE_NOTES.md
+            fi
+          elif [ -f "RELEASE_NOTES.md" ]; then
+            gh release create "$TAG" "$APK_FILE" "$AAB_FILE" \
+              --title "Malik Mobile IC v${{ steps.version.outputs.name }} (Build ${{ steps.version.outputs.code }})" \
+              --notes-file RELEASE_NOTES.md
           else
             gh release create "$TAG" "$APK_FILE" "$AAB_FILE" \
               --title "Malik Mobile IC v${{ steps.version.outputs.name }} (Build ${{ steps.version.outputs.code }})" \

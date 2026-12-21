@@ -335,7 +335,7 @@ class PosQuickBillAndKhataRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("khata_total_bakaya_text").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Rs. 3500 PKR", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Rs. 3,500 PKR", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Nadeem Clear", substring = true).assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("khata_filter_udhaar_chip").performClick()
@@ -483,5 +483,39 @@ class PosQuickBillAndKhataRobolectricTest {
         val reloadedVm = ScrapViewModel()
         reloadedVm.loadLocalPreferences(context)
         assertEquals(1.15f, reloadedVm.displayScaleFactor.value, 0.01f)
+    }
+
+    @Test
+    fun posQuickSearch_decodesIcInlineAddsToBillAndShowsCameraButton() {
+        val vm = ScrapViewModel()
+        vm.setAdminModeForTest(true)
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CalculatorScreen(
+                        viewModel = vm,
+                        onNavigateToRates = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // Direct camera scan button is visible right inside the billing search box
+        composeTestRule.onNodeWithTag("pos_quick_scan_ic_btn").assertIsDisplayed()
+
+        // Typing an IC part number decodes it inline inside the billing search dropdown
+        composeTestRule.onNodeWithTag("pos_quick_search_input").performTextInput("KMQE60013M")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("pos_quick_ic_exact_match").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, vm.lotItems.value.size)
+        val added = vm.lotItems.value.first()
+        assertTrue(added.name.contains("KMQE60013M", ignoreCase = true))
+        assertTrue(added.unitPricePkr > 0.0)
     }
 }

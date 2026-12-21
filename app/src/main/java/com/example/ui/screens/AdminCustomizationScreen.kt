@@ -34,21 +34,35 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PriceChange
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import java.util.Locale
+import kotlin.math.abs
+import com.example.ui.components.AdminAuditLogCard
+import com.example.ui.components.JsonBackupRestoreCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,26 +105,39 @@ import androidx.credentials.CredentialManager
 import com.example.data.model.MandiCity
 import com.example.data.model.ScrapCategory
 import com.example.data.model.ScrapRateItem
+import com.example.ui.WhatsAppScanPermissionActivity
+import com.example.ui.components.AdminBoardYieldMapSection
 import com.example.ui.components.AdminBulkRatesSheetSection
 import com.example.ui.components.AdminDispatchBiltySection
+import com.example.ui.components.AdminEarbudStealthCard
+import com.example.ui.components.AdminMandiToolId
+import com.example.ui.components.AdminMandiToolsSection
 import com.example.ui.components.AdminProfitLedgerSection
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.ScrapViewModel
+import com.example.util.WhatsAppOverlayHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 
-enum class AdminSection(val title: String, val urduTitle: String) {
-    PROFILE("Shop Profile", "دکان و رابطہ"),
-    ANALYTICS("Live Customers", "آن لائن کسٹمرز"),
-    QUICK_SHEET("1-Page Rates", "تمام ریٹس 1 صفحہ"),
-    RATES("Rates Catalog", "ریٹس لسٹ"),
-    DISPATCH("Bilty & Dispatch", "بلٹی و پارسل"),
-    PROFIT("Profit Ledger", "منافع رپورٹ"),
-    BATCH("Batch Updates", "ایک ساتھ ریٹ"),
-    MARGINS("City Margins", "منڈیوں کا تناسب"),
-    SECURITY("Security & Reset", "سیکیورٹی و ری سیٹ"),
-    SETTINGS("App Settings", "سیٹنگز و زبان")
+enum class AdminSection(val title: String, val urduTitle: String, val icon: ImageVector) {
+    PROFILE("Shop Profile", "دکان و رابطہ", Icons.Default.Business),
+    ANALYTICS("Live Customers", "آن لائن کسٹمرز", Icons.Default.People),
+    QUICK_SHEET("1-Page Rates", "تمام ریٹس 1 صفحہ", Icons.Default.PriceChange),
+    RATES("Rates Catalog", "ریٹس لسٹ", Icons.Default.Edit),
+    BOARD_MAP("Board Map", "بورڈ نقشہ", Icons.Default.Memory),
+    DISPATCH("Bilty & Dispatch", "بلٹی و پارسل", Icons.Default.LocalShipping),
+    PROFIT("Profit Ledger", "منافع رپورٹ", Icons.Default.AccountBalanceWallet),
+    BATCH("Batch Updates", "ایک ساتھ ریٹ", Icons.Default.FlashOn),
+    MARGINS("City Margins", "منڈیوں کا تناسب", Icons.Default.LocationCity),
+    SECURITY("Security & Reset", "سیکیورٹی و ری سیٹ", Icons.Default.Security),
+    PRO_TOOLS("Mandi Tools", "منڈی ٹولز", Icons.Default.Build),
+    SETTINGS("App Settings", "سیٹنگز و زبان", Icons.Default.Settings)
+}
+
+private fun formatCleanDecimal(value: Double): String {
+    if (!value.isFinite()) return "0"
+    return if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,7 +151,9 @@ fun AdminCustomizationScreen(
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val isAdminMode by viewModel.isAdminMode.collectAsState()
     val liveAnalytics by viewModel.customerAnalytics.collectAsState()
+    val allRatesCount by viewModel.allRates.collectAsState()
     var selectedSection by remember { mutableStateOf(AdminSection.PROFILE) }
+    var activeMandiTool by remember { mutableStateOf(AdminMandiToolId.STEALTH) }
 
     // Start listening to live customer analytics whenever Admin mode is active
     LaunchedEffect(isAdminMode) {
@@ -176,9 +205,11 @@ fun AdminCustomizationScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "مکمل ایڈمن کنٹرول • ریٹس، رابطہ و پروفائل",
+                            text = "مکمل ایڈمن کنٹرول • ${allRatesCount.size} ریٹس • ${liveAnalytics.onlineUsersNow} آن لائن",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -202,7 +233,7 @@ fun AdminCustomizationScreen(
             }
         }
 
-        // Section Selector Tabs (White & Solid Black styling)
+        // Section Selector Tabs with Material Icons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -221,6 +252,7 @@ fun AdminCustomizationScreen(
                         if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     ),
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { selectedSection = section }
                         .testTag("admin_tab_${section.name.lowercase()}")
@@ -233,6 +265,12 @@ fun AdminCustomizationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            Icon(
+                                imageVector = section.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
                                 text = section.title,
                                 fontSize = 11.5.sp,
@@ -279,12 +317,23 @@ fun AdminCustomizationScreen(
                     viewModel = viewModel,
                     onOpenBulkSheet = { selectedSection = AdminSection.QUICK_SHEET }
                 )
+                AdminSection.BOARD_MAP -> AdminBoardYieldMapSection(viewModel = viewModel)
                 AdminSection.DISPATCH -> AdminDispatchBiltySection(viewModel = viewModel)
                 AdminSection.PROFIT -> AdminProfitLedgerSection(viewModel = viewModel)
                 AdminSection.BATCH -> AdminBatchAdjustmentSection(viewModel = viewModel)
                 AdminSection.MARGINS -> AdminCityMarginsSection(viewModel = viewModel)
                 AdminSection.SECURITY -> AdminSecuritySection(viewModel = viewModel)
-                AdminSection.SETTINGS -> AdminSettingsSection(viewModel = viewModel)
+                AdminSection.PRO_TOOLS -> AdminMandiToolsSection(
+                    viewModel = viewModel,
+                    initialTool = activeMandiTool
+                )
+                AdminSection.SETTINGS -> AdminSettingsSection(
+                    viewModel = viewModel,
+                    onOpenMandiTool = { tool ->
+                        activeMandiTool = tool
+                        selectedSection = AdminSection.PRO_TOOLS
+                    }
+                )
             }
         }
     }
@@ -652,7 +701,29 @@ private fun AdminRatesCatalogSection(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search catalog items...", fontSize = 12.sp) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotBlank()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear Search",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -696,7 +767,8 @@ private fun AdminRatesCatalogSection(
                         enabled = true,
                         selected = isSelected,
                         borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -880,10 +952,13 @@ private fun AdminRatesCatalogSection(
                         itemToDelete = null
                         Toast.makeText(context, "Item deleted", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Delete", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -910,6 +985,7 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
     var adjustmentType by remember { mutableStateOf("PERCENT") } // "PERCENT" or "FIXED"
     var adjustmentValueStr by remember { mutableStateOf("5") }
     var isIncrease by remember { mutableStateOf(true) }
+    var showConfirmBatchDialog by remember { mutableStateOf(false) }
 
     val affectedItemsCount = remember(allRates, selectedCategory) {
         if (selectedCategory == ScrapCategory.ALL) allRates.size
@@ -982,7 +1058,9 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = if (isIncrease) MaterialTheme.colorScheme.primary else Color.Transparent
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(
                                 text = "▲ Price Surge (+)",
@@ -994,13 +1072,15 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
                         OutlinedButton(
                             onClick = { isIncrease = false },
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (!isIncrease) MaterialTheme.colorScheme.primary else Color.Transparent
+                                containerColor = if (!isIncrease) MaterialTheme.colorScheme.error else Color.Transparent
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(
                                 text = "▼ Discount (-)",
-                                color = if (!isIncrease) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                color = if (!isIncrease) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1015,7 +1095,8 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                         FilterChip(
                             selected = adjustmentType == "FIXED",
@@ -1024,15 +1105,40 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val presets = if (adjustmentType == "PERCENT") {
+                            listOf("2", "5", "10", "15")
+                        } else {
+                            listOf("50", "100", "250", "500")
+                        }
+                        presets.forEach { preset ->
+                            FilterChip(
+                                selected = adjustmentValueStr == preset,
+                                onClick = { adjustmentValueStr = preset },
+                                label = { Text(if (adjustmentType == "PERCENT") "$preset%" else "Rs.$preset", fontSize = 11.sp) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = adjustmentValueStr,
                         onValueChange = { adjustmentValueStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text(if (adjustmentType == "PERCENT") "Surge Percentage (e.g. 5%)" else "Fixed PKR (e.g. 100)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -1068,32 +1174,77 @@ private fun AdminBatchAdjustmentSection(viewModel: ScrapViewModel) {
                                 Toast.makeText(context, "Please enter a valid bounded value", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
-                            val finalPercentage = if (adjustmentType == "PERCENT") (if (isIncrease) value else -value) else 0.0
-                            val finalFixed = if (adjustmentType == "FIXED") (if (isIncrease) value else -value) else 0.0
-
-                            viewModel.batchAdjustRates(
-                                context = context,
-                                category = selectedCategory,
-                                percentageChange = finalPercentage,
-                                fixedPkrChange = finalFixed
-                            )
-                            Toast.makeText(context, "Batch rate update applied to $affectedItemsCount items!", Toast.LENGTH_SHORT).show()
+                            showConfirmBatchDialog = true
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = if (isIncrease) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            contentColor = if (isIncrease) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("apply_batch_adjustment_btn")
                     ) {
-                        Text("Apply Batch Update", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isIncrease) "Apply Surge (+)" else "Apply Discount (-)",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (showConfirmBatchDialog) {
+        val value = adjustmentValueStr.toDoubleOrNull() ?: 0.0
+        val sign = if (isIncrease) "+" else "-"
+        val unitStr = if (adjustmentType == "PERCENT") "%" else " PKR"
+        AlertDialog(
+            onDismissRequest = { showConfirmBatchDialog = false },
+            title = {
+                Text(
+                    text = "Confirm Batch Rate Update?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "Apply $sign${formatCleanDecimal(value)}$unitStr to all $affectedItemsCount items in '${selectedCategory.displayName}'? This updates live Mandi rates immediately."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val finalPercentage = if (adjustmentType == "PERCENT") (if (isIncrease) value else -value) else 0.0
+                        val finalFixed = if (adjustmentType == "FIXED") (if (isIncrease) value else -value) else 0.0
+                        viewModel.batchAdjustRates(
+                            context = context,
+                            category = selectedCategory,
+                            percentageChange = finalPercentage,
+                            fixedPkrChange = finalFixed
+                        )
+                        showConfirmBatchDialog = false
+                        Toast.makeText(context, "Batch rate update applied to $affectedItemsCount items!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isIncrease) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        contentColor = if (isIncrease) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Confirm Update", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showConfirmBatchDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -1153,7 +1304,35 @@ private fun AdminCityMarginsSection(viewModel: ScrapViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(city.cityName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        val deltaPct = (currentMult - 1.0) * 100.0
+                        val badgeColor = when {
+                            abs(deltaPct) < 0.05 -> MaterialTheme.colorScheme.onSurfaceVariant
+                            deltaPct > 0 -> EmeraldPrimary
+                            else -> Color(0xFFD97706)
+                        }
+                        val badgeLabel = when {
+                            abs(deltaPct) < 0.05 -> "BASE"
+                            deltaPct > 0 -> "+${String.format(Locale.US, "%.1f", deltaPct)}%"
+                            else -> "${String.format(Locale.US, "%.1f", deltaPct)}%"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(city.cityName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = badgeColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(city.marketName, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
@@ -1163,8 +1342,9 @@ private fun AdminCityMarginsSection(viewModel: ScrapViewModel) {
                     ) {
                         OutlinedTextField(
                             value = textVal,
-                            onValueChange = { textVal = it },
-                            modifier = Modifier.width(80.dp),
+                            onValueChange = { textVal = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.width(84.dp),
                             singleLine = true
                         )
 
@@ -1209,6 +1389,7 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
     var partnerEmailInput by remember { mutableStateOf("") }
     var partnerLabelInput by remember { mutableStateOf("") }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var partnerToRevoke by remember { mutableStateOf<com.example.data.repository.AdminUserDoc?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -1398,7 +1579,8 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
                                         )
                                     }
                                     IconButton(
-                                        onClick = { viewModel.revokePartnerAdminAccess(context, admin.uid) }
+                                        onClick = { partnerToRevoke = admin },
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
@@ -1463,6 +1645,14 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
         }
 
         item {
+            AdminAuditLogCard(viewModel = viewModel)
+        }
+
+        item {
+            JsonBackupRestoreCard(viewModel = viewModel)
+        }
+
+        item {
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1509,15 +1699,51 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
                         showResetConfirmDialog = false
                         Toast.makeText(context, "Rates restored to default baseline", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Confirm Reset", color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Confirm Reset", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showResetConfirmDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    partnerToRevoke?.let { admin ->
+        AlertDialog(
+            onDismissRequest = { partnerToRevoke = null },
+            title = { Text("Revoke Partner Admin?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Remove Admin Panel access for '${admin.label.ifBlank { admin.email.ifBlank { admin.uid } }}'? They will immediately return to regular customer access.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.revokePartnerAdminAccess(context, admin.uid)
+                        partnerToRevoke = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Revoke Access", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { partnerToRevoke = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel")
@@ -1540,20 +1766,21 @@ private fun EditRateItemDialog(
     val context = LocalContext.current
     var name by remember { mutableStateOf(item.name) }
     var urduName by remember { mutableStateOf(item.urduName) }
-    var priceStr by remember { mutableStateOf(item.pricePkr.toString()) }
+    var priceStr by remember { mutableStateOf(formatCleanDecimal(item.pricePkr)) }
     var unit by remember { mutableStateOf(item.unit) }
-    var changeStr by remember { mutableStateOf(item.changePkr.toString()) }
-    var lowStr by remember { mutableStateOf(item.lowRangePkr.toString()) }
-    var highStr by remember { mutableStateOf(item.highRangePkr.toString()) }
+    var changeStr by remember { mutableStateOf(formatCleanDecimal(item.changePkr)) }
+    var lowStr by remember { mutableStateOf(formatCleanDecimal(item.lowRangePkr)) }
+    var highStr by remember { mutableStateOf(formatCleanDecimal(item.highRangePkr)) }
     var grade by remember { mutableStateOf(item.purityOrGrade) }
     var description by remember { mutableStateOf(item.description) }
     var isHotDemand by remember { mutableStateOf(item.isHotDemand) }
     var isFeatured by remember { mutableStateOf(item.isFeatured) }
     var category by remember { mutableStateOf(item.category) }
+    var showCatDropdown by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Rate: ${item.name.take(20)}...", fontWeight = FontWeight.Bold) },
+        title = { Text("Edit Rate: ${item.name.take(24)}", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -1577,17 +1804,59 @@ private fun EditRateItemDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Category selector
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showCatDropdown = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Category: ${category.iconEmoji} ${category.displayName}", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showCatDropdown,
+                        onDismissRequest = { showCatDropdown = false }
+                    ) {
+                        ScrapCategory.values().filter { it != ScrapCategory.ALL }.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text("${cat.iconEmoji} ${cat.displayName}") },
+                                onClick = {
+                                    category = cat
+                                    showCatDropdown = false
+                                }
+                            )
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = priceStr,
-                        onValueChange = { priceStr = it },
+                        onValueChange = { priceStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Rate (PKR)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1.2f)
                     )
                     OutlinedTextField(
                         value = unit,
                         onValueChange = { unit = it },
                         label = { Text("Unit") },
+                        singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1595,23 +1864,44 @@ private fun EditRateItemDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = lowStr,
-                        onValueChange = { lowStr = it },
+                        onValueChange = { lowStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Low PKR") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = highStr,
-                        onValueChange = { highStr = it },
+                        onValueChange = { highStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("High PKR") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                OutlinedTextField(
+                    value = changeStr,
+                    onValueChange = { changeStr = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' } },
+                    label = { Text("Daily Change (+/- PKR)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 OutlinedTextField(
                     value = grade,
                     onValueChange = { grade = it },
                     label = { Text("Grade / Purity") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Notes / Description") },
+                    maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1769,14 +2059,17 @@ private fun AddRateItemDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = priceStr,
-                        onValueChange = { priceStr = it },
+                        onValueChange = { priceStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Rate (PKR)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1.2f)
                     )
                     OutlinedTextField(
                         value = unit,
                         onValueChange = { unit = it },
                         label = { Text("Unit") },
+                        singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1784,14 +2077,18 @@ private fun AddRateItemDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = lowStr,
-                        onValueChange = { lowStr = it },
+                        onValueChange = { lowStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Low Range") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = highStr,
-                        onValueChange = { highStr = it },
+                        onValueChange = { highStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("High Range") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1801,6 +2098,14 @@ private fun AddRateItemDialog(
                     onValueChange = { grade = it },
                     label = { Text("Grade / Purity") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Notes / Description") },
+                    maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1868,7 +2173,10 @@ private fun AddRateItemDialog(
 }
 
 @Composable
-private fun AdminSettingsSection(viewModel: ScrapViewModel) {
+private fun AdminSettingsSection(
+    viewModel: ScrapViewModel,
+    onOpenMandiTool: (AdminMandiToolId) -> Unit = {}
+) {
     val context = LocalContext.current
     val isUrdu by viewModel.isUrdu.collectAsState()
     val selectedCity by viewModel.selectedCity.collectAsState()
@@ -1879,6 +2187,9 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val priceAlertsEnabled by viewModel.priceAlertsEnabled.collectAsState()
     val remoteRelease by viewModel.remoteReleaseConfig.collectAsState()
+    val isStealthModeEnabled by viewModel.isStealthModeEnabled.collectAsState()
+    val stealthMarginPercent by viewModel.stealthMarginPercent.collectAsState()
+    val isWhatsAppBubbleRunning by WhatsAppOverlayHelper.isBubbleRunning.collectAsState()
 
     var versionCodeStr by remember(remoteRelease.latestVersionCode) {
         val suggestedCode = if (remoteRelease.isUpdateAvailable()) {
@@ -1912,6 +2223,164 @@ private fun AdminSettingsSection(viewModel: ScrapViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 🛠️ OFFLINE ADMIN TOOLBOX (6 Zero-API, Zero-Billing Tools in Admin Settings)
+        item {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isUrdu) "🛠️ ایڈمن آف لائن ٹولز (بغیر API)" else "🛠️ Admin Offline Tools (No API / Free)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = if (isUrdu) {
+                                    "کسٹمر موڈ، بوری سیمپل، لیپ ٹاپ پرزہ، کھاتہ PDF، فراڈ گائیڈ اور گولڈ ایڈوائزر"
+                                } else {
+                                    "All 6 offline tools — zero cloud billing, 100% private inside Admin Settings."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isStealthModeEnabled) {
+                            EmeraldPrimary.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "🤫 Gahak-Proof Stealth Mode (-${stealthMarginPercent.toInt()}%)",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isStealthModeEnabled) "ON: Safe buying offer shown on Rates tab" else "OFF: Live Mandi rates shown",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = isStealthModeEnabled,
+                                onCheckedChange = { viewModel.setStealthModeEnabled(it, context) },
+                                modifier = Modifier.testTag("admin_settings_stealth_switch")
+                            )
+                        }
+                    }
+
+                    AdminMandiToolId.values().toList().chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { tool ->
+                                OutlinedButton(
+                                    onClick = { onOpenMandiTool(tool) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("admin_settings_open_tool_${tool.id}")
+                                ) {
+                                    Text(
+                                        text = if (isUrdu) tool.titleUr else tool.titleEn,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isWhatsAppBubbleRunning) {
+                            EmeraldPrimary.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { WhatsAppScanPermissionActivity.launchOrStop(context) }
+                            .testTag("admin_settings_wa_bubble_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isUrdu) "🫧 واٹس ایپ فلوٹنگ GB ببل اسکینر" else "🫧 WhatsApp Floating GB Scanner",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isWhatsAppBubbleRunning) {
+                                        "ON: Floating 🔍 GB Scan ready over WhatsApp (Tap to Stop)"
+                                    } else {
+                                        "OFF: Scan board photos on WhatsApp screen offline (Zero API)"
+                                    },
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isWhatsAppBubbleRunning) Color(0xFFDC2626) else EmeraldPrimary
+                            ) {
+                                Text(
+                                    text = if (isWhatsAppBubbleRunning) "STOP" else "START",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 🎧 EARBUD VOICE GB STEALTH CONTROLS (100% Free, Zero API, Admin-Configurable)
+        item {
+            AdminEarbudStealthCard(
+                isUrdu = isUrdu,
+                onAddChipToBill = { chip -> viewModel.addDecodedIcToLot(chip, 1.0) },
+                onSelectDecodedCode = { code -> viewModel.performIcSearch(code) }
+            )
+        }
+
         // 🚀 LIVE APP VERSION PUBLISHER (Notify Customers When a New App Version Launches)
         item {
             Card(

@@ -745,9 +745,9 @@ object IcScannerEngine {
         return bmp.copy(Bitmap.Config.ARGB_8888, false) ?: bmp
     }
 
-    private suspend fun processMlKitBitmap(bmp: Bitmap): Text {
+    private suspend fun processMlKitBitmap(bmp: Bitmap, rotationDegrees: Int = 0): Text {
         val safeBmp = ensureSoftwareArgb8888(bmp)
-        return recognizer.process(InputImage.fromBitmap(safeBmp, 0)).await()
+        return recognizer.process(InputImage.fromBitmap(safeBmp, rotationDegrees)).await()
     }
 
     /**
@@ -763,6 +763,9 @@ object IcScannerEngine {
     ): IcScanResult = withContext(Dispatchers.IO) {
         val rawTextSamples = mutableListOf<String>()
         val workingBmp = ensureSoftwareArgb8888(upscaleBitmapForOcrIfSmall(bitmap))
+        var sharpenedBmp: Bitmap? = null
+        var highContrastBmp: Bitmap? = null
+        var invertedBmp: Bitmap? = null
 
         try {
             // Pass 1: Upscaled original crop
@@ -782,8 +785,12 @@ object IcScannerEngine {
                 }
             }
 
+            // Compute unsharp luminance base ONCE for both contrast and inverted passes
+            val sharpBase = applyUnsharpLaserFilter(workingBmp)
+            if (sharpBase !== workingBmp) sharpenedBmp = sharpBase
+
             // Pass 2: Sharpened + High-contrast grayscale enhancement for faint laser print
-            val highContrastBmp = enhanceLaserContrast(workingBmp, invert = false, sharpen = true)
+            highContrastBmp = applyContrastFilter(sharpBase, invert = false)
             val pass2Text = processMlKitBitmap(highContrastBmp)
             val pass2Raw = pass2Text.textBlocks.joinToString(" ") { it.text }
             if (pass2Raw.isNotBlank()) rawTextSamples.add(pass2Raw)
@@ -800,17 +807,15 @@ object IcScannerEngine {
                 }
             }
 
-            // Pass 3: Check upright inverted laser print BEFORE doing rotated passes (fast lock for white/silver prints)
-            val invertedBmp = enhanceLaserContrast(workingBmp, invert = true, sharpen = true)
+            // Pass 3: Upright inverted laser print (white/silver etching on black epoxy)
+            invertedBmp = applyContrastFilter(sharpBase, invert = true)
             val pass3Text = processMlKitBitmap(invertedBmp)
             val pass3Raw = pass3Text.textBlocks.joinToString(" ") { it.text }
             if (pass3Raw.isNotBlank()) rawTextSamples.add(pass3Raw)
-            if (invertedBmp !== workingBmp && !invertedBmp.isRecycled) invertedBmp.recycle()
 
             extractVerifiedCandidateFromVisionText(pass3Text, memoryOnly = memoryOnly)?.let { cand ->
                 val decoded = IcDecoderEngine.decode(cand)
                 if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
-                    if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
                     return@withContext IcScanResult.Verified(
                         partNumber = cand,
                         decodedChip = decoded,
@@ -820,28 +825,24 @@ object IcScannerEngine {
                 }
             }
 
-            // Pass 4A..4C: 90°, 180°, 270° rotated high-contrast passes
-            for (degrees in floatArrayOf(90f, 180f, 270f)) {
-                val rotatedBmp = rotateBitmapDegrees(highContrastBmp, degrees)
-                val rotText = processMlKitBitmap(rotatedBmp)
+            // Pass 4A..4C: Zero-copy 90°, 180°, 270° rotated high-contrast passes via ML Kit metadata
+            for (degrees in intArrayOf(90, 180, 270)) {
+                val rotText = processMlKitBitmap(highContrastBmp, rotationDegrees = degrees)
                 val rotRaw = rotText.textBlocks.joinToString(" ") { it.text }
                 if (rotRaw.isNotBlank()) rawTextSamples.add(rotRaw)
-                if (rotatedBmp !== highContrastBmp && !rotatedBmp.isRecycled) rotatedBmp.recycle()
 
                 extractVerifiedCandidateFromVisionText(rotText, memoryOnly = memoryOnly)?.let { cand ->
                     val decoded = IcDecoderEngine.decode(cand)
                     if (decoded.manufacturer != "Standard JEDEC / Mobile IC") {
-                        if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
                         return@withContext IcScanResult.Verified(
                             partNumber = cand,
                             decodedChip = decoded,
-                            confidence = "ROTATED MATCH (${degrees.toInt()}°)",
+                            confidence = "ROTATED MATCH ($degrees°)",
                             method = "360° Optical Laser Reader"
                         )
                     }
                 }
             }
-            if (highContrastBmp !== workingBmp && !highContrastBmp.isRecycled) highContrastBmp.recycle()
 
             val rawCombined = rawTextSamples.maxByOrNull { it.length }.orEmpty()
             Log.w(TAG, "No valid IC detected offline. Raw text was: $rawCombined")
@@ -855,6 +856,11 @@ object IcScannerEngine {
             return@withContext IcScanResult.Error(
                 e.localizedMessage ?: "Scanner processing error"
             )
+        } finally {
+            invertedBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            highContrastBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            sharpenedBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            if (workingBmp !== bitmap && !workingBmp.isRecycled) workingBmp.recycle()
         }
     }
 
@@ -890,14 +896,12 @@ object IcScannerEngine {
                 sharpen = passSlot == 0 || passSlot == 2
             )
             val angle = when (passSlot) {
-                1 -> 90f
-                3 -> 270f
-                4 -> 180f
-                else -> 0f
+                1 -> 90
+                3 -> 270
+                4 -> 180
+                else -> 0
             }
-            val testBmp = if (angle == 0f) enhancedBmp else rotateBitmapDegrees(enhancedBmp, angle)
-            val passText = processMlKitBitmap(testBmp)
-            if (testBmp !== enhancedBmp && !testBmp.isRecycled) testBmp.recycle()
+            val passText = processMlKitBitmap(enhancedBmp, rotationDegrees = angle)
             if (enhancedBmp !== workingBmp && !enhancedBmp.isRecycled) enhancedBmp.recycle()
             extractVerifiedCandidateFromVisionText(passText, memoryOnly = memoryOnly)?.let { cand ->
                 val decoded = IcDecoderEngine.decode(cand)
@@ -921,34 +925,89 @@ object IcScannerEngine {
      * Merges all verified ICs across normal, sharpened high-contrast, inverted, and 90°/180°/270° rotated passes
      * so chips oriented differently on the same motherboard are detected together and priced strictly by Storage capacity.
      */
-    suspend fun processMultiChipBoardImage(bitmap: Bitmap): IcScanResult = withContext(Dispatchers.IO) {
+    suspend fun processMultiChipBoardImage(
+        bitmap: Bitmap,
+        fastEarlyExitOnStorage: Boolean = false
+    ): IcScanResult = withContext(Dispatchers.IO) {
         val allCandidates = LinkedHashSet<String>()
         val rawSamples = mutableListOf<String>()
         val workingBmp = ensureSoftwareArgb8888(
-            upscaleBitmapForOcrIfSmall(bitmap, minTargetDim = 800, maxDim = 1500)
+            upscaleBitmapForOcrIfSmall(bitmap, minTargetDim = 800, maxDim = 1440)
         )
+        var sharpenedBmp: Bitmap? = null
+        var highContrastBmp: Bitmap? = null
+        var invertedBmp: Bitmap? = null
+
+        fun hasStorageHit(): Boolean {
+            return allCandidates.any { code ->
+                val clean = cleanLaserCandidate(code)
+                if (clean.length < 4) return@any false
+                val decoded = IcDecoderEngine.decode(clean)
+                decoded.manufacturer != "Standard JEDEC / Mobile IC" &&
+                    !IcDecoderEngine.isDiscreteRamChip(decoded) &&
+                    IcDecoderEngine.isStorageMemoryChip(decoded)
+            }
+        }
 
         try {
+            // Pass 1: Normal upright frame
             val pass1 = processMlKitBitmap(workingBmp)
             val r1 = pass1.textBlocks.joinToString(" ") { it.text }
             if (r1.isNotBlank()) rawSamples.add(r1)
             allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass1, memoryOnly = false))
 
-            val highContrastBmp = enhanceLaserContrast(workingBmp, invert = false, sharpen = true)
+            if (fastEarlyExitOnStorage && hasStorageHit()) {
+                return@withContext buildMultiChipBoardResult(
+                    candidateCodes = allCandidates.toList(),
+                    rawFallbackText = rawSamples.maxByOrNull { it.length }.orEmpty(),
+                    method = "Fast Upright Board Scan"
+                )
+            }
+
+            // Compute unsharp luminance base ONCE for both contrast and inverted passes
+            val sharpBase = applyUnsharpLaserFilter(workingBmp)
+            if (sharpBase !== workingBmp) sharpenedBmp = sharpBase
+
+            // Pass 2: Sharpened high-contrast upright frame
+            highContrastBmp = applyContrastFilter(sharpBase, invert = false)
             val pass2 = processMlKitBitmap(highContrastBmp)
             val r2 = pass2.textBlocks.joinToString(" ") { it.text }
             if (r2.isNotBlank()) rawSamples.add(r2)
             allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass2, memoryOnly = false))
 
-            for (degrees in floatArrayOf(90f, 180f, 270f)) {
-                val rotBmp = rotateBitmapDegrees(highContrastBmp, degrees)
-                val passRot = processMlKitBitmap(rotBmp)
-                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(passRot, memoryOnly = false))
+            if (fastEarlyExitOnStorage && hasStorageHit()) {
+                return@withContext buildMultiChipBoardResult(
+                    candidateCodes = allCandidates.toList(),
+                    rawFallbackText = rawSamples.maxByOrNull { it.length }.orEmpty(),
+                    method = "High-Contrast Fast Scan"
+                )
             }
 
-            val invertedBmp = enhanceLaserContrast(workingBmp, invert = true, sharpen = true)
+            // Pass 3: Inverted laser etching (white/silver on black epoxy)
+            invertedBmp = applyContrastFilter(sharpBase, invert = true)
             val pass3 = processMlKitBitmap(invertedBmp)
             allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(pass3, memoryOnly = false))
+
+            if (fastEarlyExitOnStorage && hasStorageHit()) {
+                return@withContext buildMultiChipBoardResult(
+                    candidateCodes = allCandidates.toList(),
+                    rawFallbackText = rawSamples.maxByOrNull { it.length }.orEmpty(),
+                    method = "Inverse Laser Fast Scan"
+                )
+            }
+
+            // Pass 4: Zero-copy 90°/180°/270° rotated passes using ML Kit rotation metadata
+            for (degrees in intArrayOf(90, 180, 270)) {
+                val passRot = processMlKitBitmap(highContrastBmp, rotationDegrees = degrees)
+                allCandidates.addAll(extractAllVerifiedCandidatesFromVisionText(passRot, memoryOnly = false))
+                if (fastEarlyExitOnStorage && hasStorageHit()) {
+                    return@withContext buildMultiChipBoardResult(
+                        candidateCodes = allCandidates.toList(),
+                        rawFallbackText = rawSamples.maxByOrNull { it.length }.orEmpty(),
+                        method = "Rotated Fast Board Scan ($degrees°)"
+                    )
+                }
+            }
 
             buildMultiChipBoardResult(
                 candidateCodes = allCandidates.toList(),
@@ -958,6 +1017,11 @@ object IcScannerEngine {
         } catch (e: Exception) {
             Log.e(TAG, "Error in processMultiChipBoardImage", e)
             IcScanResult.Error(e.localizedMessage ?: "Multi-chip board scan failed")
+        } finally {
+            invertedBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            highContrastBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            sharpenedBmp?.let { if (it !== workingBmp && !it.isRecycled) it.recycle() }
+            if (workingBmp !== bitmap && !workingBmp.isRecycled) workingBmp.recycle()
         }
     }
 
@@ -1024,8 +1088,7 @@ object IcScannerEngine {
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    private fun enhanceLaserContrast(src: Bitmap, invert: Boolean, sharpen: Boolean = false): Bitmap {
-        val base = if (sharpen) applyUnsharpLaserFilter(src) else src
+    private fun applyContrastFilter(base: Bitmap, invert: Boolean): Bitmap {
         val result = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         val paint = Paint()
@@ -1056,6 +1119,12 @@ object IcScannerEngine {
         grayMatrix.postConcat(contrastMatrix)
         paint.colorFilter = ColorMatrixColorFilter(grayMatrix)
         canvas.drawBitmap(base, 0f, 0f, paint)
+        return result
+    }
+
+    private fun enhanceLaserContrast(src: Bitmap, invert: Boolean, sharpen: Boolean = false): Bitmap {
+        val base = if (sharpen) applyUnsharpLaserFilter(src) else src
+        val result = applyContrastFilter(base, invert)
         if (base !== src && !base.isRecycled) {
             base.recycle()
         }
@@ -1065,5 +1134,37 @@ object IcScannerEngine {
     fun rotateBitmapDegrees(src: Bitmap, degrees: Float): Bitmap {
         val matrix = Matrix().apply { postRotate(degrees) }
         return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+    }
+
+    /**
+     * Trims mobile status bar & bottom navigation bar from portrait WhatsApp screenshots
+     * so full-screen OCR locks directly onto the board image in the center viewport.
+     */
+    fun cropMiddleWhatsAppRegion(src: Bitmap): Bitmap {
+        if (src.isRecycled || src.width < 120 || src.height < 200) return src
+        if (src.height <= (src.width * 1.15f).toInt()) return src
+        val topCrop = (src.height * 0.07f).toInt().coerceAtLeast(0)
+        val bottomCrop = (src.height * 0.91f).toInt().coerceAtMost(src.height)
+        val cropHeight = (bottomCrop - topCrop).coerceAtLeast(src.height / 2)
+        if (cropHeight <= 0 || topCrop + cropHeight > src.height) return src
+        return Bitmap.createBitmap(src, 0, topCrop, src.width, cropHeight)
+    }
+
+    /**
+     * Runs 100% offline 360° ML Kit OCR on a WhatsApp screen frame or shared board photo.
+     * Detects multi-chip motherboards (Storage vs Discrete RAM vs CPU) first, then falls back
+     * to single-chip high-contrast laser verification if needed.
+     */
+    suspend fun scanFullScreenWhatsAppBitmap(bitmap: Bitmap): IcScanResult = withContext(Dispatchers.IO) {
+        val cropped = cropMiddleWhatsAppRegion(bitmap)
+        try {
+            // Fast single-pipeline 360° scan with early-exit on verified storage hit
+            // (eliminates duplicate 6-pass fallback when nothing matched)
+            processMultiChipBoardImage(cropped, fastEarlyExitOnStorage = true)
+        } finally {
+            if (cropped !== bitmap && !cropped.isRecycled) {
+                cropped.recycle()
+            }
+        }
     }
 }

@@ -8,5 +8,8 @@
     <string name="shortcut_scan_ic_long">Camera IC Chip Scanner</string>
     <string name="shortcut_lot_calc_short">Lot Calc</string>
     <string name="shortcut_lot_calc_long">Open Lot Calculator</string>
+    <string name="share_check_ic_label">Check GB &amp; IC Rate</string>
+    <string name="share_check_multi_ic_label">Check All ICs (GB)</string>
+    <string name="process_text_check_ic_label">Check IC</string>
 </resources>
 

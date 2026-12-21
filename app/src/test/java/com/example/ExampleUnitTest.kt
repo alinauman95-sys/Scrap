@@ -2151,6 +2151,360 @@ class ExampleUnitTest {
         assertTrue(allMfgs.contains("Realtek Semiconductor"))
         assertTrue(allMfgs.contains("Silicon Motion"))
     }
+
+    @Test
+    fun testBoardYieldMapCatalog_zonesLiveRatesAndBatchMath() {
+        val official = com.example.data.repository.MandiRateCatalog.officialRates
+
+        // 1. All 5 hardware zones present with valid normalized coordinates inside 4:3 PCB image bounds
+        val zones = com.example.util.BoardYieldMapCatalog.hardwareZones
+        assertEquals(5, zones.size)
+        zones.forEach { z ->
+            assertTrue(z.leftFraction in 0f..0.9f)
+            assertTrue(z.topFraction in 0f..0.9f)
+            assertTrue(z.leftFraction + z.widthFraction <= 1.0f)
+            assertTrue(z.topFraction + z.heightFraction <= 1.0f)
+            assertTrue(z.inspectionChecks.isNotEmpty())
+        }
+
+        // 2. Live catalog rate resolution per BoardGradeProfile
+        val ufsStorage = com.example.util.BoardYieldMapCatalog.resolveZoneMetrics(
+            com.example.util.BoardHardwareZoneId.STORAGE_IC,
+            com.example.util.BoardGradeProfile.FLAGSHIP_5G_UFS,
+            official
+        )
+        assertEquals("rate_3ic_128g", ufsStorage.primaryLinkedRate?.id)
+        assertEquals(3500.0, ufsStorage.displayRatePkr, 0.01)
+        assertEquals(true, ufsStorage.isPrimaryPayableChip)
+
+        val emcpStorage = com.example.util.BoardYieldMapCatalog.resolveZoneMetrics(
+            com.example.util.BoardHardwareZoneId.STORAGE_IC,
+            com.example.util.BoardGradeProfile.STANDARD_4G_EMCP,
+            official
+        )
+        assertEquals("rate_emcp_128g", emcpStorage.primaryLinkedRate?.id)
+        assertEquals(5700.0, emcpStorage.displayRatePkr, 0.01)
+
+        // 3. Secondary zone reflects Kakda / Transistor / Malwali / Camera catalog rates safely
+        val cpuZone = com.example.util.BoardYieldMapCatalog.resolveZoneMetrics(
+            com.example.util.BoardHardwareZoneId.CPU_SOC,
+            com.example.util.BoardGradeProfile.FLAGSHIP_5G_UFS,
+            official
+        )
+        assertEquals("rate_ic_kakda", cpuZone.primaryLinkedRate?.id)
+        assertEquals(false, cpuZone.isPrimaryPayableChip)
+        assertTrue(cpuZone.perBoardYieldPkr > 0.0)
+
+        // 4. NaN protection & batch calculation math
+        val corruptedRates = official.map {
+            if (it.id == "rate_3ic_128g") it.copy(pricePkr = Double.NaN) else it
+        }
+        val safeSummary = com.example.util.BoardYieldMapCatalog.calculateProfileYield(
+            com.example.util.BoardGradeProfile.FLAGSHIP_5G_UFS,
+            boardCount = 10,
+            cityRates = corruptedRates
+        )
+        assertEquals(3500.0, safeSummary.primaryPerBoardPkr, 0.01)
+        assertEquals(35000.0, safeSummary.batchPrimaryTotalPkr, 0.01)
+        assertEquals(260.0, safeSummary.secondaryRecoveryPerBoardPkr, 5.0)
+        assertEquals(safeSummary.totalPerBoardPkr * 10, safeSummary.batchCombinedTotalPkr, 0.01)
+
+        // 5. Admin-only Board Map tab exists
+        assertEquals("Board Map", com.example.ui.screens.AdminSection.BOARD_MAP.title)
+    }
+
+    @Test
+    fun testLaptopModelCatalog_intelAndNonIntelCoverage() {
+        val official = com.example.data.repository.MandiRateCatalog.officialRates
+        val models = com.example.data.repository.LaptopModelCatalog.models
+
+        // 1. Rich Intel + Non-Intel catalog coverage (including all old/vintage models) with unique IDs
+        assertTrue(models.size >= 75)
+        assertEquals(models.size, models.map { it.id }.toSet().size)
+
+        val intelModels = com.example.data.repository.LaptopModelCatalog.searchModels(
+            chipType = com.example.data.repository.LaptopChipType.INTEL,
+            brand = "All Brands",
+            greenGrade = com.example.data.repository.LaptopGreenIcGrade.ALL,
+            query = "",
+            cityRates = official
+        )
+        val nonIntelModels = com.example.data.repository.LaptopModelCatalog.searchModels(
+            chipType = com.example.data.repository.LaptopChipType.NON_INTEL,
+            brand = "All Brands",
+            greenGrade = com.example.data.repository.LaptopGreenIcGrade.ALL,
+            query = "",
+            cityRates = official
+        )
+
+        assertTrue(intelModels.size >= 45)
+        assertTrue(nonIntelModels.size >= 28)
+        assertTrue(intelModels.all { it.entry.chipType == com.example.data.repository.LaptopChipType.INTEL })
+        assertTrue(nonIntelModels.all { it.entry.chipType == com.example.data.repository.LaptopChipType.NON_INTEL })
+
+        // Verify Intel models include both modern and vintage/old Dell, HP, Compaq, IBM/Lenovo, Toshiba, Sony VAIO, Toughbook & Apple
+        assertTrue(intelModels.any { it.entry.modelName.contains("840 G3") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("D630") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("T42") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("CQ40") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("Toshiba") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("Sony VAIO") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("Toughbook") })
+        assertTrue(intelModels.any { it.entry.modelName.contains("A1278") })
+
+        // Verify Non-Intel models include legacy AMD Turion/Athlon/C655D, PowerPC G4, Ryzen, Apple M1-M4, Snapdragon X & ARM Chromebooks
+        assertTrue(nonIntelModels.any { it.entry.cpuPlatform.contains("Ryzen", ignoreCase = true) })
+        assertTrue(nonIntelModels.any { it.entry.cpuPlatform.contains("Turion", ignoreCase = true) })
+        assertTrue(nonIntelModels.any { it.entry.modelName.contains("C655D") })
+        assertTrue(nonIntelModels.any { it.entry.cpuPlatform.contains("PowerPC", ignoreCase = true) })
+        assertTrue(nonIntelModels.any { it.entry.cpuPlatform.contains("Apple M1", ignoreCase = true) || it.entry.cpuPlatform.contains("Apple M", ignoreCase = true) })
+        assertTrue(nonIntelModels.any { it.entry.cpuPlatform.contains("Snapdragon", ignoreCase = true) })
+        assertTrue(nonIntelModels.any { it.entry.brand == "Chromebook" })
+        assertTrue(com.example.data.repository.LaptopModelCatalog.brands.containsAll(listOf("Toshiba", "Sony VAIO", "Samsung", "Fujitsu / Panasonic")))
+
+        // 2. Green IC vs Without Green IC rate linkage + live rate override propagation
+        val greenResults = com.example.data.repository.LaptopModelCatalog.searchModels(
+            chipType = com.example.data.repository.LaptopChipType.ALL,
+            brand = "All Brands",
+            greenGrade = com.example.data.repository.LaptopGreenIcGrade.GREEN_IC,
+            query = "",
+            cityRates = official
+        )
+        val nonGreenResults = com.example.data.repository.LaptopModelCatalog.searchModels(
+            chipType = com.example.data.repository.LaptopChipType.ALL,
+            brand = "All Brands",
+            greenGrade = com.example.data.repository.LaptopGreenIcGrade.WITHOUT_GREEN_IC,
+            query = "",
+            cityRates = official
+        )
+        assertTrue(greenResults.isNotEmpty())
+        assertTrue(nonGreenResults.isNotEmpty())
+        assertTrue(greenResults.all { it.liveBoardRatePerKgPkr == 9000.0 && it.linkedBoardRateItem?.id == "rate_comp_laptop_green" })
+        assertTrue(nonGreenResults.all { it.liveBoardRatePerKgPkr == 3000.0 && it.linkedBoardRateItem?.id == "rate_comp_laptop_nogreen" })
+
+        val customRates = official.map {
+            if (it.id == "rate_comp_laptop_green") it.copy(pricePkr = 10500.0) else it
+        }
+        val customGreen = com.example.data.repository.LaptopModelCatalog.searchModels(
+            chipType = com.example.data.repository.LaptopChipType.INTEL,
+            brand = "HP",
+            greenGrade = com.example.data.repository.LaptopGreenIcGrade.GREEN_IC,
+            query = "840 G3",
+            cityRates = customRates
+        )
+        assertEquals(1, customGreen.size)
+        assertEquals(10500.0, customGreen.first().liveBoardRatePerKgPkr, 0.01)
+
+        // 3. Every decodePartNumber across all 50+ laptop entries must resolve cleanly in IcDecoderEngine
+        models.forEach { entry ->
+            assertTrue("Blank field in ${entry.id}", entry.modelName.isNotBlank() && entry.cpuPlatform.isNotBlank() && entry.decodePartNumber.isNotBlank())
+            val decoded = IcDecoderEngine.decode(entry.decodePartNumber)
+            assertTrue(
+                "Unverified decodePartNumber ${entry.decodePartNumber} on ${entry.id}",
+                !decoded.chipType.contains("Unverified", ignoreCase = true) && !decoded.manufacturer.contains("Unverified", ignoreCase = true)
+            )
+        }
+    }
+
+    @Test
+    fun testAdminMandiToolsEngine_allSixOfflineToolsAndGuards() {
+        val official = com.example.data.repository.MandiRateCatalog.officialRates
+
+        // 1. Stealth pricing & numeric hygiene
+        assertEquals(5020.0, com.example.util.AdminMandiToolsEngine.applyStealthBuyPrice(5700.0, 12.0), 0.01)
+        assertEquals(5700.0, com.example.util.AdminMandiToolsEngine.applyStealthBuyPrice(5700.0, 0.0), 0.01)
+        assertEquals(0.0, com.example.util.AdminMandiToolsEngine.applyStealthBuyPrice(-100.0, 12.0), 0.01)
+        assertEquals(12.0, com.example.util.AdminMandiToolsEngine.sanitizeMarginPercent(Double.NaN), 0.01)
+        assertEquals(50.0, com.example.util.AdminMandiToolsEngine.sanitizeMarginPercent(95.0), 0.01)
+
+        // 2. Mixed Bori / Lot Sample Estimator
+        val sampleRes = com.example.util.AdminMandiToolsEngine.calculateMixedLotFromSample(
+            countsByGradeId = mapOf("emcp_128" to 2, "emcp_64" to 3, "ufs_128" to 2),
+            fullLotQuantity = 100,
+            damageDeductionPercent = 10.0,
+            targetProfitMarginPercent = 10.0,
+            cityRates = official
+        )
+        // Sample gross = 2*5700 + 3*4700 + 2*3500 = 11400 + 14100 + 7000 = 32500 across 7 boards
+        assertEquals(7, sampleRes.sampleBoardCount)
+        assertEquals(32500.0, sampleRes.sampleGrossValuePkr, 0.01)
+        assertTrue(sampleRes.maxSafeBidPkr > 0.0 && sampleRes.projectedMarginPkr > 0.0)
+        assertEquals(sampleRes.netMarketValuePkr - sampleRes.maxSafeBidPkr, sampleRes.projectedMarginPkr, 0.01)
+
+        // 3. Laptop Purza-by-Purza Value Grader
+        val lapRes = com.example.util.AdminMandiToolsEngine.evaluateLaptopBundle(
+            input = com.example.util.AdminMandiToolsEngine.LaptopBundleInput(
+                greenBoardKg = 2.0,       // 2 * 9000 = 18000
+                noGreenBoardKg = 1.0,     // 1 * 3000 = 3000
+                goldenRamPieces = 5,      // 5 * 400 = 2000
+                ddr4EightGbPieces = 2,    // 2 * 2000 = 4000
+                ssd256Pieces = 2,         // 2 * 1800 = 3600
+                hardDiskBoardKg = 1.0,    // 1 * 1150 = 1150
+                p4CpuBoardKg = 1.0,       // 1 * 2900 = 2900
+                purchaseCostPaidPkr = 25000.0
+            ),
+            cityRates = official
+        )
+        assertEquals(7, lapRes.breakdownLines.size)
+        assertEquals(34650.0, lapRes.totalResaleValuePkr, 0.01)
+        assertEquals(9650.0, lapRes.netProfitPkr, 0.01)
+
+        // 4. Customer Khata Summary & WhatsApp Reminder
+        val customer = com.example.data.model.Customer(
+            id = "cust_1",
+            name = "Bilal Scrapper",
+            phone = "03001234567",
+            city = "Sahiwal",
+            balanceDuePkr = 14500.0
+        )
+        val invoices = listOf(
+            com.example.data.model.PosInvoice(
+                invoiceId = "INV-101",
+                customerName = "Bilal Scrapper",
+                customerPhone = "923001234567",
+                customerCity = "Sahiwal",
+                items = emptyList(),
+                grossTotalPkr = 30000.0,
+                totalDeductionPkr = 0.0,
+                netPayablePkr = 30000.0,
+                amountPaidPkr = 15500.0
+            )
+        )
+        val khata = com.example.util.AdminMandiToolsEngine.buildCustomerKhataSummary(customer, invoices)
+        assertEquals(1, khata.matchingInvoices.size)
+        assertEquals(30000.0, khata.totalBilledPkr, 0.01)
+        assertEquals(14500.0, khata.pendingUdhaarPkr, 0.01)
+        val reminder = com.example.util.AdminMandiToolsEngine.formatKhataWhatsAppReminder(khata, "Malik IC", "03014243420")
+        assertTrue(reminder.contains("Bilal Scrapper") && reminder.contains("INV-101") && reminder.contains("14,500"))
+
+        // 5. Scrap Quality & Fraud Checklist
+        assertTrue(com.example.util.AdminMandiToolsEngine.fraudChecklist.size >= 7)
+        assertTrue(com.example.util.AdminMandiToolsEngine.fraudChecklist.all { it.title.isNotBlank() && it.urduTitle.isNotBlank() })
+
+        // 6. Gold / Copper Hold-vs-Sell Advisor
+        val highGoldHold = com.example.util.AdminMandiToolsEngine.analyzeHoldVsSell(
+            grade = com.example.data.model.PcbMetalGrade.ALL_GRADES.first(),
+            weightKg = 10.0,
+            goldRatePerTolaPkr = 420_000.0,
+            copperRatePerKgPkr = 2600.0,
+            liveBoardBuyRatePerKgPkr = 5000.0
+        )
+        assertEquals(com.example.util.AdminMandiToolsEngine.HoldSellVerdict.HOLD, highGoldHold.verdict)
+
+        val highBoardCashSell = com.example.util.AdminMandiToolsEngine.analyzeHoldVsSell(
+            grade = com.example.data.model.PcbMetalGrade.ALL_GRADES.first(),
+            weightKg = 10.0,
+            goldRatePerTolaPkr = 300_000.0,
+            copperRatePerKgPkr = 2000.0,
+            liveBoardBuyRatePerKgPkr = 120000.0
+        )
+        assertEquals(com.example.util.AdminMandiToolsEngine.HoldSellVerdict.SELL_NOW, highBoardCashSell.verdict)
+
+        // 7. Admin-Only Guard on ViewModel Stealth Mode
+        val vm = com.example.ui.viewmodel.ScrapViewModel()
+        vm.setStealthModeEnabled(true) // Blocked when isAdminMode == false
+        assertEquals(false, vm.isStealthModeEnabled.value)
+        assertEquals(5700.0, vm.getEffectiveDisplayPrice(5700.0), 0.01)
+
+        vm.setAdminModeForTest(true)
+        vm.setStealthMarginPercent(12.0)
+        vm.setStealthModeEnabled(true)
+        assertEquals(true, vm.isStealthModeEnabled.value)
+        assertEquals(5020.0, vm.getEffectiveDisplayPrice(5700.0), 0.01)
+
+        // Turning off admin resets stealth automatically
+        vm.setAdminModeForTest(false)
+        assertEquals(false, vm.isStealthModeEnabled.value)
+        assertEquals(5700.0, vm.getEffectiveDisplayPrice(5700.0), 0.01)
+    }
+
+    @Test
+    fun testWhatsAppOverlayHelper_multiChipStealthAndRoles() {
+        val storageChip = IcDecoderEngine.decode("KM8V7001JM-B810")
+        val ramChip = IcDecoderEngine.decode("K3LK7K70BM-BGCN")
+        val cpuChip = IcDecoderEngine.decode("SM8450")
+
+        val multiResult = com.example.data.repository.IcScanResult.MultiChipBoard(
+            chips = listOf(
+                com.example.data.repository.BoardDetectedChip(
+                    partNumber = storageChip.partNumber,
+                    decodedChip = storageChip,
+                    role = com.example.data.repository.BoardChipRole.STORAGE,
+                    storagePayablePkr = storageChip.scrapValuePkr
+                ),
+                com.example.data.repository.BoardDetectedChip(
+                    partNumber = ramChip.partNumber,
+                    decodedChip = ramChip,
+                    role = com.example.data.repository.BoardChipRole.RAM_ONLY,
+                    storagePayablePkr = 0.0
+                ),
+                com.example.data.repository.BoardDetectedChip(
+                    partNumber = cpuChip.partNumber,
+                    decodedChip = cpuChip,
+                    role = com.example.data.repository.BoardChipRole.CPU_OTHER,
+                    storagePayablePkr = 0.0
+                )
+            ),
+            storageOnlyTotalPkr = storageChip.scrapValuePkr,
+            method = "Offline ML Kit Multi-Chip OCR"
+        )
+
+        val liveModel = com.example.util.WhatsAppOverlayHelper.buildOverlayDisplayModel(
+            result = multiResult,
+            isUrdu = false,
+            stealthActive = false,
+            stealthMarginPct = 10.0
+        )
+        assertTrue(liveModel.found)
+        assertTrue(liveModel.capacityHeadline.contains("128 GB"))
+        assertTrue(liveModel.chipsBreakdown.contains("RAM Rs. 0"))
+        assertTrue(liveModel.chipsBreakdown.contains("CPU/PMIC (Rs. 0)"))
+        assertEquals(null, liveModel.stealthOfferLine)
+        assertEquals("KM8V7001JM-B810", liveModel.detectedPartNumber)
+
+        val stealthModel = com.example.util.WhatsAppOverlayHelper.buildOverlayDisplayModel(
+            result = multiResult,
+            isUrdu = true,
+            stealthActive = true,
+            stealthMarginPct = 10.0
+        )
+        assertNotNull(stealthModel.stealthOfferLine)
+        assertTrue(stealthModel.stealthOfferLine!!.contains("-10%"))
+        assertTrue(stealthModel.speechText.contains("اسٹوریج"))
+
+        // RAM-only board photo should warn cleanly with Rs. 0
+        val ramOnlyResult = com.example.data.repository.IcScanResult.MultiChipBoard(
+            chips = listOf(
+                com.example.data.repository.BoardDetectedChip(
+                    partNumber = ramChip.partNumber,
+                    decodedChip = ramChip,
+                    role = com.example.data.repository.BoardChipRole.RAM_ONLY,
+                    storagePayablePkr = 0.0
+                )
+            ),
+            storageOnlyTotalPkr = 0.0,
+            method = "Offline ML Kit Multi-Chip OCR"
+        )
+        val ramOnlyModel = com.example.util.WhatsAppOverlayHelper.buildOverlayDisplayModel(
+            result = ramOnlyResult,
+            isUrdu = false,
+            stealthActive = true,
+            stealthMarginPct = 10.0
+        )
+        assertTrue(ramOnlyModel.capacityHeadline.contains("RAM / CPU Only"))
+        assertEquals(null, ramOnlyModel.stealthOfferLine)
+
+        // Blurry/Unrecognized fallback
+        val blurry = com.example.util.WhatsAppOverlayHelper.buildOverlayDisplayModel(
+            result = com.example.data.repository.IcScanResult.Unrecognized(
+                rawDetectedText = "XYZ",
+                reason = "Too blurry",
+                reasonUrdu = "تصویر دھندلی ہے"
+            ),
+            isUrdu = false,
+            stealthActive = false,
+            stealthMarginPct = 10.0
+        )
+        assertEquals(false, blurry.found)
+    }
 }
-
-

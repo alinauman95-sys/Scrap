@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.IntentCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -83,6 +85,8 @@ import androidx.compose.ui.unit.sp
 import com.example.MainActivity
 import com.example.data.model.DecodedIcChip
 import com.example.data.repository.IcDecoderEngine
+import com.example.data.repository.IcScanResult
+import com.example.data.repository.IcScannerEngine
 import com.example.data.repository.OnlineIcLookupRepository
 import com.example.data.repository.OnlineIcLookupResult
 import com.example.data.repository.PreferencesManager
@@ -92,8 +96,12 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.QuickAccessContract
+import com.example.util.VoiceAnnouncer
+import com.example.util.WhatsAppOverlayHelper
 import com.example.widget.QuickIcWidgetProvider
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +114,7 @@ import kotlinx.coroutines.withContext
 class QuickIcSearchActivity : ComponentActivity() {
 
     private var initialQueryState = mutableStateOf("")
+    private var sharedImageUrisState = mutableStateOf<List<Uri>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,6 +126,7 @@ class QuickIcSearchActivity : ComponentActivity() {
             IcDecoderEngine.warmUpCache()
         }
 
+        sharedImageUrisState.value = extractSharedImageUris(intent)
         initialQueryState.value = extractInitialQuery(intent)
 
         val isDarkMode = PreferencesManager.isDarkMode(applicationContext)
@@ -126,6 +136,7 @@ class QuickIcSearchActivity : ComponentActivity() {
             MyApplicationTheme(darkTheme = isDarkMode) {
                 QuickIcPopupContent(
                     initialQuery = initialQueryState.value,
+                    sharedImageUris = sharedImageUrisState.value,
                     isUrdu = isUrdu,
                     onOpenFullApp = { code, openScanner ->
                         openMainApp(code = code, openScanner = openScanner)
@@ -139,27 +150,70 @@ class QuickIcSearchActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val shared = extractSharedImageUris(intent)
+        if (shared.isNotEmpty()) {
+            sharedImageUrisState.value = shared
+        }
         val next = extractInitialQuery(intent)
         if (next.isNotBlank()) {
             initialQueryState.value = next
         }
     }
 
+    private fun extractSharedImageUris(incoming: Intent?): List<Uri> {
+        if (incoming == null) return emptyList()
+        if (incoming.type?.startsWith("image/") != true) return emptyList()
+        return when (incoming.action) {
+            Intent.ACTION_SEND -> {
+                listOfNotNull(IntentCompat.getParcelableExtra(incoming, Intent.EXTRA_STREAM, Uri::class.java))
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                IntentCompat.getParcelableArrayListExtra(incoming, Intent.EXTRA_STREAM, Uri::class.java)
+                    .orEmpty()
+                    .filterNotNull()
+                    .take(MAX_BATCH_PHOTOS)
+            }
+            else -> emptyList()
+        }
+    }
+
     private fun extractInitialQuery(incoming: Intent?): String {
-        val preset = QuickAccessContract.sanitizeIncomingIcQuery(
+        val preset = QuickAccessContract.extractBestIcCodeFromText(
             incoming?.getStringExtra(QuickAccessContract.EXTRA_PRESET_IC)
         )
         if (preset.isNotBlank()) return preset
 
+        // Android text-selection menu ("Check IC") from any chat, browser, SMS, or PDF
+        if (incoming?.action == Intent.ACTION_PROCESS_TEXT) {
+            val selectedText = incoming.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            val extracted = QuickAccessContract.extractBestIcCodeFromText(selectedText)
+            if (extracted.isNotBlank()) return extracted
+        }
+
+        if (incoming?.action == Intent.ACTION_SEND) {
+            val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
+            val cleanedShared = QuickAccessContract.extractBestIcCodeFromText(sharedText)
+            if (cleanedShared.isNotBlank()) return cleanedShared
+            if (incoming.type?.startsWith("image/") == true) return ""
+        }
+
+        if (incoming?.action == Intent.ACTION_SEND_MULTIPLE && incoming.type?.startsWith("image/") == true) {
+            return ""
+        }
+
         if (incoming?.getBooleanExtra(QuickAccessContract.EXTRA_AUTO_PASTE, false) == true) {
             val clipText = readClipboardText()
-            val cleaned = QuickAccessContract.sanitizeIncomingIcQuery(clipText)
+            val cleaned = QuickAccessContract.extractBestIcCodeFromText(clipText)
             if (cleaned.isNotBlank()) return cleaned
         }
 
         return QuickAccessContract.sanitizeIncomingIcQuery(
             PreferencesManager.loadLastWidgetIcResult(applicationContext)?.code
         )
+    }
+
+    companion object {
+        private const val MAX_BATCH_PHOTOS = 10
     }
 
     private fun readClipboardText(): String {
@@ -189,9 +243,16 @@ class QuickIcSearchActivity : ComponentActivity() {
     }
 }
 
+private data class BatchPhotoScanItem(
+    val index: Int,
+    val display: WhatsAppOverlayHelper.WhatsAppOverlayDisplayModel,
+    val primaryPricePkr: Double
+)
+
 @Composable
 private fun QuickIcPopupContent(
     initialQuery: String,
+    sharedImageUris: List<Uri> = emptyList(),
     isUrdu: Boolean,
     onOpenFullApp: (code: String, openScanner: Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -206,6 +267,10 @@ private fun QuickIcPopupContent(
     var isSearchingOnline by remember { mutableStateOf(false) }
     var onlineError by remember { mutableStateOf<String?>(null) }
     var engineWarmed by remember { mutableStateOf(false) }
+    var isScanningSharedPhoto by remember { mutableStateOf(false) }
+    var scanProgressText by remember { mutableStateOf("") }
+    var photoScanDisplay by remember { mutableStateOf<WhatsAppOverlayHelper.WhatsAppOverlayDisplayModel?>(null) }
+    var batchScanItems by remember { mutableStateOf<List<BatchPhotoScanItem>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -215,7 +280,72 @@ private fun QuickIcPopupContent(
             }
         }
         engineWarmed = true
-        runCatching { focusRequester.requestFocus() }
+        if (sharedImageUris.isEmpty()) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(sharedImageUris, engineWarmed) {
+        if (sharedImageUris.isEmpty()) return@LaunchedEffect
+        isScanningSharedPhoto = true
+        photoScanDisplay = null
+        batchScanItems = emptyList()
+
+        val isAdminActive = runCatching {
+            ScrapRepository.isAuthorizedAdminEmail(Firebase.auth.currentUser?.email)
+        }.getOrDefault(false)
+        val stealthOn = isAdminActive && PreferencesManager.isStealthModeEnabled(context.applicationContext)
+        val stealthPct = PreferencesManager.getStealthMarginPercent(context.applicationContext)
+
+        val scanned = mutableListOf<BatchPhotoScanItem>()
+        sharedImageUris.forEachIndexed { idx, uri ->
+            scanProgressText = if (sharedImageUris.size > 1) {
+                if (isUrdu) "تصویر ${idx + 1} از ${sharedImageUris.size} اسکین ہو رہی ہے..."
+                else "Scanning photo ${idx + 1} of ${sharedImageUris.size}..."
+            } else {
+                if (isUrdu) "شیئر کی گئی تصویر سے GB و آئی سی پڑھا جا رہا ہے..."
+                else "Scanning shared board photo offline..."
+            }
+            val scanResult = withContext(Dispatchers.IO) {
+                val bmp = WhatsAppOverlayHelper.decodeUriBitmapSafely(context.applicationContext, uri)
+                if (bmp == null) {
+                    IcScanResult.Error("Could not read shared photo")
+                } else {
+                    try {
+                        IcScannerEngine.scanFullScreenWhatsAppBitmap(bmp)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                }
+            }
+            val model = WhatsAppOverlayHelper.buildOverlayDisplayModel(
+                result = scanResult,
+                isUrdu = isUrdu,
+                stealthActive = stealthOn,
+                stealthMarginPct = stealthPct
+            )
+            val estPrice = if (model.detectedPartNumber.isNotBlank()) {
+                runCatching {
+                    IcDecoderEngine.applyLiveRates(IcDecoderEngine.decode(model.detectedPartNumber)).scrapValuePkr
+                }.getOrDefault(0.0)
+            } else 0.0
+            scanned.add(BatchPhotoScanItem(index = idx + 1, display = model, primaryPricePkr = estPrice))
+        }
+
+        if (sharedImageUris.size == 1) {
+            val single = scanned.firstOrNull()?.display
+            photoScanDisplay = single
+            if (single != null && single.detectedPartNumber.isNotBlank()) {
+                query = QuickAccessContract.sanitizeIncomingIcQuery(single.detectedPartNumber)
+            }
+        } else {
+            batchScanItems = scanned
+            val firstMatched = scanned.firstOrNull { it.display.detectedPartNumber.isNotBlank() }?.display
+            if (firstMatched != null) {
+                query = QuickAccessContract.sanitizeIncomingIcQuery(firstMatched.detectedPartNumber)
+            }
+        }
+        isScanningSharedPhoto = false
     }
 
     val decodedChip = remember(query, onlineChip, engineWarmed) {
@@ -415,7 +545,7 @@ private fun QuickIcPopupContent(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            val clean = QuickAccessContract.sanitizeIncomingIcQuery(clipText)
+                            val clean = QuickAccessContract.extractBestIcCodeFromText(clipText)
                             if (clean.isNotBlank()) {
                                 query = clean
                                 onlineError = null
@@ -466,6 +596,204 @@ private fun QuickIcPopupContent(
                                 )
                             }
                         )
+                    }
+                }
+
+                // Shared WhatsApp Board Photo OCR Banner (Single & Multi-Photo Batch)
+                if (isScanningSharedPhoto) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EmeraldPrimary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("quick_popup_photo_scanning")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = EmeraldPrimary)
+                            Text(
+                                text = scanProgressText.ifBlank {
+                                    if (isUrdu) "تصویر اسکین ہو رہی ہے..." else "Scanning shared board photo offline..."
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                } else if (batchScanItems.isNotEmpty()) {
+                    val matchedCount = batchScanItems.count { it.display.found }
+                    val totalEstPkr = batchScanItems.sumOf { it.primaryPricePkr }
+                    val summaryCopy = batchScanItems.joinToString("\n") { item ->
+                        val tag = "Photo #${item.index}: "
+                        if (item.display.found) {
+                            "$tag${item.display.capacityHeadline} | ${item.display.chipCodeLine} | ${item.display.priceLine}"
+                        } else {
+                            "${tag}No IC found"
+                        }
+                    }
+                    val summarySpeech = buildString {
+                        append(
+                            if (isUrdu) "${batchScanItems.size} میں سے $matchedCount تصاویر میں آئی سی ملا۔ "
+                            else "Matched $matchedCount of ${batchScanItems.size} photos. "
+                        )
+                        batchScanItems.filter { it.display.found }.take(5).forEach { item ->
+                            append("${item.display.capacityHeadline}. ")
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EmeraldPrimary.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth().testTag("quick_popup_batch_results")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isUrdu) {
+                                        "📸 ${batchScanItems.size} تصاویر • $matchedCount میچ"
+                                    } else {
+                                        "📸 ${batchScanItems.size} Photos • $matchedCount Matched"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = EmeraldPrimary
+                                )
+                                if (totalEstPkr > 0.0) {
+                                    Text(
+                                        text = QuickAccessContract.formatPkrRateShort(totalEstPkr),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoldAccent
+                                    )
+                                }
+                            }
+
+                            batchScanItems.forEach { item ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        if (item.display.found) EmeraldPrimary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = item.display.detectedPartNumber.isNotBlank()) {
+                                            query = QuickAccessContract.sanitizeIncomingIcQuery(item.display.detectedPartNumber)
+                                            onlineError = null
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${item.index} • ${item.display.capacityHeadline}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.display.found) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (item.display.chipCodeLine.isNotBlank()) {
+                                            Text(
+                                                text = item.display.chipCodeLine,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (item.display.priceLine.isNotBlank()) {
+                                            Text(
+                                                text = item.display.priceLine,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = GoldAccent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { VoiceAnnouncer.speak(context, summarySpeech, preferUrdu = isUrdu) },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Text(if (isUrdu) "🔊 سب سنیں" else "🔊 Speak All", fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Malik IC Batch Scan", summaryCopy))
+                                        Toast.makeText(
+                                            context,
+                                            if (isUrdu) "تمام رزلٹس کاپی ہو گئے" else "All photo results copied",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("quick_popup_batch_copy_btn")
+                                ) {
+                                    Text(if (isUrdu) "📋 سب کاپی" else "📋 Copy All", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    photoScanDisplay?.let { photoRes ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (photoRes.found) EmeraldPrimary.copy(alpha = 0.12f) else GoldAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, if (photoRes.found) EmeraldPrimary else GoldAccent),
+                            modifier = Modifier.fillMaxWidth().testTag("quick_popup_photo_result")
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "📸 ${photoRes.capacityHeadline}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (photoRes.found) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (photoRes.chipsBreakdown.isNotBlank()) {
+                                    Text(
+                                        text = photoRes.chipsBreakdown,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!photoRes.stealthOfferLine.isNullOrBlank()) {
+                                    Text(
+                                        text = photoRes.stealthOfferLine,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoldAccent
+                                    )
+                                }
+                                if (photoRes.speechText.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { VoiceAnnouncer.speak(context, photoRes.speechText, preferUrdu = isUrdu) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(if (isUrdu) "🔊 آواز میں سنیں" else "🔊 Speak GB & Rate", fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

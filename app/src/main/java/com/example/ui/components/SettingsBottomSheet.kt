@@ -371,6 +371,41 @@ fun SettingsBottomSheet(
                             )
                         }
                     }
+
+                    if (isAdminMode) {
+                        Button(
+                            onClick = {
+                                viewModel.closeSettings()
+                                viewModel.navigateToAdminPanel()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_open_admin_center_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AdminPanelSettings,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isUrdu) {
+                                    "ایڈمن سیٹنگز و 6 آف لائن ٹولز کھولیں"
+                                } else {
+                                    "Open Admin Control Center & 6 Offline Tools"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

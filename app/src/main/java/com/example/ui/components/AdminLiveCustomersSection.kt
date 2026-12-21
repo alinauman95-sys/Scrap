@@ -83,6 +83,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import kotlin.math.roundToLong
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +121,11 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private fun formatCustomerPkr(amount: Double): String {
+    if (!amount.isFinite()) return "0"
+    return String.format(Locale.US, "%,d", amount.roundToLong())
+}
 
 @Composable
 internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
@@ -452,7 +459,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                             color = EmeraldPrimary.copy(alpha = 0.12f)
                         ) {
                             Text(
-                                text = "Rs. ${analytics.totalPipelinePkr.toLong()}",
+                                text = "Rs. ${formatCustomerPkr(analytics.totalPipelinePkr)}",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Black,
                                 color = EmeraldPrimary,
@@ -882,6 +889,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                         color = screenAccent.copy(alpha = 0.10f),
                                         border = BorderStroke(1.dp, screenAccent.copy(alpha = 0.35f)),
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 searchQuery = if (searchQuery.equals(screen, ignoreCase = true)) "" else screen
@@ -921,6 +929,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                         color = icAccent.copy(alpha = 0.10f),
                                         border = BorderStroke(1.dp, icAccent.copy(alpha = 0.35f)),
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 searchQuery = if (searchQuery.equals(ic, ignoreCase = true)) "" else ic
@@ -959,6 +968,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 searchQuery = if (searchQuery.equals(cat, ignoreCase = true)) "" else cat
@@ -1017,6 +1027,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         selectedCityFilter = null
@@ -1062,6 +1073,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                     color = if (isSelected) badgeColor else badgeColor.copy(alpha = 0.1f),
                                     border = BorderStroke(1.dp, if (isSelected) badgeColor else badgeColor.copy(alpha = 0.35f)),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             selectedNetworkFilter = if (isSelected) null else networkName
@@ -1115,6 +1127,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                         if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             selectedCityFilter = if (isSelected) null else city
@@ -1145,7 +1158,7 @@ internal fun AdminLiveCustomersSection(viewModel: ScrapViewModel) {
                                                 text = "$count",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary
+                                                color = MaterialTheme.colorScheme.onPrimary
                                             )
                                         }
                                     }
@@ -1875,12 +1888,51 @@ private fun LiveCustomerDeviceCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Row: Title + VIP Tag + City + Online/Seen Status Pill
+            // Top Row: Avatar + Title + VIP Tag + City + Online/Seen Status Pill
+            val avatarInitials = remember(displayTitle) {
+                displayTitle.trim().split(" ").filter { it.isNotBlank() }.take(2)
+                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifBlank { "C" }
+            }
+            val avatarBg = when {
+                device.isOnline -> EmeraldPrimary
+                device.leadTier == LeadPriorityTier.HOT_LEAD -> Color(0xFFDC2626)
+                device.adminTag.contains("VIP", ignoreCase = true) -> Color(0xFFD97706)
+                !device.isGuestDevice -> Color(0xFF2563EB)
+                else -> Color(0xFF475569)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                Box(modifier = Modifier.padding(end = 10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(avatarBg.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = avatarInitials,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            color = avatarBg
+                        )
+                    }
+                    if (device.isOnline) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .align(Alignment.BottomEnd)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldPrimary)
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2187,7 +2239,7 @@ private fun LiveCustomerDeviceCard(
                     ) {
                         Text(
                             text = if (device.lastQuoteTotalPkr > 0.0) {
-                                "${device.quotesCount} Quotes • Rs.${device.lastQuoteTotalPkr.toInt()}"
+                                "${device.quotesCount} Quotes • Rs. ${formatCustomerPkr(device.lastQuoteTotalPkr)}"
                             } else {
                                 "${device.quotesCount} Quotes"
                             },
@@ -2243,6 +2295,7 @@ private fun LiveCustomerDeviceCard(
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onCopyId)
                 ) {
@@ -2388,9 +2441,11 @@ private fun LiveCustomerDeviceCard(
                         }
                         Text(
                             text = if (hasUdhaar) {
-                                "Due: Rs. ${khataMatch.balanceDuePkr.toInt()}"
+                                if (isUrdu) "بقایا: Rs. ${formatCustomerPkr(khataMatch.balanceDuePkr)}"
+                                else "Due: Rs. ${formatCustomerPkr(khataMatch.balanceDuePkr)}"
                             } else {
-                                if (isUrdu) "کھاتہ صاف" else "Clear • Rs. ${khataMatch.totalPurchasedPkr.toInt()}"
+                                if (isUrdu) "کھاتہ صاف • Rs. ${formatCustomerPkr(khataMatch.totalPurchasedPkr)}"
+                                else "Clear • Rs. ${formatCustomerPkr(khataMatch.totalPurchasedPkr)}"
                             },
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Black,

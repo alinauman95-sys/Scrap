@@ -598,4 +598,9 @@ object ScrapRepository {
             )
         }
     }
+
+    fun isAuthorizedAdminEmail(email: String?): Boolean {
+        val clean = email?.trim().orEmpty()
+        return clean.isNotEmpty() && clean.equals(UserDataRepository.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+    }
 }

@@ -27,6 +27,12 @@ object QuickAccessContract {
     )
 
     private val ALLOWED_IC_CHARS_REGEX = Regex("[^A-Za-z0-9\\-_./+]")
+    private val TOKEN_SPLIT_REGEX = Regex("[\\s,;:!?()\\[\\]{}\"']+")
+    private val NOISE_WORDS = setOf(
+        "BHAI", "CHECK", "RATE", "PRICE", "KITNA", "KITNE", "KITNY", "BATAO", "BTAO", "BTA",
+        "WALA", "ISKA", "ISKI", "YE", "YEH", "HAI", "BOARD", "CHIP", "MODEL", "CODE", "NUMBER",
+        "PLEASE", "PLZ", "SEND", "GB", "RAM", "ROM", "EMCP", "EMMC", "UFS", "OFFER", "DEKHO"
+    )
 
     fun sanitizeIncomingIcQuery(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
@@ -34,6 +40,45 @@ object QuickAccessContract {
             .replace(ALLOWED_IC_CHARS_REGEX, "")
             .uppercase(Locale.ROOT)
             .take(40)
+    }
+
+    /**
+     * Extracts the most likely IC part number from a full chat sentence, selected text,
+     * or copied clipboard message (e.g. "Bhai ye KMQE10013M-B318 kitny gb hai?").
+     */
+    fun extractBestIcCodeFromText(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val trimmed = InputSanitizer.cleanSingleLine(raw, fallback = "", maxLen = 300)
+        if (trimmed.isBlank()) return ""
+
+        val tokens = trimmed.split(TOKEN_SPLIT_REGEX)
+            .map { it.replace(ALLOWED_IC_CHARS_REGEX, "").trim('-', '.', '/', '+').uppercase(Locale.ROOT) }
+            .filter { it.length in 3..32 && it !in NOISE_WORDS }
+
+        if (tokens.isEmpty()) return sanitizeIncomingIcQuery(trimmed)
+
+        // 1. Strongest: known IC prefix + contains at least one digit
+        tokens.firstOrNull { tok ->
+            tok.length >= 4 &&
+                tok.any { it.isDigit() } &&
+                tok.any { it.isLetter() } &&
+                SpokenIcCodeMatcher.hasKnownIcPrefix(tok.replace("-", ""))
+        }?.let { return it }
+
+        // 2. Next: any known IC prefix (even 4+ letters like KMQE / KLUDG)
+        tokens.firstOrNull { tok ->
+            tok.length >= 4 && SpokenIcCodeMatcher.hasKnownIcPrefix(tok.replace("-", ""))
+        }?.let { return it }
+
+        // 3. Fallback: longest mixed alphanumeric token (likely a part number)
+        tokens.filter { it.length >= 4 && it.any { c -> c.isDigit() } && it.any { c -> c.isLetter() } }
+            .maxByOrNull { it.length }
+            ?.let { return it }
+
+        // 4. Single-word clean input
+        if (tokens.size == 1) return tokens.first()
+
+        return sanitizeIncomingIcQuery(trimmed)
     }
 
     fun resolveLaunchTabName(raw: String?): String? {
