@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <files-path name="internal_files" path="." />
-    <cache-path name="internal_cache" path="." />
+    <files-path name="lot_proofs" path="lot_proofs/" />
+    <files-path name="manuals" path="manuals/" />
+    <cache-path name="shared_invoices" path="shared_invoices/" />
+    <cache-path name="thermal_receipts" path="thermal_receipts/" />
+    <cache-path name="rate_cards" path="rate_cards/" />
+    <cache-path name="board_inquiries" path="board_inquiries/" />
+    <cache-path name="invoices" path="invoices/" />
+    <cache-path name="morning_posters" path="morning_posters/" />
 </paths>

@@ -1883,7 +1883,7 @@ private fun CameraViewfinderView(
                                     result = result,
                                     isUrdu = isUrdu,
                                     isRetryingWithAi = isAnalyzing,
-                                    canAiVisionRetry = lastCapturedCropBitmap != null && !lastCapturedCropBitmap!!.isRecycled,
+                                    canAiVisionRetry = lastCapturedCropBitmap?.let { !it.isRecycled } == true,
                                     onAiVisionRetry = {
                                         val crop = lastCapturedCropBitmap
                                         if (crop != null && !crop.isRecycled && !isAnalyzing) {

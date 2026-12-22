@@ -231,8 +231,11 @@ object CustomerTargetedOffersManager {
             dismissedSentAt = dismissedSentAt
         )
         _activeCustomerOffer.value = matched
-        if (matched != null && matched.sentAt > lastNotifiedSentAt) {
+        val persistedNotified = PreferencesManager.getLastNotifiedOfferSentAt(appCtx)
+        val effectiveLastNotified = maxOf(lastNotifiedSentAt, persistedNotified)
+        if (matched != null && matched.sentAt > effectiveLastNotified) {
             lastNotifiedSentAt = matched.sentAt
+            PreferencesManager.setLastNotifiedOfferSentAt(appCtx, matched.sentAt)
             RateAlertNotifier.notifyTargetedOffer(
                 context = appCtx,
                 offerTitle = matched.title,
@@ -278,6 +281,8 @@ object CustomerTargetedOffersManager {
                         latestBroadcastOffer = snap?.let(::parseOfferDoc)
                         recomputeActiveOffer(appCtx)
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "Unable to listen for targeted customer offers: ${e.message}")
             }
@@ -318,7 +323,7 @@ object CustomerTargetedOffersManager {
     ) {
         val cleanId = InputSanitizer.sanitizeDocId(deviceId, "", 128)
         val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-        if (cleanId.isBlank() || authUid.isNullOrBlank()) {
+        if (cleanId.isBlank() || authUid.isNullOrBlank() || !FirestoreRateSyncManager.isAdminVerified()) {
             onComplete(false)
             return
         }
@@ -341,6 +346,8 @@ object CustomerTargetedOffersManager {
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_INSTALLATIONS/$cleanId")
                         onComplete(false)
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_INSTALLATIONS/$cleanId")
                 onComplete(false)
@@ -363,7 +370,7 @@ object CustomerTargetedOffersManager {
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         val cleanTitle = InputSanitizer.cleanSingleLine(title, fallback = "Special Malik IC Offer", maxLen = 120)
         val cleanMsg = InputSanitizer.cleanMultiLine(message, maxLen = 400)
-        if (cleanId.isBlank() || currentUser == null || cleanMsg.isBlank()) {
+        if (cleanId.isBlank() || currentUser == null || cleanMsg.isBlank() || !FirestoreRateSyncManager.isAdminVerified()) {
             onComplete(false)
             return
         }
@@ -408,6 +415,8 @@ object CustomerTargetedOffersManager {
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_DEVICE_OFFERS/$cleanId")
                         onComplete(false)
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_DEVICE_OFFERS/$cleanId")
                 onComplete(false)
@@ -422,7 +431,7 @@ object CustomerTargetedOffersManager {
     ) {
         val cleanId = InputSanitizer.sanitizeDocId(deviceId, "", 128)
         val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-        if (cleanId.isBlank() || authUid.isNullOrBlank()) {
+        if (cleanId.isBlank() || authUid.isNullOrBlank() || !FirestoreRateSyncManager.isAdminVerified()) {
             onComplete(false)
             return
         }
@@ -455,6 +464,8 @@ object CustomerTargetedOffersManager {
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_INSTALLATIONS/$cleanId")
                         onComplete(false)
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_INSTALLATIONS/$cleanId")
                 onComplete(false)
@@ -478,7 +489,7 @@ object CustomerTargetedOffersManager {
         val safeType = targetType.uppercase().takeIf { it in setOf("ALL", "CITY", "OUTDATED") } ?: "ALL"
         val cleanTitle = InputSanitizer.cleanSingleLine(title, fallback = "Live Mandi Special Offer", maxLen = 120)
         val cleanMsg = InputSanitizer.cleanMultiLine(message, maxLen = 500).ifBlank { "-" }
-        if (currentUser == null) {
+        if (currentUser == null || !FirestoreRateSyncManager.isAdminVerified()) {
             onComplete(false)
             return
         }
@@ -506,6 +517,8 @@ object CustomerTargetedOffersManager {
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_DEVICE_OFFERS/$BROADCAST_OFFER_DOC_ID")
                         onComplete(false)
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_DEVICE_OFFERS/$BROADCAST_OFFER_DOC_ID")
                 onComplete(false)

@@ -85,8 +85,9 @@ object TrayIcScannerHelper {
             context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, boundsOpts)
             }
-            var sample = 1
             val largest = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0 || largest <= 0) return@runCatching null
+            var sample = 1
             while (largest / sample > maxDim) sample *= 2
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             context.contentResolver.openInputStream(uri)?.use {
@@ -97,6 +98,7 @@ object TrayIcScannerHelper {
     private suspend fun recognizeText(bitmap: Bitmap): String =
         suspendCancellableCoroutine { cont ->
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            cont.invokeOnCancellation { runCatching { recognizer.close() } }
             val image = InputImage.fromBitmap(bitmap, 0)
             recognizer.process(image)
                 .addOnSuccessListener { result ->
@@ -111,6 +113,9 @@ object TrayIcScannerHelper {
                 }
                 .addOnFailureListener {
                     if (cont.isActive) cont.resume("")
+                }
+                .addOnCompleteListener {
+                    runCatching { recognizer.close() }
                 }
         }
 }

@@ -108,9 +108,9 @@ class MainActivity : ComponentActivity() {
             val textScaleFactor by activeViewModel.textScaleFactor.collectAsStateWithLifecycle()
             val displayScaleFactor by activeViewModel.displayScaleFactor.collectAsStateWithLifecycle()
             val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
-            val currentUser by if (firebaseAuth != null) {
-                firebaseAuth.authStateFlow()
-                    .collectAsStateWithLifecycle(initialValue = firebaseAuth.currentUser)
+            val authStateFlow = remember(firebaseAuth) { firebaseAuth?.authStateFlow() }
+            val currentUser by if (authStateFlow != null) {
+                authStateFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
             } else {
                 remember { mutableStateOf<FirebaseUser?>(null) }
             }

@@ -157,26 +157,32 @@ class WhatsAppBubbleScanService : Service() {
             return START_NOT_STICKY
         }
 
-        val notification = buildOngoingNotification()
-        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        } else {
-            0
-        }
-        ServiceCompat.startForeground(this, NOTIF_ID, notification, fgsType)
-
         if (action == ACTION_START_CAPTURE) {
             val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
             val resultData = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
-            if (resultCode != Activity.RESULT_OK || resultData == null) {
-                cleanupAndStop()
+            if (resultCode != Activity.RESULT_OK || resultData == null || !WhatsAppOverlayHelper.canDrawOverlaysCompat(this)) {
+                stopSelf()
                 return START_NOT_STICKY
             }
-            if (!WhatsAppOverlayHelper.canDrawOverlaysCompat(this)) {
+            val notification = buildOngoingNotification()
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                0
+            }
+            val started = runCatching {
+                ServiceCompat.startForeground(this, NOTIF_ID, notification, fgsType)
+            }.onFailure { err ->
+                Log.e(TAG, "Unable to start mediaProjection foreground service", err)
+            }.isSuccess
+            if (!started) {
+                Toast.makeText(this, "Screen scanner permission required. Please try again.", Toast.LENGTH_SHORT).show()
                 cleanupAndStop()
                 return START_NOT_STICKY
             }
             startProjectionAndOverlay(resultCode, resultData)
+        } else {
+            stopSelf()
         }
 
         return START_NOT_STICKY
@@ -525,7 +531,9 @@ class WhatsAppBubbleScanService : Service() {
                     putExtra(com.example.util.QuickAccessContract.EXTRA_PRESET_IC, part)
                 }
             }
-            startActivity(popupIntent)
+            runCatching { startActivity(popupIntent) }.onFailure {
+                Toast.makeText(this, "Could not open Quick IC Search", Toast.LENGTH_SHORT).show()
+            }
         }
         val rescanBtn = makeActionChip("↻ Scan", "#059669", "#FFFFFF") {
             triggerScreenScan()
@@ -859,6 +867,9 @@ class WhatsAppBubbleScanService : Service() {
 
     override fun onDestroy() {
         WhatsAppOverlayHelper.setBubbleRunning(false)
+        capturePending.set(false)
+        pendingFrameDeferred?.complete(null)
+        pendingFrameDeferred = null
         removeOverlayViews()
         tearDownProjectionOnly()
         serviceScope.cancel()

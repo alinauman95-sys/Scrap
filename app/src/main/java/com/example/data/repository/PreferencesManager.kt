@@ -276,17 +276,21 @@ object PreferencesManager {
                 } catch (_: Exception) {
                     ScrapCategory.MOBILES
                 }
+                val safePrice = com.example.util.InputSanitizer.safeFiniteDouble(obj.getDouble("pricePkr"), fallback = 0.0, min = 0.0)
+                val safeChange = com.example.util.InputSanitizer.safeFiniteDouble(obj.optDouble("changePkr", 0.0), fallback = 0.0, min = -10_000_000.0, max = 10_000_000.0)
+                val safeLow = com.example.util.InputSanitizer.safeFiniteDouble(obj.optDouble("lowRangePkr", safePrice), fallback = safePrice, min = 0.0)
+                val safeHigh = com.example.util.InputSanitizer.safeFiniteDouble(obj.optDouble("highRangePkr", safePrice), fallback = safePrice, min = safeLow)
                 list.add(
                     ScrapRateItem(
                         id = obj.getString("id"),
                         name = obj.getString("name"),
                         urduName = obj.optString("urduName", ""),
                         category = category,
-                        pricePkr = obj.getDouble("pricePkr"),
+                        pricePkr = safePrice,
                         unit = obj.optString("unit", "Piece"),
-                        changePkr = obj.optDouble("changePkr", 0.0),
-                        lowRangePkr = obj.optDouble("lowRangePkr", obj.getDouble("pricePkr")),
-                        highRangePkr = obj.optDouble("highRangePkr", obj.getDouble("pricePkr")),
+                        changePkr = safeChange,
+                        lowRangePkr = safeLow,
+                        highRangePkr = safeHigh,
                         purityOrGrade = obj.optString("purityOrGrade", "Grade A"),
                         description = obj.optString("description", ""),
                         isFeatured = obj.optBoolean("isFeatured", false),
@@ -330,9 +334,12 @@ object PreferencesManager {
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                map[k] = obj.getDouble(k)
+                val rawVal = obj.optDouble(k, Double.NaN)
+                if (rawVal.isFinite() && rawVal in 0.5..2.0) {
+                    map[k] = rawVal
+                }
             }
-            map
+            if (map.isNotEmpty()) map else null
         } catch (_: Throwable) {
             null
         }
@@ -811,11 +818,12 @@ object PreferencesManager {
 
     private const val KEY_DEVICE_UUID = "device_installation_uuid"
 
+    @Synchronized
     fun getOrCreateDeviceId(context: Context): String {
         var id = safeGetString(context, KEY_DEVICE_UUID, null)
         if (id.isNullOrBlank() || id.length < 12) {
             id = "dev_" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-            runCatching { getPrefs(context).edit().putString(KEY_DEVICE_UUID, id).apply() }
+            runCatching { getPrefs(context).edit().putString(KEY_DEVICE_UUID, id).commit() }
         }
         return id
     }
@@ -936,6 +944,18 @@ object PreferencesManager {
     fun setLastDismissedOfferSentAt(context: Context, sentAt: Long) {
         runCatching {
             getPrefs(context).edit().putLong(KEY_DISMISSED_OFFER_SENT_AT, sentAt.coerceAtLeast(0L)).apply()
+        }
+    }
+
+    private const val KEY_NOTIFIED_OFFER_SENT_AT = "last_notified_offer_sent_at_v1"
+
+    fun getLastNotifiedOfferSentAt(context: Context): Long {
+        return safeGetLong(context, KEY_NOTIFIED_OFFER_SENT_AT, 0L).coerceAtLeast(0L)
+    }
+
+    fun setLastNotifiedOfferSentAt(context: Context, sentAt: Long) {
+        runCatching {
+            getPrefs(context).edit().putLong(KEY_NOTIFIED_OFFER_SENT_AT, sentAt.coerceAtLeast(0L)).apply()
         }
     }
 

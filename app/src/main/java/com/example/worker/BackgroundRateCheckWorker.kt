@@ -92,6 +92,8 @@ class BackgroundRateCheckWorker(
             evaluateWatchlistInBackground(ctx)
             PreferencesManager.setLastBackgroundSyncAt(ctx, System.currentTimeMillis())
             Result.success()
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "Background rate check failed: ${e.message}")
             if (runAttemptCount < 2) Result.retry() else Result.success()

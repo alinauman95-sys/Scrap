@@ -179,6 +179,10 @@ object SellerPhotoQuoteHelper {
         } catch (e: Exception) {
             Log.w(TAG, "Unable to cache compressed board inquiry photo: ${e.message}")
             null
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
         }
     }
 

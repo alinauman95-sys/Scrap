@@ -155,7 +155,8 @@ object MorningPosterGenerator {
         }
         canvas.drawText("Instant Cash • Direct Mandi Rates • Verified Lot Buying", width / 2f, height - 24f, footerSmall)
 
-        val outFile = File(context.cacheDir, "morning_mandi_poster_${city.name.lowercase(Locale.US)}.png")
+        val outDir = File(context.cacheDir, "morning_posters").apply { mkdirs() }
+        val outFile = File(outDir, "morning_mandi_poster_${city.name.lowercase(Locale.US)}.png")
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
         }

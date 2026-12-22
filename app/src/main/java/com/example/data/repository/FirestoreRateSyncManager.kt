@@ -18,6 +18,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -252,8 +253,10 @@ object FirestoreRateSyncManager {
                         for ((key, value) in data) {
                             try {
                                 val city = MandiCity.valueOf(key)
-                                val mult = (value as? Number)?.toDouble() ?: 1.0
-                                parsed[city] = mult
+                                val rawMult = (value as? Number)?.toDouble() ?: 1.0
+                                if (rawMult.isFinite() && rawMult in 0.5..2.0) {
+                                    parsed[city] = rawMult
+                                }
                             } catch (e: Exception) {
                                 // ignore unknown city key
                             }
@@ -475,6 +478,8 @@ object FirestoreRateSyncManager {
                 }
                 Log.d(TAG, "Batch rates pushed to cloud: ${items.size} items")
                 updateSyncSuccess()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, COLLECTION_RATES)
                 Log.e(TAG, "Exception in batch push", e)
@@ -493,7 +498,11 @@ object FirestoreRateSyncManager {
         syncScope.launch {
             try {
                 val existingSnapshot = db.collection(COLLECTION_RATES).get().await()
-                val targetIds = items.map { it.id }.toSet()
+                val sanitizedItems = items.map { item ->
+                    val safeId = InputSanitizer.sanitizeDocId(item.id, fallback = "rate_custom")
+                    item.copy(id = safeId)
+                }
+                val targetIds = sanitizedItems.map { it.id }.toSet()
                 val staleIds = existingSnapshot.documents.map { it.id }.filter { it !in targetIds }
 
                 val ops = mutableListOf<(com.google.firebase.firestore.WriteBatch) -> Unit>()
@@ -501,7 +510,7 @@ object FirestoreRateSyncManager {
                     val ref = db.collection(COLLECTION_RATES).document(staleId)
                     ops.add { batch -> batch.delete(ref) }
                 }
-                for (item in items) {
+                for (item in sanitizedItems) {
                     val ref = db.collection(COLLECTION_RATES).document(item.id)
                     val map = itemToMap(item)
                     ops.add { batch -> batch.set(ref, map, SetOptions.merge()) }
@@ -512,8 +521,10 @@ object FirestoreRateSyncManager {
                     chunk.forEach { op -> op(batch) }
                     batch.commit().await()
                 }
-                Log.d(TAG, "Replaced cloud rates catalog: ${items.size} items, ${staleIds.size} legacy deleted")
+                Log.d(TAG, "Replaced cloud rates catalog: ${sanitizedItems.size} items, ${staleIds.size} legacy deleted")
                 updateSyncSuccess()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, COLLECTION_RATES)
                 Log.e(TAG, "Exception replacing cloud rates catalog", e)
@@ -572,6 +583,8 @@ object FirestoreRateSyncManager {
                     .addOnFailureListener { e ->
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_PROFILE/$DOC_PROFILE")
                     }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_PROFILE/$DOC_PROFILE")
                 Log.e(TAG, "Exception pushing profile", e)
@@ -601,6 +614,8 @@ object FirestoreRateSyncManager {
                     .addOnFailureListener { e ->
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_MULTIPLIERS/$DOC_MULTIPLIERS")
                     }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_MULTIPLIERS/$DOC_MULTIPLIERS")
                 Log.e(TAG, "Exception pushing multipliers", e)
@@ -659,6 +674,8 @@ object FirestoreRateSyncManager {
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_APP_CONFIG/$DOC_RELEASE")
                         onComplete?.invoke(false, e.localizedMessage ?: "Failed to publish update notice.")
                     }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_APP_CONFIG/$DOC_RELEASE")
                 onComplete?.invoke(false, e.localizedMessage ?: "Failed to publish update notice.")
@@ -690,6 +707,8 @@ object FirestoreRateSyncManager {
                         handleFirestoreError(e, OperationType.DELETE, "$COLLECTION_APP_CONFIG/$DOC_RELEASE")
                         onComplete?.invoke(false, e.localizedMessage ?: "Failed to clear update notice.")
                     }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.DELETE, "$COLLECTION_APP_CONFIG/$DOC_RELEASE")
                 onComplete?.invoke(false, e.localizedMessage ?: "Failed to clear update notice.")

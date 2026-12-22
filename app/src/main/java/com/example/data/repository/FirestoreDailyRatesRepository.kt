@@ -14,6 +14,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.example.util.InputSanitizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +101,7 @@ object FirestoreDailyRatesRepository {
      */
     fun startLiveListener(context: Context) {
         val db = firestore ?: return
+        val appCtx = context.applicationContext ?: context
         _ratesState.value = FirestoreRatesState.Loading
 
         snapshotListener?.remove()
@@ -128,11 +131,11 @@ object FirestoreDailyRatesRepository {
                             } catch (e: Exception) {
                                 ScrapCategory.MOBILES
                             }
-                            val pricePkr = doc.getDouble("pricePkr") ?: 0.0
+                            val pricePkr = InputSanitizer.safeFiniteDouble(doc.getDouble("pricePkr") ?: 0.0, fallback = 0.0, min = 0.0)
                             val unit = doc.getString("unit") ?: "Piece"
-                            val changePkr = doc.getDouble("changePkr") ?: 0.0
-                            val lowRangePkr = doc.getDouble("lowRangePkr") ?: (pricePkr * 0.9)
-                            val highRangePkr = doc.getDouble("highRangePkr") ?: (pricePkr * 1.1)
+                            val changePkr = InputSanitizer.safeFiniteDouble(doc.getDouble("changePkr") ?: 0.0, fallback = 0.0, min = -10_000_000.0, max = 10_000_000.0)
+                            val lowRangePkr = InputSanitizer.safeFiniteDouble(doc.getDouble("lowRangePkr") ?: (pricePkr * 0.9), fallback = pricePkr * 0.9, min = 0.0)
+                            val highRangePkr = InputSanitizer.safeFiniteDouble(doc.getDouble("highRangePkr") ?: (pricePkr * 1.1), fallback = pricePkr * 1.1, min = lowRangePkr)
                             val purityOrGrade = doc.getString("purityOrGrade") ?: "Grade A"
                             val description = doc.getString("description") ?: ""
                             val isHotDemand = doc.getBoolean("isHotDemand") ?: false
@@ -177,7 +180,7 @@ object FirestoreDailyRatesRepository {
                             )
 
                             // Keep local repository in sync
-                            ScrapRepository.mergeCloudRates(items, context)
+                            ScrapRepository.mergeCloudRates(items, appCtx)
                         } else {
                             // Cloud still holds legacy pre-v2 docs; show the updated local 82-item baseline
                             val baseline = ScrapRepository.baseRatesSnapshot()
@@ -196,7 +199,7 @@ object FirestoreDailyRatesRepository {
                     }
                 } else if (snapshots != null && snapshots.isEmpty) {
                     // Seed initial baseline mobile components to Firestore
-                    seedMobileRatesToFirestore(context)
+                    seedMobileRatesToFirestore(appCtx)
                 }
             }
     }
@@ -207,52 +210,59 @@ object FirestoreDailyRatesRepository {
     private fun seedMobileRatesToFirestore(context: Context) {
         val db = firestore ?: return
         if (!FirestoreRateSyncManager.isAdminVerified()) {
+            val current = ScrapRepository.rates.value
             _ratesState.value = FirestoreRatesState.Success(
-                rates = ScrapRepository.rates.value,
+                rates = current,
                 lastUpdated = "Local Baseline",
                 isLive = false,
-                totalCount = ScrapRepository.rates.value.size,
-                averagePricePkr = ScrapRepository.rates.value.map { it.pricePkr }.average(),
-                topGainer = ScrapRepository.rates.value.maxByOrNull { it.changePkr }
+                totalCount = current.size,
+                averagePricePkr = if (current.isNotEmpty()) current.map { it.pricePkr }.average() else 0.0,
+                topGainer = current.maxByOrNull { it.changePkr }
             )
             return
         }
         scope.launch {
             try {
-                val batch = db.batch()
                 val currentRates = ScrapRepository.rates.value
-                for (item in currentRates) {
-                    val ref = db.collection(COLLECTION_RATES).document(item.id)
-                    val map = hashMapOf(
-                        "id" to item.id,
-                        "name" to item.name,
-                        "urduName" to item.urduName,
-                        "category" to item.category.name,
-                        "pricePkr" to item.pricePkr,
-                        "unit" to item.unit,
-                        "changePkr" to item.changePkr,
-                        "lowRangePkr" to item.lowRangePkr,
-                        "highRangePkr" to item.highRangePkr,
-                        "purityOrGrade" to item.purityOrGrade,
-                        "description" to item.description,
-                        "isHotDemand" to item.isHotDemand,
-                        "isFeatured" to item.isFeatured,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                    batch.set(ref, map)
+                currentRates.chunked(400).forEach { chunk ->
+                    val batch = db.batch()
+                    for (item in chunk) {
+                        val safeId = InputSanitizer.sanitizeDocId(item.id, fallback = "rate_custom")
+                        val ref = db.collection(COLLECTION_RATES).document(safeId)
+                        val map = hashMapOf(
+                            "id" to safeId,
+                            "name" to item.name,
+                            "urduName" to item.urduName,
+                            "category" to item.category.name,
+                            "pricePkr" to InputSanitizer.safeFiniteDouble(item.pricePkr, fallback = 0.0, min = 0.0),
+                            "unit" to item.unit,
+                            "changePkr" to InputSanitizer.safeFiniteDouble(item.changePkr, fallback = 0.0, min = -10_000_000.0, max = 10_000_000.0),
+                            "lowRangePkr" to InputSanitizer.safeFiniteDouble(item.lowRangePkr, fallback = 0.0, min = 0.0),
+                            "highRangePkr" to InputSanitizer.safeFiniteDouble(item.highRangePkr, fallback = 0.0, min = 0.0),
+                            "purityOrGrade" to item.purityOrGrade,
+                            "description" to item.description,
+                            "isHotDemand" to item.isHotDemand,
+                            "isFeatured" to item.isFeatured,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        batch.set(ref, map)
+                    }
+                    batch.commit().await()
                 }
-                batch.commit().await()
                 Log.d(TAG, "Successfully seeded baseline mobile rates to Firestore")
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, COLLECTION_RATES)
                 Log.e(TAG, "Failed to seed baseline mobile rates", e)
+                val current = ScrapRepository.rates.value
                 _ratesState.value = FirestoreRatesState.Success(
-                    rates = ScrapRepository.rates.value,
+                    rates = current,
                     lastUpdated = "Local Baseline",
                     isLive = false,
-                    totalCount = ScrapRepository.rates.value.size,
-                    averagePricePkr = ScrapRepository.rates.value.map { it.pricePkr }.average(),
-                    topGainer = ScrapRepository.rates.value.maxByOrNull { it.changePkr }
+                    totalCount = current.size,
+                    averagePricePkr = if (current.isNotEmpty()) current.map { it.pricePkr }.average() else 0.0,
+                    topGainer = current.maxByOrNull { it.changePkr }
                 )
             }
         }

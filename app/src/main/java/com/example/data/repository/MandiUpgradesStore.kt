@@ -210,7 +210,10 @@ object MandiUpgradesStore {
                         val read = input.read(buffer)
                         if (read <= 0) break
                         total += read
-                        if (total > maxBytes) error("Photo exceeds 6MB limit")
+                        if (total > maxBytes) {
+                            runCatching { targetFile.delete() }
+                            error("Photo exceeds 6MB limit")
+                        }
                         output.write(buffer, 0, read)
                     }
                 }
@@ -232,7 +235,13 @@ object MandiUpgradesStore {
         val existing = loadAllLotProofs(context)
         val target = existing.firstOrNull { it.id == proofId }
         if (target != null) {
-            runCatching { File(target.localPath).delete() }
+            runCatching {
+                val allowedDir = File(context.applicationContext.filesDir, "lot_proofs").canonicalFile
+                val candidate = File(target.localPath).canonicalFile
+                if (candidate.path.startsWith(allowedDir.path + File.separator)) {
+                    candidate.delete()
+                }
+            }
         }
         persistLotProofs(context, existing.filterNot { it.id == proofId })
     }

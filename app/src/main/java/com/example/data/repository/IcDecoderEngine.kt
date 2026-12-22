@@ -4113,16 +4113,67 @@ object IcDecoderEngine {
                         indexChipInMemory(slugPart, chip)
                     }
                 }
-                isAssetLoaded = true
                 loadLearnedChipsInternal(context)
+                loadBrandShardsFromAssets(context)
+                IcOcrCorrectionStore.load(context)
+                isAssetLoaded = true
                 dbRevision++
                 cachedBaseByOrder = emptyMap()
                 _learnedChipsRevision.value = _learnedChipsRevision.value + 1
-                android.util.Log.d("IcDecoderEngine", "Successfully loaded ${icDatabase.size} IC entries from mobileicchecker.com asset")
+                android.util.Log.d("IcDecoderEngine", "Successfully loaded ${icDatabase.size} IC entries from asset & brand shards")
             } catch (t: Throwable) {
                 android.util.Log.e("IcDecoderEngine", "Failed to load mobile_ic_checker_database.json asset", t)
             }
         }
+    }
+
+    private fun loadBrandShardsFromAssets(context: Context) {
+        try {
+            val shardFiles = context.assets.list("ic_shards")?.filter { it.endsWith(".json", ignoreCase = true) } ?: return
+            for (fileName in shardFiles.sorted()) {
+                try {
+                    val jsonText = context.assets.open("ic_shards/$fileName").bufferedReader().use { it.readText() }
+                    val parsed = IcCatalogManager.parseAndValidateImport(jsonText)
+                    for (chip in parsed.importedChips) {
+                        val part = chip.partNumber.trim().uppercase(Locale.ROOT).replace(" ", "")
+                        if (part.isNotBlank()) {
+                            indexChipInMemory(part, enrichSpecs(chip.copy(partNumber = part)))
+                        }
+                    }
+                } catch (shardErr: Throwable) {
+                    android.util.Log.w("IcDecoderEngine", "Skipped invalid shard $fileName", shardErr)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun notifyCatalogUpdated() {
+        dbRevision++
+        cachedBaseByOrder = emptyMap()
+        _learnedChipsRevision.value = _learnedChipsRevision.value + 1
+    }
+
+    fun getAllCatalogChips(): List<DecodedIcChip> {
+        return getSortedLiveChips(IcSortOrder.NEWEST_FIRST)
+    }
+
+    fun importCustomChips(context: Context?, chips: List<DecodedIcChip>): Int {
+        var added = 0
+        for (chip in chips) {
+            val part = chip.partNumber.trim().uppercase(Locale.ROOT).replace(" ", "").take(48)
+            if (part.length < 3) continue
+            val normalized = enrichSpecs(chip.copy(partNumber = part))
+            indexChipInMemory(part, normalized)
+            if (context != null) {
+                PreferencesManager.saveLearnedIcChip(context.applicationContext ?: context, normalized)
+            }
+            added++
+        }
+        if (added > 0) {
+            notifyCatalogUpdated()
+        }
+        return added
     }
 
     fun loadLearnedChips(context: Context) {
@@ -4309,17 +4360,17 @@ object IcDecoderEngine {
         sortOrder: IcSortOrder = IcSortOrder.NEWEST_FIRST
     ): List<DecodedIcChip> {
         val base = getSortedLiveChips(sortOrder)
-        val hasCompany = !company.isNullOrBlank() && company != "All Companies"
-        val hasCategory = !category.isNullOrBlank() && category != "All Devices"
-        val hasGen = !generation.isNullOrBlank() && generation != "All Capacities"
+        val companyFilter = company?.takeIf { it.isNotBlank() && it != "All Companies" }
+        val categoryFilter = category?.takeIf { it.isNotBlank() && it != "All Devices" }
+        val generationFilter = generation?.takeIf { it.isNotBlank() && it != "All Capacities" }
         val q = query?.trim()?.lowercase() ?: ""
-        if (!hasCompany && !hasCategory && !hasGen && q.isEmpty()) {
+        if (companyFilter == null && categoryFilter == null && generationFilter == null && q.isEmpty()) {
             return base
         }
         return base.filter { chip ->
-            val matchCompany = !hasCompany || chip.manufacturer.contains(company!!, ignoreCase = true)
-            val matchCategory = !hasCategory || chip.deviceCategory.contains(category!!, ignoreCase = true)
-            val matchGeneration = !hasGen || chip.generationEra.contains(generation!!, ignoreCase = true)
+            val matchCompany = companyFilter == null || chip.manufacturer.contains(companyFilter, ignoreCase = true)
+            val matchCategory = categoryFilter == null || chip.deviceCategory.contains(categoryFilter, ignoreCase = true)
+            val matchGeneration = generationFilter == null || chip.generationEra.contains(generationFilter, ignoreCase = true)
             val qAliases = buildLaserAliasVariants(q.uppercase(Locale.ROOT).replace(" ", ""))
             val matchQuery = q.isEmpty() ||
                 chip.partNumber.contains(q, ignoreCase = true) ||
@@ -4541,47 +4592,209 @@ object IcDecoderEngine {
     }
 
     fun decode(query: String): DecodedIcChip {
-        val cleanQuery = query.trim().uppercase(Locale.ROOT).replace(" ", "")
+        return decodeDetailed(query).primaryChip
+    }
+
+    fun decodeDetailed(rawQuery: String): IcDecodeReport {
+        val cleanedMarking = IcDecoderIntelligence.cleanLaserMarkingText(rawQuery)
+        val rawUpper = rawQuery.trim().uppercase(Locale.ROOT).replace(" ", "")
+        val cleanQuery = cleanedMarking.cleanedPartNumber.ifBlank { rawUpper }
         if (cleanQuery.isEmpty()) {
-            return enrichSpecs(fallbackDecode("KM3V6001CM-B705"))
+            val fallback = enrichSpecs(fallbackDecode("KM3V6001CM-B705"))
+            return IcDecodeReport(
+                rawInput = rawQuery,
+                cleanedMarking = cleanedMarking,
+                primaryChip = fallback,
+                matchTier = IcMatchTier.UNVERIFIED,
+                confidencePercent = 0,
+                matchReason = "Empty query",
+                dateAndSuffix = null,
+                candidates = emptyList(),
+                safetyAlerts = emptyList(),
+                crossReferences = emptyList()
+            )
         }
 
-        // 1. O(1) Exact & Dashless dictionary lookup
-        icDatabase[cleanQuery]?.let { return enrichSpecs(it) }
-        val dashlessQuery = cleanQuery.replace("-", "")
-        dashlessIcDatabase[dashlessQuery]?.let { return enrichSpecs(it) }
+        val dashlessQuery = cleanQuery.replace("-", "").replace("/", "")
+        val rawDashless = rawUpper.replace("-", "").replace("/", "")
+        val aliases = buildLaserAliasVariants(cleanQuery)
+        val catalogSnapshot = lazy { getSortedLiveChips(IcSortOrder.NEWEST_FIRST) }
+
+        fun buildReport(
+            chip: DecodedIcChip,
+            tier: IcMatchTier,
+            confidence: Int,
+            reason: String,
+            includeCandidates: Boolean = true,
+            isSelfLearned: Boolean = false
+        ): IcDecodeReport {
+            val enriched = enrichSpecs(chip)
+            val candidates = if (includeCandidates) {
+                IcDecoderIntelligence.findTopCandidates(
+                    cleanedUpper = cleanQuery,
+                    dashlessUpper = dashlessQuery,
+                    database = icDatabase,
+                    aliasVariants = aliases,
+                    limit = 5
+                )
+            } else {
+                emptyList()
+            }
+            val alerts = IcDecoderIntelligence.analyzeSafetyAlerts(
+                chip = enriched,
+                cleanedMarking = cleanedMarking,
+                matchTier = tier,
+                confidencePercent = confidence
+            )
+            val crossRefs = if (!isUnverifiedChip(enriched) && !isDiscreteRamChip(enriched)) {
+                IcDecoderIntelligence.findCrossReferences(enriched, catalogSnapshot.value, limit = 5)
+            } else {
+                emptyList()
+            }
+            return IcDecodeReport(
+                rawInput = rawQuery,
+                cleanedMarking = cleanedMarking,
+                primaryChip = enriched,
+                matchTier = tier,
+                confidencePercent = confidence.coerceIn(0, 100),
+                matchReason = reason,
+                dateAndSuffix = cleanedMarking.extractedDateCode,
+                candidates = candidates,
+                safetyAlerts = alerts,
+                crossReferences = crossRefs,
+                isSelfLearned = isSelfLearned
+            )
+        }
+
+        // 1. O(1) Exact & Dashless dictionary lookup (check cleaned query & raw query)
+        icDatabase[rawUpper]?.let {
+            return buildReport(it, IcMatchTier.EXACT_VERIFIED, 100, "Exact database match")
+        }
+        dashlessIcDatabase[rawDashless]?.let {
+            return buildReport(it, IcMatchTier.EXACT_VERIFIED, 100, "Exact dashless match")
+        }
+        icDatabase[cleanQuery]?.let {
+            val reason = if (cleanedMarking.stitchedMultiLine || cleanedMarking.strippedNoiseTokens.isNotEmpty()) {
+                "Exact match (noise cleaned)"
+            } else {
+                "Exact database match"
+            }
+            return buildReport(it, IcMatchTier.EXACT_VERIFIED, 100, reason)
+        }
+        dashlessIcDatabase[dashlessQuery]?.let {
+            return buildReport(it, IcMatchTier.EXACT_VERIFIED, 100, "Exact dashless match")
+        }
+
+        // 1b. Self-Learning OCR Correction Memory (Admin-taught misread -> canonical part)
+        val learnedAlias = IcOcrCorrectionStore.resolveAlias(rawUpper)
+            ?: IcOcrCorrectionStore.resolveAlias(cleanQuery)
+        if (learnedAlias != null) {
+            val canonical = learnedAlias.canonicalPartNumber
+            val targetChip = icDatabase[canonical]
+                ?: dashlessIcDatabase[canonical.replace("-", "")]
+                ?: findBestPartialMatch(canonical, canonical.replace("-", ""))
+            if (targetChip != null) {
+                return buildReport(
+                    chip = targetChip.copy(
+                        typicalPhones = "${targetChip.typicalPhones} · Learned OCR Fix (${learnedAlias.misreadCode})"
+                    ),
+                    tier = IcMatchTier.SELF_LEARNED_ALIAS,
+                    confidence = 97,
+                    reason = "Saved OCR fix: ${learnedAlias.misreadCode} -> ${targetChip.partNumber}",
+                    isSelfLearned = true
+                )
+            }
+        }
 
         // 2. Deterministic prefix-first partial match (prefix -> reverse prefix -> shortest substring)
-        findBestPartialMatch(cleanQuery, dashlessQuery)?.let { return enrichSpecs(it) }
+        findBestPartialMatch(cleanQuery, dashlessQuery)?.let { matched ->
+            val ratio = (dashlessQuery.length.toFloat() / matched.partNumber.replace("-", "").length.coerceAtLeast(1))
+            val conf = (75 + (ratio * 18)).toInt().coerceIn(75, 93)
+            return buildReport(
+                chip = matched,
+                tier = IcMatchTier.PREFIX_OR_PARTIAL,
+                confidence = conf,
+                reason = "Partial match for $cleanQuery"
+            )
+        }
 
-        // 2b. Laser OCR lookalike alias normalization (e.g. H90T0GECN6 -> H9QT0GECN6X145, CXDB8CCAM -> CXDBBCCAM-MK)
-        for (alias in buildLaserAliasVariants(cleanQuery)) {
+        // 2b. Laser OCR lookalike alias normalization
+        for (alias in aliases) {
             icDatabase[alias]?.let { matched ->
-                return enrichSpecs(
-                    matched.copy(
+                return buildReport(
+                    chip = matched.copy(
                         typicalPhones = "${matched.typicalPhones} · Laser OCR Alias ($cleanQuery)"
-                    )
+                    ),
+                    tier = IcMatchTier.OCR_ALIAS,
+                    confidence = 88,
+                    reason = "Laser OCR lookalike: $cleanQuery -> ${matched.partNumber}"
                 )
             }
             val aliasDashless = alias.replace("-", "")
             dashlessIcDatabase[aliasDashless]?.let { matched ->
-                return enrichSpecs(
-                    matched.copy(
+                return buildReport(
+                    chip = matched.copy(
                         typicalPhones = "${matched.typicalPhones} · Laser OCR Alias ($cleanQuery)"
-                    )
+                    ),
+                    tier = IcMatchTier.OCR_ALIAS,
+                    confidence = 86,
+                    reason = "Laser OCR lookalike: $cleanQuery -> ${matched.partNumber}"
                 )
             }
             findBestPartialMatch(alias, aliasDashless)?.let { matched ->
-                return enrichSpecs(
-                    matched.copy(
+                return buildReport(
+                    chip = matched.copy(
                         typicalPhones = "${matched.typicalPhones} · Laser OCR Match ($cleanQuery)"
-                    )
+                    ),
+                    tier = IcMatchTier.OCR_ALIAS,
+                    confidence = 83,
+                    reason = "Laser OCR partial: $cleanQuery -> ${matched.partNumber}"
                 )
             }
         }
 
+        // 2c. Weighted Fuzzy OCR Matching (catches smudged middle characters like 0/O, 8/B, M/N, 5/S)
+        val fuzzyCandidates = IcDecoderIntelligence.findTopCandidates(
+            cleanedUpper = cleanQuery,
+            dashlessUpper = dashlessQuery,
+            database = icDatabase,
+            aliasVariants = aliases,
+            limit = 5
+        )
+        val bestFuzzy = fuzzyCandidates.firstOrNull { it.matchTier == IcMatchTier.FUZZY_OCR }
+        if (bestFuzzy != null && dashlessQuery.length >= 7 && bestFuzzy.editCost <= 1.85 && bestFuzzy.confidencePercent >= 74) {
+            return buildReport(
+                chip = bestFuzzy.chip.copy(
+                    typicalPhones = "${bestFuzzy.chip.typicalPhones} · Fuzzy OCR (${bestFuzzy.confidencePercent}%)"
+                ),
+                tier = IcMatchTier.FUZZY_OCR,
+                confidence = bestFuzzy.confidencePercent,
+                reason = bestFuzzy.reason
+            )
+        }
+
         // 3. Algorithmic Multi-Vendor Memory Decoder
-        return enrichSpecs(parseArbitraryPartNumber(cleanQuery))
+        val algorithmic = enrichSpecs(parseArbitraryPartNumber(cleanQuery))
+        val tier = if (isUnverifiedChip(algorithmic)) IcMatchTier.UNVERIFIED else IcMatchTier.ALGORITHMIC_ESTIMATE
+        val conf = if (tier == IcMatchTier.UNVERIFIED) 20 else 60
+        val alerts = IcDecoderIntelligence.analyzeSafetyAlerts(algorithmic, cleanedMarking, tier, conf)
+        val crossRefs = if (tier != IcMatchTier.UNVERIFIED && !isDiscreteRamChip(algorithmic)) {
+            IcDecoderIntelligence.findCrossReferences(algorithmic, catalogSnapshot.value, limit = 5)
+        } else {
+            emptyList()
+        }
+        return IcDecodeReport(
+            rawInput = rawQuery,
+            cleanedMarking = cleanedMarking,
+            primaryChip = algorithmic,
+            matchTier = tier,
+            confidencePercent = conf,
+            matchReason = if (tier == IcMatchTier.UNVERIFIED) "Not found in database" else "Decoded via vendor part-number rule",
+            dateAndSuffix = cleanedMarking.extractedDateCode,
+            candidates = fuzzyCandidates,
+            safetyAlerts = alerts,
+            crossReferences = crossRefs
+        )
     }
 
     private val capacityPattern = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(TB|GB|MB)", RegexOption.IGNORE_CASE)
@@ -5414,20 +5627,27 @@ object IcDecoderEngine {
                 generationEra = capInfo.fourth
             }
 
-            // YMTC Xtacking (YMTC..., YMEC..., YMUS..., XBEC..., XBUS...)
+            // YMTC Xtacking (YMTC..., YMEC..., YMUS..., YMN..., YMS..., XBEC..., XBUS...)
             upper.startsWith("YMTC") || upper.startsWith("YMEC") || upper.startsWith("YMUS") ||
+                upper.startsWith("YMN") || upper.startsWith("YMS") ||
                 upper.startsWith("XBEC") || upper.startsWith("XBUS") -> {
                 manufacturer = "YMTC (Yangtze Memory)"
-                deviceCategory = "Mobile Phone"
-                chipType = if (upper.startsWith("YMUS") || upper.startsWith("XBUS")) "UFS Xtacking 3D NAND Flash" else "eMMC Xtacking 3D NAND Flash"
-                bgaPackage = "BGA-153"
+                deviceCategory = if (upper.startsWith("YMS")) "Laptop & Ultrabook" else "Mobile Phone"
+                chipType = when {
+                    upper.startsWith("YMS") -> "BGA NVMe SSD (Xtacking 3D NAND)"
+                    upper.startsWith("YMUS") || upper.startsWith("XBUS") -> "UFS Xtacking 3D NAND Flash"
+                    upper.startsWith("YMN") -> "Raw 3D NAND Flash (Xtacking)"
+                    else -> "eMMC Xtacking 3D NAND Flash"
+                }
+                bgaPackage = if (upper.startsWith("YMS")) "BGA-297" else "BGA-153"
                 val ymtcDensityChar: Char? = when {
                     upper.startsWith("YMEC") || upper.startsWith("YMUS") -> upper.getOrNull(4)
                     upper.startsWith("XBEC") || upper.startsWith("XBUS") -> upper.getOrNull(7)
                     else -> null
                 }
                 val capInfo = when {
-                    upper.contains("512") || upper.contains("256") || upper.contains("128") || upper.contains("64") ->
+                    upper.contains("1TB") || upper.contains("1T0") || upper.contains("512") ||
+                        upper.contains("256") || upper.contains("128") || upper.contains("64") ->
                         extractCapacityFromCode(upper)
                     ymtcDensityChar == 'B' -> ParsedCap("1 TB", "16 GB RAM", 1400.0, "Ultra Flagship (512GB-2TB)")
                     ymtcDensityChar == 'A' -> ParsedCap("512 GB", "12 GB RAM", 800.0, "Ultra Flagship (512GB-2TB)")
@@ -5439,40 +5659,51 @@ object IcDecoderEngine {
                 }
                 romCap = capInfo.first
                 ramCap = "N/A"
-                scrapVal = if (upper.startsWith("YMUS")) (capInfo.third * 1.1) else capInfo.third
-                scrapRange = "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
-                grade = "Grade A+"
+                scrapVal = if (upper.startsWith("YMUS") || upper.startsWith("YMS")) (capInfo.third * 1.1) else capInfo.third
+                scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                grade = if (scrapVal > 0.0) "Grade A+" else "Verify GB"
                 generationEra = capInfo.fourth
             }
 
-            // BIWIN Storage (BWCT..., BWCE..., BWMZ...)
+            // BIWIN Storage (BWCT..., BWCE..., BWMZ..., BWU..., BWE..., BWD..., BWP...)
             upper.startsWith("BW") -> {
                 manufacturer = "BIWIN Storage"
+                val isRam = upper.startsWith("BWD") || upper.startsWith("BWP")
                 deviceCategory = "Mobile Phone"
                 chipType = when {
-                    upper.startsWith("BWMZ") -> "Discrete UFS Storage"
+                    isRam -> "LPDDR4X Discrete RAM"
+                    upper.startsWith("BWMZ") || upper.startsWith("BWU") -> "Discrete UFS Storage"
                     upper.startsWith("BWCT") -> "eMCP / uMCP Multi-Chip Package"
                     else -> "eMMC 5.1 Storage"
                 }
-                bgaPackage = if (upper.startsWith("BWCT")) "BGA-254" else "BGA-153"
+                bgaPackage = when {
+                    isRam -> "BGA-200"
+                    upper.startsWith("BWCT") -> "BGA-254"
+                    else -> "BGA-153"
+                }
                 val capInfo = extractCapacityFromCode(upper)
-                romCap = capInfo.first
-                ramCap = if (upper.startsWith("BWCT")) capInfo.second else "N/A"
-                scrapVal = capInfo.third
-                scrapRange = "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
-                grade = "Grade A"
+                romCap = if (isRam) "N/A (Discrete RAM)" else capInfo.first
+                ramCap = if (isRam) "4GB - 8GB LPDDR4X" else if (upper.startsWith("BWCT")) capInfo.second else "N/A"
+                scrapVal = if (isRam) 0.0 else capInfo.third
+                scrapRange = if (isRam) "Rs. 0 (RAM Only)" else if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                grade = if (isRam) "RAM Only · Storage Rate" else if (scrapVal > 0.0) "Grade A" else "Verify GB"
                 generationEra = capInfo.fourth
             }
 
-            // Hosin Global (HAC..., HBE..., CBE..., HG-..., HG4...)
+            // Hosin Global (HAC..., HBE..., CBE..., HUF..., HG-..., HG4..., HG5..., HG6...)
             upper.startsWith("HAC") || upper.startsWith("HBE") || upper.startsWith("CBE") ||
-                upper.startsWith("HG-") || upper.startsWith("HG4") -> {
+                upper.startsWith("HUF") || upper.startsWith("HG-") || upper.startsWith("HG4") ||
+                upper.startsWith("HG5") || upper.startsWith("HG6") -> {
                 manufacturer = "Hosin Global"
                 deviceCategory = "Mobile Phone"
-                chipType = if (upper.startsWith("CBE") || upper.startsWith("HBE") || upper.startsWith("HAC")) "uMCP / eMCP Package" else "eMMC 5.1 Storage"
+                chipType = when {
+                    upper.startsWith("HUF") -> "UFS 2.2 Storage Flash"
+                    upper.startsWith("CBE") || upper.startsWith("HBE") || upper.startsWith("HAC") -> "uMCP / eMCP Package"
+                    else -> "eMMC 5.1 Storage"
+                }
                 bgaPackage = if (chipType.contains("uMCP")) "BGA-254" else "BGA-153"
                 val hosinCap = Regex("[-/](512|256|128|064|64|032|32|016|16|08|8)G?0?[A-Z]*").find(upper)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: Regex("^HG4[A-Z]*?(04|06|08|16|32|64|128)G").find(upper)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: Regex("^HG[456][A-Z]*?(04|06|08|16|32|64|128|256|512)G").find(upper)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 val capInfo = when (hosinCap) {
                     4, 6 -> ParsedCap("4 GB", "1 GB RAM", 200.0, "Legacy (4GB-16GB)")
                     8 -> ParsedCap("8 GB", "1 GB RAM", 280.0, "Legacy (4GB-16GB)")
@@ -5487,16 +5718,16 @@ object IcDecoderEngine {
                 romCap = capInfo.first
                 ramCap = if (chipType.contains("uMCP")) capInfo.second else "N/A"
                 scrapVal = capInfo.third
-                scrapRange = "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
-                grade = "Grade A"
+                scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                grade = if (scrapVal > 0.0) "Grade A" else "Verify GB"
                 generationEra = capInfo.fourth
             }
 
-            // CXMT (ChangXin Memory) Discrete LPDDR4X / LPDDR5 RAM (CXDB..., CXDC..., CXMT...)
-            upper.startsWith("CXDB") || upper.startsWith("CXDC") || upper.startsWith("CXMT") -> {
+            // CXMT (ChangXin Memory) Discrete LPDDR4X / LPDDR5 RAM (CXDB..., CXDC..., CXDQ..., CXMT...)
+            upper.startsWith("CXDB") || upper.startsWith("CXDC") || upper.startsWith("CXDQ") || upper.startsWith("CXMT") -> {
                 manufacturer = "CXMT (ChangXin Memory)"
                 deviceCategory = "Mobile Phone"
-                val isLpddr5 = upper.startsWith("CXDC")
+                val isLpddr5 = upper.startsWith("CXDC") || upper.startsWith("CXDQ")
                 chipType = if (isLpddr5) "LPDDR5 Discrete RAM" else "LPDDR4X RAM"
                 bgaPackage = if (isLpddr5) "BGA-315" else "BGA-200"
                 romCap = "N/A (Discrete RAM)"
@@ -5519,33 +5750,68 @@ object IcDecoderEngine {
                 generationEra = "Standard (32GB-64GB)"
             }
 
-            // Rayson Memory (RS70..., RS1G..., RS768...)
-            upper.startsWith("RS70") || upper.startsWith("RS1G") || upper.startsWith("RS768") -> {
+            // Rayson Memory (RS70..., RS1G..., RS2G..., RS4G..., RS8G..., RS512..., RS768...)
+            upper.startsWith("RS70") || upper.startsWith("RS1G") || upper.startsWith("RS2G") ||
+                upper.startsWith("RS4G") || upper.startsWith("RS8G") || upper.startsWith("RS512") ||
+                upper.startsWith("RS768") -> {
                 manufacturer = "Rayson"
                 deviceCategory = "Mobile Phone"
-                chipType = if (upper.startsWith("RS70")) "eMCP Multi-Chip Package" else "LPDDR4X Discrete RAM"
-                bgaPackage = if (upper.startsWith("RS70")) "BGA-221" else "BGA-200"
+                val isEmcp = upper.startsWith("RS70")
+                chipType = if (isEmcp) "eMCP Multi-Chip Package" else "LPDDR4X Discrete RAM"
+                bgaPackage = if (isEmcp) "BGA-221" else "BGA-200"
                 val capInfo = extractCapacityFromCode(upper)
-                romCap = if (upper.startsWith("RS70")) capInfo.first else "N/A (DRAM)"
-                ramCap = if (upper.startsWith("RS70")) capInfo.second else "4 GB LPDDR4X"
-                scrapVal = if (upper.startsWith("RS70")) capInfo.third else 0.0
-                scrapRange = if (!upper.startsWith("RS70")) "Rs. 0 (RAM Only)" else if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
-                grade = if (!upper.startsWith("RS70")) "RAM Only · Storage Rate" else if (scrapVal > 0.0) "Grade A" else "Verify GB"
+                romCap = if (isEmcp) capInfo.first else "N/A (DRAM)"
+                ramCap = if (isEmcp) capInfo.second else "4 GB LPDDR4X"
+                scrapVal = if (isEmcp) capInfo.third else 0.0
+                scrapRange = if (!isEmcp) "Rs. 0 (RAM Only)" else if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                grade = if (!isEmcp) "RAM Only · Storage Rate" else if (scrapVal > 0.0) "Grade A" else "Verify GB"
                 generationEra = capInfo.fourth
             }
 
-            // SCY Memory (E32G..., E64G..., E128C..., E256C...)
-            upper.startsWith("E32G") || upper.startsWith("E64G") || upper.startsWith("E128") || upper.startsWith("E256") -> {
+            // SCY Memory (E32G..., E64G..., E128..., E256..., E512..., U128..., U256..., U512...)
+            upper.startsWith("E32G") || upper.startsWith("E64G") || upper.startsWith("E128") ||
+                upper.startsWith("E256") || upper.startsWith("E512") ||
+                upper.startsWith("U128") || upper.startsWith("U256") || upper.startsWith("U512") -> {
                 manufacturer = "SCY"
                 deviceCategory = "Mobile Phone"
-                chipType = "eMCP / eMMC Mobile Storage"
-                bgaPackage = if (upper.contains("C")) "BGA-221" else "BGA-153"
+                val isUfs = upper.startsWith("U")
+                chipType = if (isUfs) "UFS / uMCP Mobile Storage" else "eMCP / eMMC Mobile Storage"
+                bgaPackage = if (isUfs) "BGA-254" else if (upper.contains("C")) "BGA-221" else "BGA-153"
                 val capInfo = extractCapacityFromCode(upper)
                 romCap = capInfo.first
-                ramCap = if (upper.contains("C")) capInfo.second else "N/A"
+                ramCap = if (upper.contains("C") || isUfs) capInfo.second else "N/A"
                 scrapVal = capInfo.third
-                scrapRange = "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}"
-                grade = "Grade A"
+                scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.9).toInt()} - Rs. ${(scrapVal * 1.15).toInt()}" else "Verify Datasheet"
+                grade = if (scrapVal > 0.0) "Grade A" else "Verify GB"
+                generationEra = capInfo.fourth
+            }
+
+            // Laptop / Ultrabook BGA NVMe SSDs (Kioxia KBG40/50, Samsung PM991/PM9B1/MZALQ/MZVLQ, SSSTC CL1, SK Hynix HFM)
+            upper.startsWith("KBG40") || upper.startsWith("KBG50") || upper.startsWith("PM991") ||
+                upper.startsWith("PM9B1") || upper.startsWith("MZALQ") || upper.startsWith("MZVLQ") ||
+                upper.startsWith("CL1-") || upper.startsWith("SSSTC") || upper.startsWith("HFM") -> {
+                manufacturer = when {
+                    upper.startsWith("KBG") -> "Kioxia"
+                    upper.startsWith("PM9") || upper.startsWith("MZ") -> "Samsung Electronics"
+                    upper.startsWith("HFM") -> "SK Hynix"
+                    else -> "SSSTC / Kioxia"
+                }
+                deviceCategory = "Laptop & Ultrabook"
+                chipType = "M.2 / BGA NVMe SSD"
+                bgaPackage = "M.2 2230 / BGA-297"
+                val capInfo = when {
+                    upper.contains("2T") || upper.contains("2048") -> ParsedCap("2 TB", "NVMe PCIe Gen4", 10000.0, "Ultra Flagship (512GB-2TB)")
+                    upper.contains("1T") || upper.contains("1024") -> ParsedCap("1 TB", "NVMe PCIe Gen4", 5000.0, "Ultra Flagship (512GB-2TB)")
+                    upper.contains("512") -> ParsedCap("512 GB", "NVMe PCIe", 3000.0, "Ultra Flagship (512GB-2TB)")
+                    upper.contains("256") -> ParsedCap("256 GB", "NVMe PCIe", 1800.0, "Mainstream (128GB-256GB)")
+                    upper.contains("128") -> ParsedCap("128 GB", "NVMe PCIe", 800.0, "Mainstream (128GB-256GB)")
+                    else -> extractCapacityFromCode(upper)
+                }
+                romCap = capInfo.first
+                ramCap = "NVMe Controller"
+                scrapVal = capInfo.third
+                scrapRange = if (scrapVal > 0.0) "Rs. ${(scrapVal * 0.92).toInt()} - Rs. ${(scrapVal * 1.08).toInt()}" else "Verify Datasheet"
+                grade = if (scrapVal > 0.0) "SSD Rate" else "Verify GB"
                 generationEra = capInfo.fourth
             }
 

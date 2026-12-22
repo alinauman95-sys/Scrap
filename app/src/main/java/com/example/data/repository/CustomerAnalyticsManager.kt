@@ -546,6 +546,8 @@ object CustomerAnalyticsManager {
                     .set(payload, SetOptions.merge())
                     .await()
                 Log.d(TAG, "Detached installation $docId from user $uid prior to sign-out")
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to detach device before sign-out: ${e.message}")
             }
@@ -572,6 +574,8 @@ object CustomerAnalyticsManager {
                 db.collection(COLLECTION_INSTALLATIONS)
                     .document(docId)
                     .set(payload, SetOptions.merge())
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (_: Exception) {
                 // Non-fatal telemetry failure
             }
@@ -579,15 +583,16 @@ object CustomerAnalyticsManager {
     }
 
     private fun startHeartbeat(context: Context) {
+        val appCtx = context.applicationContext ?: context
         heartbeatJob?.cancel()
         heartbeatJob = scope.launch {
             while (isActive) {
                 delay(HEARTBEAT_INTERVAL_MS)
                 try {
-                    val db = getFirestore(context)
-                    val docId = normalizedDeviceDocId(context)
+                    val db = getFirestore(appCtx)
+                    val docId = normalizedDeviceDocId(appCtx)
                     val payload = buildDevicePayload(
-                        context = context,
+                        context = appCtx,
                         docId = docId,
                         cityName = latestCityName,
                         languageCode = latestLanguageCode
@@ -596,6 +601,8 @@ object CustomerAnalyticsManager {
                     db.collection(COLLECTION_INSTALLATIONS)
                         .document(docId)
                         .set(payload, SetOptions.merge())
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
                 } catch (_: Exception) {
                     // ignore transient background update errors
                 }
@@ -632,6 +639,8 @@ object CustomerAnalyticsManager {
                     .addOnFailureListener { e ->
                         handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_INSTALLATIONS/$docId")
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 handleFirestoreError(e, OperationType.WRITE, COLLECTION_INSTALLATIONS)
                 Log.w(TAG, "Error updating customer registration: ${e.message}")
@@ -667,9 +676,10 @@ object CustomerAnalyticsManager {
         }
         _analyticsData.value = _analyticsData.value.copy(isLoading = true, isError = false, errorMessage = null)
 
+        val appCtx = context.applicationContext ?: context
         scope.launch {
             try {
-                val db = getFirestore(context)
+                val db = getFirestore(appCtx)
                 val query = if (isAdminView) {
                     db.collection(COLLECTION_INSTALLATIONS)
                 } else {
@@ -761,6 +771,8 @@ object CustomerAnalyticsManager {
                             referenceCity = latestReferenceCity
                         )
                     }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.e(TAG, "Error starting analytics listener", e)
                 _analyticsData.value = _analyticsData.value.copy(

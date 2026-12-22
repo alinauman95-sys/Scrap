@@ -387,6 +387,7 @@ object ScrapRepository {
         updateItemRate(null, id, newPrice, newChange, newLow, newHigh)
     }
 
+    @Synchronized
     fun updateItemRate(
         context: android.content.Context?,
         id: String,
@@ -407,15 +408,19 @@ object ScrapRepository {
         val index = current.indexOfFirst { it.id == id }
         if (index >= 0) {
             val existing = current[index]
+            val safePrice = com.example.util.InputSanitizer.safeFiniteDouble(newPrice, fallback = existing.pricePkr, min = 0.0)
+            val safeChange = com.example.util.InputSanitizer.safeFiniteDouble(newChange, fallback = existing.changePkr, min = -10_000_000.0, max = 10_000_000.0)
+            val safeLow = com.example.util.InputSanitizer.safeFiniteDouble(newLow, fallback = existing.lowRangePkr, min = 0.0)
+            val safeHigh = com.example.util.InputSanitizer.safeFiniteDouble(newHigh, fallback = existing.highRangePkr, min = safeLow)
             val updated = existing.copy(
                 name = newName ?: existing.name,
                 urduName = newUrduName ?: existing.urduName,
                 category = newCategory ?: existing.category,
-                pricePkr = newPrice,
+                pricePkr = safePrice,
                 unit = newUnit ?: existing.unit,
-                changePkr = newChange,
-                lowRangePkr = newLow,
-                highRangePkr = newHigh,
+                changePkr = safeChange,
+                lowRangePkr = safeLow,
+                highRangePkr = safeHigh,
                 purityOrGrade = newGrade ?: existing.purityOrGrade,
                 description = newDesc ?: existing.description,
                 isHotDemand = newHotDemand ?: existing.isHotDemand,
@@ -440,24 +445,37 @@ object ScrapRepository {
         addNewItemRate(null, item)
     }
 
+    @Synchronized
     fun addNewItemRate(context: android.content.Context?, item: ScrapRateItem) {
+        val safePrice = com.example.util.InputSanitizer.safeFiniteDouble(item.pricePkr, fallback = 0.0, min = 0.0)
+        val safeChange = com.example.util.InputSanitizer.safeFiniteDouble(item.changePkr, fallback = 0.0, min = -10_000_000.0, max = 10_000_000.0)
+        val safeLow = com.example.util.InputSanitizer.safeFiniteDouble(item.lowRangePkr, fallback = safePrice, min = 0.0)
+        val safeHigh = com.example.util.InputSanitizer.safeFiniteDouble(item.highRangePkr, fallback = safePrice, min = safeLow)
+        val sanitized = item.copy(
+            id = com.example.util.InputSanitizer.sanitizeDocId(item.id, fallback = "rate_custom_${System.currentTimeMillis()}"),
+            pricePkr = safePrice,
+            changePkr = safeChange,
+            lowRangePkr = safeLow,
+            highRangePkr = safeHigh
+        )
         val current = _rates.value.toMutableList()
-        current.add(0, item)
+        current.add(0, sanitized)
         _rates.value = current
         if (context != null) {
-            PreferencesManager.saveCustomRates(context, current)
+            PreferencesManager.saveCustomRates(context.applicationContext ?: context, current)
         }
         try {
-            FirestoreRateSyncManager.pushRateItemToCloud(item)
+            FirestoreRateSyncManager.pushRateItemToCloud(sanitized)
         } catch (_: Exception) {}
     }
 
+    @Synchronized
     fun deleteItemRate(context: android.content.Context?, id: String) {
         val current = _rates.value.toMutableList()
         current.removeAll { it.id == id }
         _rates.value = current
         if (context != null) {
-            PreferencesManager.saveCustomRates(context, current)
+            PreferencesManager.saveCustomRates(context.applicationContext ?: context, current)
         }
         try {
             FirestoreRateSyncManager.deleteRateItemFromCloud(id)

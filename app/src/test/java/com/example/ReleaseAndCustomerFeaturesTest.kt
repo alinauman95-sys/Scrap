@@ -132,8 +132,8 @@ class ReleaseAndCustomerFeaturesTest {
         val vm = ScrapViewModel()
         vm.loadLocalPreferences(ctx)
 
-        assertEquals(8, AppReleaseCatalog.latestRelease().versionCode)
-        assertEquals("3.0", AppReleaseCatalog.latestRelease().versionName)
+        assertEquals(9, AppReleaseCatalog.latestRelease().versionCode)
+        assertEquals("3.1", AppReleaseCatalog.latestRelease().versionName)
 
         composeTestRule.setContent {
             MyApplicationTheme(darkTheme = false) {

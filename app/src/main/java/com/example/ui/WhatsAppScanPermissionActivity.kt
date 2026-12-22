@@ -72,7 +72,7 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
                 val stopIntent = Intent(context, WhatsAppBubbleScanService::class.java).apply {
                     action = WhatsAppBubbleScanService.ACTION_STOP
                 }
-                context.startService(stopIntent)
+                runCatching { context.startService(stopIntent) }
                 Toast.makeText(context, "WhatsApp Floating Bubble stopped", Toast.LENGTH_SHORT).show()
                 return
             }
@@ -81,7 +81,7 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
             }
-            context.startActivity(intent)
+            runCatching { context.startActivity(intent) }
         }
     }
 
@@ -113,7 +113,16 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
                         putExtra(WhatsAppBubbleScanService.EXTRA_RESULT_CODE, res.resultCode)
                         putExtra(WhatsAppBubbleScanService.EXTRA_RESULT_DATA, res.data)
                     }
-                    ContextCompat.startForegroundService(this, svcIntent)
+                    val started = runCatching {
+                        ContextCompat.startForegroundService(this, svcIntent)
+                    }.isSuccess
+                    if (!started) {
+                        Toast.makeText(
+                            this,
+                            if (isUrdu) "فلوٹنگ ببل شروع نہیں ہو سکا، دوبارہ کوشش کریں" else "Could not start floating bubble service",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                     finish()
                 } else {
                     Toast.makeText(
@@ -129,7 +138,15 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
             ) {
                 hasOverlayState.value = WhatsAppOverlayHelper.canDrawOverlaysCompat(this)
                 if (hasOverlayState.value) {
-                    captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                    runCatching {
+                        captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                    }.onFailure {
+                        Toast.makeText(
+                            this,
+                            if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
 
@@ -202,9 +219,25 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
                                                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                                 Uri.parse("package:$packageName")
                                             )
-                                            overlaySettingsLauncher.launch(overlayIntent)
+                                            runCatching {
+                                                overlaySettingsLauncher.launch(overlayIntent)
+                                            }.onFailure {
+                                                Toast.makeText(
+                                                    this@WhatsAppScanPermissionActivity,
+                                                    if (isUrdu) "اوورلے سیٹنگز نہیں کھل سکیں" else "Could not open overlay permission settings",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         } else {
-                                            captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                            runCatching {
+                                                captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                            }.onFailure {
+                                                Toast.makeText(
+                                                    this@WhatsAppScanPermissionActivity,
+                                                    if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(

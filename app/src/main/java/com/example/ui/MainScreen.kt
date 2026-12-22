@@ -185,7 +185,6 @@ fun MainScreen(
 
     // Automated Changelog / What's New Dialog
     if (showChangelogDialog) {
-        val context = androidx.compose.ui.platform.LocalContext.current
         ChangelogDialog(
             isUrdu = isUrdu,
             isDarkMode = isDarkMode,
@@ -195,7 +194,6 @@ fun MainScreen(
 
     // Live Remote App Update Dialog (when Admin publishes a newer versionCode to Firestore)
     if (showRemoteUpdateDialog && remoteReleaseConfig.isUpdateAvailable() && !showAdminAuthDialog) {
-        val context = androidx.compose.ui.platform.LocalContext.current
         RemoteUpdateDialog(
             config = remoteReleaseConfig,
             isUrdu = isUrdu,
@@ -608,7 +606,13 @@ fun MainScreen(
                                     val popupIntent = Intent(context, QuickIcSearchActivity::class.java).apply {
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                                     }
-                                    context.startActivity(popupIntent)
+                                    runCatching { context.startActivity(popupIntent) }.onFailure {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (isUrdu) "فوری سرچ ونڈو نہیں کھل سکی" else "Could not open Quick IC Popup",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 },
                                 tag = "floating_bubble_quick_ic"
                             )

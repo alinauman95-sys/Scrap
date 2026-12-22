@@ -233,8 +233,20 @@ fun JsonBackupRestoreCard(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("Cannot read backup file")
+            val maxBytes = 5 * 1024 * 1024
+            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) error("Backup file exceeds 5 MB limit")
+                    out.write(buffer, 0, read)
+                }
+                out.toString(Charsets.UTF_8.name())
+            } ?: error("Cannot read backup file")
             val resultMsg = viewModel.restoreFullBackupJson(context, raw)
             Toast.makeText(context, resultMsg, Toast.LENGTH_LONG).show()
         }.onFailure {

@@ -12,6 +12,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +76,7 @@ object FirestoreIcRepository {
                 Log.e(TAG, "Failed to init Firestore for IC Repository", t)
             }
         }
-        if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
+        if (FirestoreRateSyncManager.isAdminVerified()) {
             seedInitialSpecsIfNeeded()
         }
     }
@@ -85,7 +86,7 @@ object FirestoreIcRepository {
      */
     private fun seedInitialSpecsIfNeeded() {
         val db = firestore ?: return
-        if (runCatching { Firebase.auth.currentUser }.getOrNull() == null) return
+        if (!FirestoreRateSyncManager.isAdminVerified()) return
         scope.launch {
             try {
                 val snapshot = db.collection(COLLECTION_IC_SPECS).limit(3).get().await()
@@ -381,6 +382,8 @@ object FirestoreIcRepository {
                     batch.commit().await()
                     Log.d(TAG, "Successfully seeded ${sampleChips.size} IC specifications to Firestore")
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "Error checking/seeding IC specs: ${e.message}")
             }
@@ -517,6 +520,8 @@ object FirestoreIcRepository {
                     null
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, "$COLLECTION_IC_SPECS/$docId")
             Log.w(TAG, "Suspend Firestore lookup failed: ${e.message}")
@@ -536,6 +541,8 @@ object FirestoreIcRepository {
                 .set(chipToFirestoreMap(chip), SetOptions.merge())
                 .await()
             true
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, COLLECTION_IC_SPECS)
             Log.e(TAG, "Failed to save IC to Firestore", e)

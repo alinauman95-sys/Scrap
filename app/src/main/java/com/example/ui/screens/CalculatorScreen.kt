@@ -1559,8 +1559,7 @@ fun CalculatorScreen(
     }
 
     // Edit Lot Item Dialog (Rate, Qty, Cut %, Last Rate vs Mandi Rate)
-    if (editingLotItem != null) {
-        val target = editingLotItem!!
+    editingLotItem?.let { target ->
         val lastRec = if (isAdminMode && !target.name.startsWith("VIP Loyalty Bonus")) {
             viewModel.getCustomerLastRateForItem(selectedCustomer, target.name)
         } else null
@@ -1880,11 +1879,12 @@ fun CalculatorScreen(
         }
     }
 
-    if (activeCustomerForWasooli != null && isAdminMode) {
+    val wasooliCustomer = activeCustomerForWasooli
+    if (wasooliCustomer != null && isAdminMode) {
         ReceiveWasooliDialog(
-            customer = activeCustomerForWasooli!!,
+            customer = wasooliCustomer,
             onConfirm = { amount, method, sendWa ->
-                viewModel.recordCustomerPayment(context, activeCustomerForWasooli!!, amount, method, sendWa)
+                viewModel.recordCustomerPayment(context, wasooliCustomer, amount, method, sendWa)
                 activeCustomerForWasooli = null
             },
             onDismiss = { activeCustomerForWasooli = null }
@@ -1892,8 +1892,7 @@ fun CalculatorScreen(
     }
 
     // Digital POS Receipt Dialog
-    if (activeInvoiceForReceipt != null) {
-        val invoice = activeInvoiceForReceipt!!
+    activeInvoiceForReceipt?.let { invoice ->
         val isOfficialBill = invoice.isOfficialVerified()
         AlertDialog(
             onDismissRequest = { activeInvoiceForReceipt = null },
@@ -2196,9 +2195,9 @@ fun CalculatorScreen(
         )
     }
 
-    if (activeThermalInvoice != null) {
+    activeThermalInvoice?.let { thermalInvoice ->
         ThermalReceiptDialog(
-            invoice = activeThermalInvoice!!,
+            invoice = thermalInvoice,
             viewModel = viewModel,
             onDismiss = { activeThermalInvoice = null }
         )
@@ -2869,19 +2868,18 @@ fun CustomerManagerDialog(
         }
     }
 
-    if (customerForWasooli != null) {
+    customerForWasooli?.let { wasooliTarget ->
         ReceiveWasooliDialog(
-            customer = customerForWasooli!!,
+            customer = wasooliTarget,
             onConfirm = { amount, method, sendWa ->
-                onReceivePayment(customerForWasooli!!, amount, method, sendWa)
+                onReceivePayment(wasooliTarget, amount, method, sendWa)
                 customerForWasooli = null
             },
             onDismiss = { customerForWasooli = null }
         )
     }
 
-    if (customerToDelete != null) {
-        val target = customerToDelete!!
+    customerToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { customerToDelete = null },
             title = {

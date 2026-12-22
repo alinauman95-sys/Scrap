@@ -30,8 +30,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
@@ -92,8 +94,15 @@ import com.example.ui.WhatsAppScanPermissionActivity
 import com.example.ui.components.BatchIcValuationDialog
 import com.example.ui.components.CameraChipScannerDialog
 import com.example.ui.components.EarbudVoiceGbDialog
+import com.example.ui.components.IcAdminOcrAndShardDialog
+import com.example.ui.components.IcCompareAndCrossRefDialog
+import com.example.ui.components.IcConfidenceAndMetaRow
+import com.example.ui.components.IcSafetyAlertsBanner
+import com.example.ui.components.IcTopCandidatesStrip
 import com.example.ui.components.LaptopModelLookupPanel
 import com.example.ui.components.PhoneModelLookupPanel
+import com.example.data.repository.IcDecoderIntelligence
+import com.example.data.repository.IcOcrCorrectionStore
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.FastMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -133,19 +142,28 @@ fun IcCheckerScreen(
     val isWhatsAppBubbleRunning by WhatsAppOverlayHelper.isBubbleRunning.collectAsStateWithLifecycle()
 
     val normalizedQuery = remember(query) {
-        query.trim().uppercase(Locale.ROOT).replace(" ", "")
+        IcDecoderIntelligence.cleanLaserMarkingText(query).cleanedPartNumber
+            .ifBlank { query.trim().uppercase(Locale.ROOT).replace(" ", "") }
     }
 
-    val liveDecoded = remember(decoded, allRates, learnedChipsVersion, normalizedQuery) {
-        if (decoded.partNumber.isNotBlank()) {
-            val latest = if (normalizedQuery.isNotBlank()) {
-                IcDecoderEngine.decode(normalizedQuery)
-            } else {
-                decoded
-            }
-            IcDecoderEngine.applyLiveRates(latest)
+    val liveReport = remember(query, decoded, allRates, learnedChipsVersion) {
+        if (query.trim().length >= 3) {
+            val baseReport = IcDecoderEngine.decodeDetailed(query)
+            baseReport.copy(
+                primaryChip = IcDecoderEngine.applyLiveRates(baseReport.primaryChip),
+                candidates = baseReport.candidates.map { it.copy(chip = IcDecoderEngine.applyLiveRates(it.chip)) },
+                crossReferences = baseReport.crossReferences.map { IcDecoderEngine.applyLiveRates(it) }
+            )
         } else {
-            decoded
+            null
+        }
+    }
+
+    val liveDecoded = remember(liveReport, decoded, allRates, learnedChipsVersion) {
+        when {
+            liveReport != null -> liveReport.primaryChip
+            decoded.partNumber.isNotBlank() -> IcDecoderEngine.applyLiveRates(decoded)
+            else -> decoded
         }
     }
 
@@ -161,6 +179,8 @@ fun IcCheckerScreen(
     }
     var showBatchValuatorDialog by remember { mutableStateOf(false) }
     var showEarbudVoiceDialog by remember { mutableStateOf(false) }
+    var showOcrShardDialog by remember { mutableStateOf(false) }
+    var compareBaseChip by remember { mutableStateOf<DecodedIcChip?>(null) }
     var detailedChipToShow by remember { mutableStateOf<DecodedIcChip?>(null) }
 
     // Fast Filtering States
@@ -533,7 +553,8 @@ fun IcCheckerScreen(
                         keyboardController?.hide()
                         viewModel.performIcSearch(query)
                     }),
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 2,
                     shape = RoundedCornerShape(12.dp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -545,7 +566,7 @@ fun IcCheckerScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("ic_input_field")
                 )
 
@@ -851,63 +872,97 @@ fun IcCheckerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isUrdu) "${filteredChips.size} / ${dbStats.totalChips} آئی سی (${dbStats.manufacturerCount} برانڈز)"
-                       else "${filteredChips.size} / ${dbStats.totalChips} Verified ICs • ${dbStats.manufacturerCount} Brands",
-                fontSize = 11.5.sp,
+                text = if (isUrdu) "${filteredChips.size}/${dbStats.totalChips} آئی سی • ${dbStats.manufacturerCount} برانڈز"
+                       else "${filteredChips.size}/${dbStats.totalChips} ICs • ${dbStats.manufacturerCount} Brands",
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("ic_database_stats_text")
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp)
+                    .testTag("ic_database_stats_text")
             )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (isAdminMode) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = WhatsAppBubbleCyan.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, WhatsAppBubbleCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showOcrShardDialog = true }
+                            .testTag("open_ocr_shard_manager_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoFixHigh,
+                                contentDescription = "OCR Fixes & Shards",
+                                tint = WhatsAppBubbleCyan,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isUrdu) "OCR/JSON" else "OCR/DB",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WhatsAppBubbleCyan,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = EmeraldPrimary.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { showBatchValuatorDialog = true }
                             .testTag("open_batch_ic_valuator_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PlaylistAddCheck,
                                 contentDescription = "Batch IC List",
                                 tint = EmeraldPrimary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (isUrdu) "بیچ لسٹ" else "Batch List",
-                                fontSize = 10.5.sp,
+                                text = if (isUrdu) "بیچ لسٹ" else "Batch",
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = EmeraldPrimary
+                                color = EmeraldPrimary,
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                Text(
-                    text = if (selectedSortOrder == IcDecoderEngine.IcSortOrder.NEWEST_FIRST)
-                        (if (isUrdu) "نئی جنریشن پہلے" else "Newest First")
-                    else
-                        (if (isUrdu) "پرانی جنریشن پہلے" else "Oldest First"),
-                    fontSize = 10.5.sp,
-                    color = EmeraldPrimary,
-                    fontWeight = FontWeight.Bold,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
                             selectedSortOrder = if (selectedSortOrder == IcDecoderEngine.IcSortOrder.NEWEST_FIRST) {
                                 IcDecoderEngine.IcSortOrder.OLDEST_FIRST
@@ -915,8 +970,19 @@ fun IcCheckerScreen(
                                 IcDecoderEngine.IcSortOrder.NEWEST_FIRST
                             }
                         }
-                        .padding(vertical = 4.dp, horizontal = 4.dp)
-                )
+                        .padding(horizontal = 4.dp)
+                ) {
+                    Text(
+                        text = if (selectedSortOrder == IcDecoderEngine.IcSortOrder.NEWEST_FIRST)
+                            (if (isUrdu) "نئی پہلے" else "Newest")
+                        else
+                            (if (isUrdu) "پرانی پہلے" else "Oldest"),
+                        fontSize = 10.5.sp,
+                        color = EmeraldPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -1170,6 +1236,107 @@ fun IcCheckerScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // #2/#3/#4 Confidence Tier, Date-Code, Suffix & Auto-Cleaned Hint
+                    if (liveReport != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        IcConfidenceAndMetaRow(
+                            report = liveReport,
+                            isUrdu = isUrdu
+                        )
+
+                        // Quick Compare & Cross-Ref Button Row
+                        if (!isUnverified) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { compareBaseChip = liveDecoded },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("compare_ic_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                        contentDescription = "Compare Chips",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isUrdu) "موازنہ / متبادل (${liveReport.crossReferences.size})"
+                                        else "Compare / Equiv (${liveReport.crossReferences.size})",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (isAdminMode && !liveReport.isSelfLearned && normalizedQuery != liveDecoded.partNumber.uppercase(Locale.ROOT)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            IcOcrCorrectionStore.saveCorrection(context, normalizedQuery, liveDecoded.partNumber)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Saved OCR fix: $normalizedQuery → ${liveDecoded.partNumber}",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("quick_save_ocr_fix_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoFixHigh,
+                                            contentDescription = "Teach OCR Fix",
+                                            tint = WhatsAppBubbleCyan,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (isUrdu) "OCR محفوظ" else "Save Fix",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = WhatsAppBubbleCyan
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // #6 Safety / Fake / RAM-Only / Mismatch Alerts
+                        if (liveReport.safetyAlerts.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            IcSafetyAlertsBanner(
+                                alerts = liveReport.safetyAlerts,
+                                isUrdu = isUrdu
+                            )
+                        }
+
+                        // #5 Top-N Ranked Candidate Suggestions ("Did you mean?")
+                        if (liveReport.candidates.size > 1) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            IcTopCandidatesStrip(
+                                rawQuery = normalizedQuery,
+                                candidates = liveReport.candidates,
+                                primaryPartNumber = liveDecoded.partNumber,
+                                isAdminMode = isAdminMode,
+                                isUrdu = isUrdu,
+                                onSelectCandidate = { cand ->
+                                    viewModel.performIcSearch(cand.chip.partNumber)
+                                },
+                                onSaveOcrFix = { misread, canonical ->
+                                    IcOcrCorrectionStore.saveCorrection(context, misread, canonical)
+                                    viewModel.performIcSearch(canonical)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Learned: $misread → $canonical",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                         }
                     }
 
@@ -1560,6 +1727,27 @@ fun IcCheckerScreen(
                         Text(chip.typicalPhones, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val selected = chip
+                            detailedChipToShow = null
+                            compareBaseChip = selected
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("dialog_compare_ic_btn")
+                    ) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isUrdu) "دوسری چپ سے موازنہ / متبادل دیکھیں" else "Compare / Find Equivalent Chips",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
                     val detailUpper = chip.partNumber.trim().uppercase(Locale.ROOT)
                     val detailSynced = detailUpper in cloudSavedChipCodes
                     val detailSaving = cloudSavingChipCode == detailUpper
@@ -1675,6 +1863,29 @@ fun IcCheckerScreen(
                 viewModel.addDecodedIcToLot(chip, 1.0)
                 onNavigateToCalculator()
             }
+        )
+    }
+
+    compareBaseChip?.let { base ->
+        val crossRefs = remember(base, allCachedChips) {
+            IcDecoderIntelligence.findCrossReferences(base, allCachedChips, limit = 6)
+        }
+        IcCompareAndCrossRefDialog(
+            baseChip = base,
+            crossRefs = crossRefs,
+            allChips = allCachedChips,
+            isUrdu = isUrdu,
+            onDismiss = { compareBaseChip = null },
+            onSelectChipForLookup = { code -> viewModel.performIcSearch(code) }
+        )
+    }
+
+    if (showOcrShardDialog && isAdminMode) {
+        IcAdminOcrAndShardDialog(
+            initialMisread = normalizedQuery,
+            isUrdu = isUrdu,
+            onDismiss = { showOcrShardDialog = false },
+            onCatalogChanged = { IcDecoderEngine.notifyCatalogUpdated() }
         )
     }
 }

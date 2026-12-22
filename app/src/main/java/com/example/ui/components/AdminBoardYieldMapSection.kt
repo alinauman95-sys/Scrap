@@ -436,11 +436,10 @@ fun AdminBoardYieldMapSection(
                 Button(
                     onClick = {
                         val parsed = priceText.toDoubleOrNull()
-                        val valid = parsed != null && parsed.isFinite() && parsed >= 1.0 && parsed <= 100_000_000.0
-                        if (!valid) {
+                        if (parsed == null || !parsed.isFinite() || parsed < 1.0 || parsed > 100_000_000.0) {
                             Toast.makeText(context, "Enter a valid rate (>= Rs. 1)", Toast.LENGTH_SHORT).show()
                         } else {
-                            val safe = InputSanitizer.safeFiniteDouble(parsed!!, fallback = activeEdit.pricePkr, min = 1.0)
+                            val safe = InputSanitizer.safeFiniteDouble(parsed, fallback = activeEdit.pricePkr, min = 1.0)
                             val updatedCount = viewModel.bulkUpdateAllRates(context, mapOf(activeEdit.id to safe))
                             if (updatedCount > 0) {
                                 Toast.makeText(context, "Updated ${activeEdit.name} to Rs. ${safe.roundToInt()}", Toast.LENGTH_SHORT).show()

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
@@ -250,6 +251,7 @@ class OnlineIcSearchRobolectricTest {
     @Test
     fun icCheckerScreen_batchValuatorAndCapacityFilterWorkCleanly() {
         val vm = ScrapViewModel()
+        vm.setAdminModeForTest(true)
         var navigatedToCalc = false
 
         composeTestRule.setContent {
@@ -267,6 +269,13 @@ class OnlineIcSearchRobolectricTest {
 
         // Tap 128 GB quick capacity filter
         composeTestRule.onNodeWithTag("ic_capacity_pill_128gb").performClick()
+        composeTestRule.waitForIdle()
+
+        // Verify Admin OCR/DB Shard manager button opens dialog cleanly
+        composeTestRule.onNodeWithTag("open_ocr_shard_manager_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("ic_admin_ocr_shard_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Done").performClick()
         composeTestRule.waitForIdle()
 
         // Open Batch IC List Valuator dialog

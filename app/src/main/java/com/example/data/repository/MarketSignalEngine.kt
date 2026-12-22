@@ -67,7 +67,7 @@ object MarketSignalEngine {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "MalikMobileIC/2.7")
+                setRequestProperty("User-Agent", "MalikMobileIC/3.1")
             }
             if (conn.responseCode !in 200..299) return null
             BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use { reader ->

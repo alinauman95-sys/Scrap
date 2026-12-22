@@ -269,7 +269,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
       allow list: if isAdmin();
 
-      allow create: if isAdmin() &&
+      allow create: if isBootstrappedAdmin() &&
                        isValidId(adminUid) &&
                        incoming().addedBy == request.auth.uid &&
                        incoming().keys().hasAll(['uid', 'role', 'addedBy', 'createdAt', 'updatedAt']) &&
@@ -278,7 +278,7 @@ service cloud.firestore {
                        ]) &&
                        isValidAdminUser(incoming(), adminUid);
 
-      allow update: if isAdmin() &&
+      allow update: if isBootstrappedAdmin() &&
                        isValidId(adminUid) &&
                        incoming().uid == existing().uid &&
                        incoming().addedBy == existing().addedBy &&
@@ -288,7 +288,7 @@ service cloud.firestore {
                          'email', 'label', 'role', 'updatedAt'
                        ]);
 
-      allow delete: if isAdmin() && isValidId(adminUid);
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
     }
 
     // --- USER-OWNED PRIVATE COLLECTIONS ---

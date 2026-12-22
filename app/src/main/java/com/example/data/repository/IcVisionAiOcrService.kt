@@ -301,6 +301,10 @@ object IcVisionAiOcrService {
         } catch (e: Exception) {
             Log.e(TAG, "AI Vision OCR failed", e)
             IcScanResult.Error(classifyVisionError(e))
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) {
+                scaled.recycle()
+            }
         }
     }
 }

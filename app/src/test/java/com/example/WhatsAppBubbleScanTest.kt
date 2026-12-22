@@ -48,6 +48,7 @@ class WhatsAppBubbleScanTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val vm = ScrapViewModel()
         vm.loadLocalPreferences(context)
+        vm.setAdminModeForTest(true)
 
         composeTestRule.setContent {
             MaterialTheme {

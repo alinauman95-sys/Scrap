@@ -13,7 +13,8 @@ object PdfManualHelper {
 
     fun getOrExtractPdf(context: Context): File? {
         return try {
-            val file = File(context.filesDir, PDF_FILE_NAME)
+            val dir = File(context.filesDir, "manuals").apply { mkdirs() }
+            val file = File(dir, PDF_FILE_NAME)
             if (!file.exists() || file.length() < 1000) {
                 context.assets.open(PDF_FILE_NAME).use { input ->
                     file.outputStream().use { output ->
