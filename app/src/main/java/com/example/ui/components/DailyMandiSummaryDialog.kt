@@ -244,9 +244,11 @@ fun DailyMandiSummaryDialog(
                 OutlinedButton(
                     onClick = {
                         val text = generateSummaryText()
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Daily Mandi Khata", text))
-                        Toast.makeText(context, "Daily Khata copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Daily Mandi Khata", text))
+                            Toast.makeText(context, "Daily Khata copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier

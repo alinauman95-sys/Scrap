@@ -65,12 +65,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.auth.attemptAutoSignIn
+import com.example.data.auth.authStateFlow
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.data.auth.signOutFromGoogle
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.viewmodel.ScrapViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 
 @Composable
@@ -84,13 +87,26 @@ fun AdminAuthDialog(
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
     val isVerifyingAdmin by viewModel.isVerifyingAdmin.collectAsState()
     val adminAuthError by viewModel.adminAuthError.collectAsState()
-    val currentUser = remember { runCatching { Firebase.auth.currentUser }.getOrNull() }
+    val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
+    val authFlow = remember(firebaseAuth) { firebaseAuth?.authStateFlow() }
+    val currentUser by if (authFlow != null) {
+        authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
+    } else {
+        remember { mutableStateOf<FirebaseUser?>(null) }
+    }
 
     var isSigningIn by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) {
+        val existingUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        if (existingUser != null && !isVerifyingAdmin && adminAuthError == null) {
+            viewModel.onAuthStateChanged(context, existingUser)
+        }
+    }
+
     LaunchedEffect(credentialManager) {
-        if (credentialManager != null && runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
+        if (!isSigningIn && credentialManager != null && runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -251,16 +267,25 @@ fun AdminAuthDialog(
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp
                             )
-                            if (currentUser != null) {
+                            val activeUser = currentUser
+                            if (activeUser != null) {
+                                Text(
+                                    text = "Account: ${activeUser.email ?: activeUser.uid}",
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     OutlinedButton(
                                         onClick = {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            cm.setPrimaryClip(ClipData.newPlainText("Admin UID", currentUser.uid))
-                                            Toast.makeText(context, "UID copied!", Toast.LENGTH_SHORT).show()
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            if (cm != null) {
+                                                cm.setPrimaryClip(ClipData.newPlainText("Admin UID", activeUser.uid))
+                                                Toast.makeText(context, "UID copied!", Toast.LENGTH_SHORT).show()
+                                            }
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier
@@ -322,6 +347,7 @@ fun AdminAuthDialog(
                             localError = "Google Sign-In service is unavailable on this device."
                             return@Button
                         }
+                        val previousUid = currentUser?.uid
                         isSigningIn = true
                         localError = null
                         onGoogleSignInClicked(
@@ -329,6 +355,10 @@ fun AdminAuthDialog(
                             credentialManager = credentialManager,
                             onAuthSuccess = {
                                 isSigningIn = false
+                                val signedInUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                                if (signedInUser != null && signedInUser.uid == previousUid) {
+                                    viewModel.onAuthStateChanged(context, signedInUser)
+                                }
                             },
                             onAuthError = { msg ->
                                 isSigningIn = false

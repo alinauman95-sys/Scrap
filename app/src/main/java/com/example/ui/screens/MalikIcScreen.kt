@@ -166,9 +166,11 @@ fun MalikIcScreen(
                 onCall = { viewModel.dialAliMalik(context) },
                 onWhatsApp = { viewModel.contactAliMalikWhatsApp(context) },
                 onCopy = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner1 Phone", dealerPhone1))
-                    Toast.makeText(context, "Copied $dealerOwner1's number: $dealerPhone1", Toast.LENGTH_SHORT).show()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner1 Phone", dealerPhone1))
+                        Toast.makeText(context, "Copied $dealerOwner1's number: $dealerPhone1", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 accentColor = EmeraldPrimary,
                 testTagPrefix = "ali_malik"
@@ -184,9 +186,11 @@ fun MalikIcScreen(
                 onCall = { viewModel.dialAliShan(context) },
                 onWhatsApp = { viewModel.contactAliShanWhatsApp(context) },
                 onCopy = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner2 Phone", dealerPhone2))
-                    Toast.makeText(context, "Copied $dealerOwner2's number: $dealerPhone2", Toast.LENGTH_SHORT).show()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner2 Phone", dealerPhone2))
+                        Toast.makeText(context, "Copied $dealerOwner2's number: $dealerPhone2", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 accentColor = GoldAccent,
                 testTagPrefix = "ali_shan"
@@ -202,9 +206,11 @@ fun MalikIcScreen(
                 onCall = { viewModel.dialMalikRizwan(context) },
                 onWhatsApp = { viewModel.contactMalikRizwanWhatsApp(context) },
                 onCopy = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner3 Phone", dealerPhone3))
-                    Toast.makeText(context, "Copied $dealerOwner3's number: $dealerPhone3", Toast.LENGTH_SHORT).show()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("$dealerOwner3 Phone", dealerPhone3))
+                        Toast.makeText(context, "Copied $dealerOwner3's number: $dealerPhone3", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 accentColor = ElectricCyan,
                 testTagPrefix = "malik_rizwan"

@@ -205,13 +205,15 @@ fun ShareAppInviteDialog(
                         )
                         IconButton(
                             onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Malik IC App Link", reachUrl))
-                                Toast.makeText(
-                                    context,
-                                    if (isUrdu) "ایپ لنک کاپی ہو گیا!" else "App link copied!",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                if (cm != null) {
+                                    cm.setPrimaryClip(ClipData.newPlainText("Malik IC App Link", reachUrl))
+                                    Toast.makeText(
+                                        context,
+                                        if (isUrdu) "ایپ لنک کاپی ہو گیا!" else "App link copied!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
                             modifier = Modifier
                                 .size(48.dp)

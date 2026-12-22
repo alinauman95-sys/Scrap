@@ -525,19 +525,44 @@ class UserDataRepository(private val db: FirebaseFirestore) {
         docId
     }
 
-    suspend fun checkIsAdmin(uid: String, email: String?, isEmailVerified: Boolean): Boolean {
+    sealed interface AdminCheckResult {
+        data object Authorized : AdminCheckResult
+        data object Denied : AdminCheckResult
+        data class Error(val message: String) : AdminCheckResult
+    }
+
+    suspend fun verifyAdminStatus(
+        uid: String,
+        email: String?,
+        isEmailVerified: Boolean
+    ): AdminCheckResult {
         if (isEmailVerified && email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
-            return true
+            return AdminCheckResult.Authorized
         }
         val docRef = db.collection("admins").document(sanitizeDocId(uid))
         return try {
-            docRef.get().await().exists()
+            if (docRef.get().await().exists()) {
+                AdminCheckResult.Authorized
+            } else {
+                AdminCheckResult.Denied
+            }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FirebaseFirestoreException) {
+            handleFirestoreError(e, OperationType.GET, docRef.path)
+            AdminCheckResult.Error(
+                "Admin verification complete nahi ho saki (${e.code.name}). Baraye meherbani internet connection check karein aur dobara koshish karein."
+            )
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, docRef.path)
-            false
+            AdminCheckResult.Error(
+                "Admin verification failed. Baraye meherbani internet connection check karein aur dobara koshish karein."
+            )
         }
+    }
+
+    suspend fun checkIsAdmin(uid: String, email: String?, isEmailVerified: Boolean): Boolean {
+        return verifyAdminStatus(uid, email, isEmailVerified) is AdminCheckResult.Authorized
     }
 
     fun observePartnerAdmins(): Flow<List<AdminUserDoc>> = flow {

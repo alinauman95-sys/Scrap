@@ -1139,7 +1139,9 @@ fun SettingsBottomSheet(
                         val popupIntent = Intent(context, com.example.ui.QuickIcSearchActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         }
-                        context.startActivity(popupIntent)
+                        runCatching { context.startActivity(popupIntent) }.onFailure {
+                            Toast.makeText(context, "Unable to open Quick IC popup", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f)),

@@ -439,7 +439,10 @@ fun SavedBundlesDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("• ${line.quantity} ${line.unit} — ${line.name}", fontSize = 11.5.sp, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { draftLines.removeAt(idx) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(
+                                onClick = { if (idx in draftLines.indices) draftLines.removeAt(idx) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
                             }
                         }

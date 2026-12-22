@@ -1440,9 +1440,11 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
                             onClick = {
                                 val uid = currentUser?.uid.orEmpty()
                                 if (uid.isNotBlank()) {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Admin UID", uid))
-                                    Toast.makeText(context, "Admin UID copied!", Toast.LENGTH_SHORT).show()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    if (clipboard != null) {
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Admin UID", uid))
+                                        Toast.makeText(context, "Admin UID copied!", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -1625,9 +1627,11 @@ private fun AdminSecuritySection(viewModel: ScrapViewModel) {
                             rates.forEach { item ->
                                 sb.append("${item.name} (${item.urduName}): Rs. ${item.pricePkr.toInt()} / ${item.unit}\n")
                             }
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Scrap Rates Backup", sb.toString()))
-                            Toast.makeText(context, "Rates copied to clipboard!", Toast.LENGTH_SHORT).show()
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Scrap Rates Backup", sb.toString()))
+                                Toast.makeText(context, "Rates copied to clipboard!", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(

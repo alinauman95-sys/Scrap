@@ -63,6 +63,7 @@ import com.example.data.repository.RateLockToken
 import com.example.data.repository.SavedScrapBundle
 import com.example.data.repository.ScrapRepository
 import com.example.data.repository.UserDataRepository
+import com.example.data.repository.UserDataRepository.AdminCheckResult
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -1319,7 +1320,7 @@ class ScrapViewModel : ViewModel() {
     }
 
     fun onAuthStateChanged(context: Context, user: FirebaseUser?) {
-        val appContext = context.applicationContext
+        val appContext = context.applicationContext ?: context
         adminCheckJob?.cancel()
 
         if (user == null) {
@@ -1345,41 +1346,61 @@ class ScrapViewModel : ViewModel() {
         adminCheckJob = viewModelScope.launch(startupExceptionHandler) {
             try {
                 val repo = UserDataRepository(appContext)
-                val isAuthorized = repo.checkIsAdmin(
+                val checkResult = repo.verifyAdminStatus(
                     uid = user.uid,
                     email = user.email,
                     isEmailVerified = user.isEmailVerified
                 )
                 _isVerifyingAdmin.value = false
-                if (isAuthorized) {
-                    _isAdminMode.value = true
-                    _isStealthModeEnabled.value = PreferencesManager.isStealthModeEnabled(appContext)
-                    FirestoreRateSyncManager.setAdminVerified(true)
-                    _adminAuthError.value = null
-                    _showAdminAuthDialog.value = false
-                    evaluateRemoteReleaseUi(appContext)
-                    startAuthenticatedCloudSync(appContext, user)
-                    val action = pendingAdminAction
-                    pendingAdminAction = null
-                    action?.invoke()
-                } else {
-                    _isAdminMode.value = false
-                    _isStealthModeEnabled.value = false
-                    FirestoreRateSyncManager.setAdminVerified(false)
-                    PreferencesManager.clearSensitiveLedgerCache(appContext)
-                    stopCloudSync(clearState = false)
-                    if (_currentTab.value == AppTab.ADMIN_PANEL) {
-                        _currentTab.value = AppTab.RATES
+                when (checkResult) {
+                    is AdminCheckResult.Authorized -> {
+                        _isAdminMode.value = true
+                        _isStealthModeEnabled.value = PreferencesManager.isStealthModeEnabled(appContext)
+                        FirestoreRateSyncManager.setAdminVerified(true)
+                        _adminAuthError.value = null
+                        _showAdminAuthDialog.value = false
+                        evaluateRemoteReleaseUi(appContext)
+                        startAuthenticatedCloudSync(appContext, user)
+                        val action = pendingAdminAction
+                        pendingAdminAction = null
+                        action?.invoke()
                     }
-                    // Record customer installation presence & optional customer profile cleanly without admin privileges
-                    userDataRepository = repo
-                    activeCloudUid = user.uid
-                    recordAppLaunch(appContext)
-                    syncUserProfileMetadata(appContext)
-                    _adminAuthError.value = if (_showAdminAuthDialog.value) {
-                        "Access Denied: Yeh Google account Admin ke liye authorized nahi hai. Baraye meherbani authorized Malik Mobile IC Admin Google account se sign in karein."
-                    } else {
-                        null
+                    is AdminCheckResult.Denied -> {
+                        _isAdminMode.value = false
+                        _isStealthModeEnabled.value = false
+                        FirestoreRateSyncManager.setAdminVerified(false)
+                        PreferencesManager.clearSensitiveLedgerCache(appContext)
+                        stopCloudSync(clearState = false)
+                        if (_currentTab.value == AppTab.ADMIN_PANEL) {
+                            _currentTab.value = AppTab.RATES
+                        }
+                        // Record customer installation presence & optional customer profile cleanly without admin privileges
+                        userDataRepository = repo
+                        activeCloudUid = user.uid
+                        recordAppLaunch(appContext)
+                        syncUserProfileMetadata(appContext)
+                        _adminAuthError.value = if (_showAdminAuthDialog.value) {
+                            "Access Denied: Yeh Google account Admin ke liye authorized nahi hai. Baraye meherbani authorized Malik Mobile IC Admin Google account se sign in karein."
+                        } else {
+                            null
+                        }
+                    }
+                    is AdminCheckResult.Error -> {
+                        _isAdminMode.value = false
+                        _isStealthModeEnabled.value = false
+                        FirestoreRateSyncManager.setAdminVerified(false)
+                        PreferencesManager.clearSensitiveLedgerCache(appContext)
+                        stopCloudSync(clearState = false)
+                        if (_currentTab.value == AppTab.ADMIN_PANEL) {
+                            _currentTab.value = AppTab.RATES
+                        }
+                        userDataRepository = repo
+                        activeCloudUid = user.uid
+                        _adminAuthError.value = if (_showAdminAuthDialog.value) {
+                            checkResult.message
+                        } else {
+                            null
+                        }
                     }
                 }
             } catch (ce: CancellationException) {
@@ -1387,6 +1408,10 @@ class ScrapViewModel : ViewModel() {
             } catch (t: Throwable) {
                 _isVerifyingAdmin.value = false
                 android.util.Log.e("ScrapViewModel", "Admin/customer auth sync failed", t)
+                if (_showAdminAuthDialog.value) {
+                    _adminAuthError.value =
+                        "Admin verification failed: ${t.localizedMessage ?: "Please check your internet connection and try again."}"
+                }
             }
         }
     }

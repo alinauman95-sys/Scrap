@@ -238,7 +238,7 @@ class QuickIcSearchActivity : ComponentActivity() {
                 putExtra(QuickAccessContract.EXTRA_OPEN_SCANNER, true)
             }
         }
-        startActivity(launchIntent)
+        runCatching { startActivity(launchIntent) }
         finish()
     }
 }

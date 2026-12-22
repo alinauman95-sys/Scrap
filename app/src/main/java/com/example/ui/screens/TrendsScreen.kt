@@ -729,7 +729,11 @@ private fun shareReportViaWhatsApp(context: Context, report: String, phone: Stri
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, report)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share Price Trend Report"))
+        runCatching {
+            context.startActivity(Intent.createChooser(shareIntent, "Share Price Trend Report"))
+        }.onFailure {
+            Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+        }
     }
 }
 

@@ -157,10 +157,13 @@ object MorningPosterGenerator {
 
         val outDir = File(context.cacheDir, "morning_posters").apply { mkdirs() }
         val outFile = File(outDir, "morning_mandi_poster_${city.name.lowercase(Locale.US)}.png")
-        FileOutputStream(outFile).use { fos ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
+        try {
+            FileOutputStream(outFile).use { fos ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
         return outFile
     }
 
@@ -173,8 +176,16 @@ object MorningPosterGenerator {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, "🌅 Morning Mandi Rates — $shopName (${city.cityName})")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
-            context.startActivity(Intent.createChooser(intent, "Share Morning Mandi Poster"))
+            val chooser = Intent.createChooser(intent, "Share Morning Mandi Poster").apply {
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
         } catch (_: Exception) {
             Toast.makeText(context, "Unable to share poster image", Toast.LENGTH_SHORT).show()
         }

@@ -541,9 +541,11 @@ fun ThermalReceiptDialog(
                     OutlinedButton(
                         onClick = {
                             val text = generateEscPosText()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Thermal Bill", text))
-                            Toast.makeText(context, "Thermal Receipt text copied!", Toast.LENGTH_SHORT).show()
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Thermal Bill", text))
+                                Toast.makeText(context, "Thermal Receipt text copied!", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
