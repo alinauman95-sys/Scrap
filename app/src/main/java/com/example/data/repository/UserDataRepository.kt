@@ -25,12 +25,14 @@ import com.google.firebase.firestore.ServerTimestamp
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 
 @Keep
 @IgnoreExtraProperties
@@ -536,16 +538,29 @@ class UserDataRepository(private val db: FirebaseFirestore) {
         email: String?,
         isEmailVerified: Boolean
     ): AdminCheckResult {
-        if (isEmailVerified && email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
-            return AdminCheckResult.Authorized
+        if (email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
+            return if (isEmailVerified) {
+                AdminCheckResult.Authorized
+            } else {
+                AdminCheckResult.Error(
+                    "Owner email ($email) verified nahi hai. Baraye meherbani verified Google account se sign in karein."
+                )
+            }
         }
         val docRef = db.collection("admins").document(sanitizeDocId(uid))
         return try {
-            if (docRef.get().await().exists()) {
+            val exists = withTimeout(12_000L) {
+                docRef.get().await().exists()
+            }
+            if (exists) {
                 AdminCheckResult.Authorized
             } else {
                 AdminCheckResult.Denied
             }
+        } catch (e: TimeoutCancellationException) {
+            AdminCheckResult.Error(
+                "Admin verification timeout ho gaya. Internet connection check karein aur dobara koshish karein."
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: FirebaseFirestoreException) {

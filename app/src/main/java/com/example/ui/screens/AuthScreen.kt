@@ -66,8 +66,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.auth.attemptAutoSignIn
 import com.example.data.auth.authStateFlow
+import com.example.data.auth.getAppSigningSha1
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.data.auth.signOutFromGoogle
 import com.example.ui.theme.EmeraldPrimary
@@ -102,18 +102,6 @@ fun AdminAuthDialog(
         val existingUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         if (existingUser != null && !isVerifyingAdmin && adminAuthError == null) {
             viewModel.onAuthStateChanged(context, existingUser)
-        }
-    }
-
-    LaunchedEffect(credentialManager) {
-        if (!isSigningIn && credentialManager != null && runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {},
-                onUnauthenticated = {},
-                scope = coroutineScope
-            )
         }
     }
 
@@ -268,6 +256,32 @@ fun AdminAuthDialog(
                                 lineHeight = 16.sp
                             )
                             val activeUser = currentUser
+                            val appSha1 = remember(context) { getAppSigningSha1(context) }
+                            if (activeUser == null && !appSha1.isNullOrBlank() &&
+                                (combinedError.contains("SHA-1", ignoreCase = true) || combinedError.contains("28444"))
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        if (cm != null) {
+                                            cm.setPrimaryClip(ClipData.newPlainText("App SHA-1", appSha1))
+                                            Toast.makeText(context, "SHA-1 copied!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy SHA-1", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                             if (activeUser != null) {
                                 Text(
                                     text = "Account: ${activeUser.email ?: activeUser.uid}",
