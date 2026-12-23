@@ -91,16 +91,25 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f "app/google-services.json" ]; then
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             TRIMMED=$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed -e 's/^[[:space:]]*//')
+            TMP_GS="$(mktemp)"
             case "$TRIMMED" in
               "{"*)
-                printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+                printf '%s\n' "$GOOGLE_SERVICES_JSON" > "$TMP_GS"
                 ;;
               *)
-                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n\t ' | base64 -d > app/google-services.json
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n\t ' | base64 -d > "$TMP_GS"
                 ;;
             esac
+            if grep -q '"project_info"' "$TMP_GS"; then
+              mv "$TMP_GS" app/google-services.json
+              echo "Applied GOOGLE_SERVICES_JSON secret to app/google-services.json"
+            else
+              rm -f "$TMP_GS"
+              echo "::error::GOOGLE_SERVICES_JSON secret is not a valid google-services.json file."
+              exit 1
+            fi
           fi
           test -s app/google-services.json
 
