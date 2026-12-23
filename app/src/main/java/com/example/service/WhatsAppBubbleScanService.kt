@@ -275,14 +275,25 @@ class WhatsAppBubbleScanService : Service() {
         val pixelStride = planes[0].pixelStride
         val rowStride = planes[0].rowStride
         if (pixelStride <= 0 || image.width <= 0 || image.height <= 0) return null
-        val rowPadding = rowStride - pixelStride * image.width
+        val rowPadding = (rowStride - pixelStride * image.width).coerceAtLeast(0)
         val paddedWidth = image.width + rowPadding / pixelStride
+        if (paddedWidth < image.width) return null
         val paddedBitmap = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
-        paddedBitmap.copyPixelsFromBuffer(buffer)
-        if (paddedWidth == image.width) return paddedBitmap
-        val cropped = Bitmap.createBitmap(paddedBitmap, 0, 0, image.width, image.height)
-        paddedBitmap.recycle()
-        return cropped
+        return try {
+            buffer.rewind()
+            paddedBitmap.copyPixelsFromBuffer(buffer)
+            if (paddedWidth == image.width) {
+                paddedBitmap
+            } else {
+                val cropped = Bitmap.createBitmap(paddedBitmap, 0, 0, image.width, image.height)
+                paddedBitmap.recycle()
+                cropped
+            }
+        } catch (e: Exception) {
+            paddedBitmap.recycle()
+            Log.w(TAG, "Failed to convert captured frame to bitmap: ${e.message}")
+            null
+        }
     }
 
     private fun resolveDisplayBounds(): Triple<Int, Int, Int> {

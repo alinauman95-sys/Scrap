@@ -1466,35 +1466,18 @@ class ScrapViewModel : ViewModel() {
 
         val quickBubbleEnabled = _isQuickBubbleNotifEnabled.value
         val isUrduNow = _isUrdu.value
-        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
-            runCatching { ScrapRepository.initCloudSync(appContext) }
-                .onFailure { android.util.Log.e("ScrapViewModel", "initCloudSync failed", it) }
-            runCatching { FirestoreDailyRatesRepository.init(appContext) }
-                .onFailure { android.util.Log.e("ScrapViewModel", "Daily rates init failed", it) }
-            runCatching { RateAlertNotifier.ensureChannel(appContext) }
-            if (quickBubbleEnabled) {
-                runCatching { QuickBubbleNotifier.showQuickBubble(appContext, isUrduNow) }
-            }
-            try {
-                IcDecoderEngine.initFromAssets(appContext)
-                IcDecoderEngine.warmUpCache()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                android.util.Log.e("ScrapViewModel", "IC decoder warmup failed", t)
-            }
+        val shouldCountColdSession = !hasCountedColdSession
+        if (shouldCountColdSession) {
+            hasCountedColdSession = true
         }
+        val shouldSchedulePeriodicWork = _priceAlertsEnabled.value
+        val goldFallback = ScrapRepository.rates.value
+            .firstOrNull { it.id == "rate_other_gold" }?.pricePkr ?: 400_000.0
 
         _savedQuotes.value = runCatching { PreferencesManager.loadSavedQuotes(appContext) }.getOrDefault(emptyList())
         _autoApplyCustomerLastRate.value = runCatching { PreferencesManager.isAutoApplyCustomerLastRate(appContext) }.getOrDefault(true)
         runCatching { recomputePersonalLoyalty(appContext) }
         _rateAlerts.value = runCatching { PreferencesManager.loadRateAlerts(appContext) }.getOrDefault(emptyList())
-        runCatching { evaluatePriceAlerts(appContext) }
-        _auditLog.value = runCatching { MandiUpgradesStore.loadAuditLog(appContext) }.getOrDefault(emptyList())
-        _lastBatchSnapshot.value = runCatching { MandiUpgradesStore.loadLastBatchSnapshot(appContext) }.getOrNull()
-        _savedBundles.value = runCatching { MandiUpgradesStore.loadSavedBundles(appContext) }.getOrDefault(emptyList())
-        _cashDrawerEntries.value = runCatching { MandiUpgradesStore.loadCashDrawerEntries(appContext) }.getOrDefault(emptyList())
-        _activeRateLocks.value = runCatching { MandiUpgradesStore.loadRateLocks(appContext) }.getOrDefault(emptyList())
 
         val lastSeenVersionCode = PreferencesManager.getLastSeenChangelogVersionCode(appContext)
         _showWhatsNewBanner.value = AppReleaseCatalog.hasUnseenUpdate(
@@ -1510,11 +1493,39 @@ class ScrapViewModel : ViewModel() {
             PreferredDealer.MALIK_RIZWAN
         }
 
-        val goldFallback = ScrapRepository.rates.value
-            .firstOrNull { it.id == "rate_other_gold" }?.pricePkr ?: 400_000.0
-        _macroQuote.value = PreferencesManager.loadMacroMarketQuote(appContext, goldFallback)
-        runCatching { recomputeMarketSignal(appContext) }
+        // Offload heavy disk/JSON, WorkManager IPC, Firestore listener, and asset decoding off main thread
+        // so MainActivity renders its first frame well before SurfaceSyncGroup's 1000ms deadline.
         viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
+            _auditLog.value = runCatching { MandiUpgradesStore.loadAuditLog(appContext) }.getOrDefault(emptyList())
+            _lastBatchSnapshot.value = runCatching { MandiUpgradesStore.loadLastBatchSnapshot(appContext) }.getOrNull()
+            _savedBundles.value = runCatching { MandiUpgradesStore.loadSavedBundles(appContext) }.getOrDefault(emptyList())
+            _cashDrawerEntries.value = runCatching { MandiUpgradesStore.loadCashDrawerEntries(appContext) }.getOrDefault(emptyList())
+            _activeRateLocks.value = runCatching { MandiUpgradesStore.loadRateLocks(appContext) }.getOrDefault(emptyList())
+            _macroQuote.value = PreferencesManager.loadMacroMarketQuote(appContext, goldFallback)
+            runCatching { recomputeMarketSignal(appContext) }
+            runCatching { evaluatePriceAlerts(appContext) }
+
+            runCatching { ScrapRepository.initCloudSync(appContext) }
+                .onFailure { android.util.Log.e("ScrapViewModel", "initCloudSync failed", it) }
+            runCatching { FirestoreDailyRatesRepository.init(appContext) }
+                .onFailure { android.util.Log.e("ScrapViewModel", "Daily rates init failed", it) }
+            runCatching { RateAlertNotifier.ensureChannel(appContext) }
+            if (quickBubbleEnabled) {
+                runCatching { QuickBubbleNotifier.showQuickBubble(appContext, isUrduNow) }
+            }
+            if (shouldCountColdSession) {
+                runCatching { PreferencesManager.incrementSessionCount(appContext) }
+            }
+            runCatching { recordAppLaunch(appContext) }
+            runCatching {
+                com.example.data.repository.CustomerTargetedOffersManager.startListeningForCustomerOffers(
+                    context = appContext,
+                    cityName = initialCity.cityName
+                )
+            }
+            if (shouldSchedulePeriodicWork) {
+                runCatching { RateSyncWorkScheduler.schedulePeriodicRateCheck(appContext) }
+            }
             try {
                 MarketSignalEngine.recordDailySnapshotIfAvailable(appContext, ScrapRepository.rates.value)
             } catch (ce: CancellationException) {
@@ -1522,22 +1533,14 @@ class ScrapViewModel : ViewModel() {
             } catch (t: Throwable) {
                 android.util.Log.w("ScrapViewModel", "Daily snapshot skipped", t)
             }
-        }
-        // Count cold session once per launch & register live customer telemetry + targeted offers listener
-        if (!hasCountedColdSession) {
-            hasCountedColdSession = true
-            runCatching { PreferencesManager.incrementSessionCount(appContext) }
-        }
-        runCatching { recordAppLaunch(appContext) }
-        runCatching {
-            com.example.data.repository.CustomerTargetedOffersManager.startListeningForCustomerOffers(
-                context = appContext,
-                cityName = initialCity.cityName
-            )
-        }
-        // Ensure background WorkManager periodic rate & announcement sync stays scheduled
-        if (_priceAlertsEnabled.value) {
-            runCatching { RateSyncWorkScheduler.schedulePeriodicRateCheck(appContext) }
+            try {
+                IcDecoderEngine.initFromAssets(appContext)
+                IcDecoderEngine.warmUpCache()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.e("ScrapViewModel", "IC decoder warmup failed", t)
+            }
         }
     }
 
@@ -3695,5 +3698,6 @@ class ScrapViewModel : ViewModel() {
         CustomerAnalyticsManager.stopListening()
         CustomerAnalyticsManager.stopHeartbeat()
         com.example.data.repository.CustomerTargetedOffersManager.stopListeningForCustomerOffers()
+        com.example.util.VoiceAnnouncer.shutdown()
     }
 }

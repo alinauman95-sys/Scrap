@@ -38,9 +38,9 @@ class QuickIcTileService : TileService() {
                 popupIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            startActivityAndCollapse(pi)
+            runCatching { startActivityAndCollapse(pi) }
         } else {
-            launchTileLegacy(popupIntent)
+            runCatching { launchTileLegacy(popupIntent) }
         }
     }
 

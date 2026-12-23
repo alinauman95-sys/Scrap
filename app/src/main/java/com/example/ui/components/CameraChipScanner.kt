@@ -476,6 +476,8 @@ private fun CameraViewfinderView(
     }
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val isScannerDisposed = remember { AtomicBoolean(false) }
+    var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     val liveScanInFlight = remember { AtomicBoolean(false) }
     val livePassCounter = remember { AtomicInteger(0) }
 
@@ -509,9 +511,14 @@ private fun CameraViewfinderView(
 
     DisposableEffect(Unit) {
         onDispose {
+            isScannerDisposed.set(true)
             try {
                 camera?.cameraControl?.enableTorch(false)
             } catch (_: Exception) {}
+            try {
+                cameraProviderRef?.unbindAll()
+            } catch (_: Exception) {}
+            cameraProviderRef = null
             replaceRetainedCrop(null)
             cameraExecutor.shutdown()
         }
@@ -557,6 +564,10 @@ private fun CameraViewfinderView(
                 cameraProviderFuture.addListener({
                     try {
                         val cameraProvider = cameraProviderFuture.get()
+                        if (isScannerDisposed.get() || cameraExecutor.isShutdown) {
+                            return@addListener
+                        }
+                        cameraProviderRef = cameraProvider
 
                         val preview = Preview.Builder().build().also {
                             it.surfaceProvider = previewView.surfaceProvider

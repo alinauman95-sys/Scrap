@@ -165,6 +165,40 @@ private fun formatSignInError(context: Context, error: Throwable): String {
     return raw.ifBlank { "Google Sign-In failed. Baraye meherbani dobara koshish karein." }
 }
 
+private fun isUserInitiatedCancel(rawMessage: String): Boolean {
+    val lower = rawMessage.lowercase().trim()
+    if (lower.isEmpty()) return true
+    return "activity is cancelled by the user" in lower ||
+        "activity is canceled by the user" in lower ||
+        "user canceled" in lower ||
+        "user cancelled" in lower ||
+        "cancelled by the user" in lower ||
+        "canceled by the user" in lower ||
+        "dismissed" in lower
+}
+
+private fun handleCredentialCancellation(
+    context: Context,
+    error: GetCredentialCancellationException,
+    onAuthError: (String) -> Unit,
+    onAuthCancelled: () -> Unit
+) {
+    val combinedMsg = listOfNotNull(
+        error.errorMessage?.toString()?.takeIf { it.isNotBlank() },
+        error.message?.takeIf { it.isNotBlank() }
+    ).distinct().joinToString(" | ")
+    Log.w(TAG, "Google Sign-In flow cancelled or dismissed: type=${error.type}, msg=$combinedMsg", error)
+    when {
+        isSha1ConfigError(combinedMsg) -> onAuthError(formatSignInError(context, error))
+        !isUserInitiatedCancel(combinedMsg) -> {
+            val sha1 = getAppSigningSha1(context)
+            val shaSuffix = if (!sha1.isNullOrBlank()) "\nApp SHA-1: $sha1" else ""
+            onAuthError("Google Sign-In stopped: $combinedMsg$shaSuffix")
+        }
+        else -> onAuthCancelled()
+    }
+}
+
 private suspend fun completeGoogleCredentialSignIn(credential: androidx.credentials.Credential): Result<Unit> {
     return if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
@@ -220,13 +254,7 @@ fun onGoogleSignInClicked(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: GetCredentialCancellationException) {
-            val msg = e.message.orEmpty()
-            Log.w(TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
-            if (isSha1ConfigError(msg)) {
-                onAuthError(formatSignInError(context, e))
-            } else {
-                onAuthCancelled()
-            }
+            handleCredentialCancellation(context, e, onAuthError, onAuthCancelled)
         } catch (primaryFallbackError: Exception) {
             val shouldFallback = primaryFallbackError is NoCredentialException ||
                 primaryFallbackError is GetCredentialUnsupportedException ||
@@ -256,12 +284,7 @@ fun onGoogleSignInClicked(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (fe: GetCredentialCancellationException) {
-                val fmsg = fe.message.orEmpty()
-                if (isSha1ConfigError(fmsg)) {
-                    onAuthError(formatSignInError(context, fe))
-                } else {
-                    onAuthCancelled()
-                }
+                handleCredentialCancellation(context, fe, onAuthError, onAuthCancelled)
             } catch (fe: NoCredentialException) {
                 Log.w(TAG, "No Google account/credential available on device (fallback): ${fe.message}", fe)
                 onAuthError("Is phone/emulator mein koi Google account nahi mila. Settings → Accounts mein Google account add karein aur dobara koshish karein.")

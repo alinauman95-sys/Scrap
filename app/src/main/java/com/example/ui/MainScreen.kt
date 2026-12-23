@@ -146,7 +146,7 @@ fun MainScreen(
         viewModel.recordAppLaunch(context)
     }
 
-    // Prompt Android 13+ notification permission once cleanly on launch so customers receive rate alerts
+    // Prompt Android 13+ notification permission once cleanly after the first frame settles
     LaunchedEffect(Unit) {
         val isRobolectric = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
         if (!isRobolectric &&
@@ -154,15 +154,25 @@ fun MainScreen(
             !RateAlertNotifier.hasNotificationPermission(context) &&
             !PreferencesManager.hasAskedNotificationPermission(context)
         ) {
-            PreferencesManager.setHasAskedNotificationPermission(context, true)
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            kotlinx.coroutines.delay(900L)
+            if (!RateAlertNotifier.hasNotificationPermission(context) &&
+                !PreferencesManager.hasAskedNotificationPermission(context)
+            ) {
+                PreferencesManager.setHasAskedNotificationPermission(context, true)
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
-    // Keep live customer heartbeat & OS notification status fresh when app resumes to foreground
+    // Keep live customer heartbeat & OS notification status fresh when app resumes from background
     DisposableEffect(lifecycleOwner) {
+        var isFirstResume = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                if (isFirstResume) {
+                    isFirstResume = false
+                    return@LifecycleEventObserver
+                }
                 viewModel.recordAppLaunch(context)
                 viewModel.recheckRemoteAppUpdate(context, silent = true)
             }

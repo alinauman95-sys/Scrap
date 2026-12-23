@@ -63,7 +63,7 @@ object FirestoreDailyRatesRepository {
     private val _ratesState = MutableStateFlow<FirestoreRatesState>(FirestoreRatesState.Loading)
     val ratesState: StateFlow<FirestoreRatesState> = _ratesState.asStateFlow()
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     @Synchronized
     fun init(context: Context) {
@@ -99,6 +99,7 @@ object FirestoreDailyRatesRepository {
     /**
      * Connects real-time snapshot listener to Firestore collection
      */
+    @Synchronized
     fun startLiveListener(context: Context) {
         val db = firestore ?: return
         val appCtx = context.applicationContext ?: context

@@ -48,9 +48,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +106,10 @@ fun AdminAuthDialog(
         if (existingUser != null && !isVerifyingAdmin && adminAuthError == null) {
             viewModel.onAuthStateChanged(context, existingUser)
         }
+    }
+
+    val appSha1 by produceState<String?>(initialValue = null, context) {
+        value = withContext(Dispatchers.Default) { getAppSigningSha1(context) }
     }
 
     val cardBg = if (isDarkMode) Color(0xFF0F172A) else Color.White
@@ -256,15 +263,15 @@ fun AdminAuthDialog(
                                 lineHeight = 16.sp
                             )
                             val activeUser = currentUser
-                            val appSha1 = remember(context) { getAppSigningSha1(context) }
-                            if (activeUser == null && !appSha1.isNullOrBlank() &&
+                            val sha1ForError = appSha1
+                            if (activeUser == null && !sha1ForError.isNullOrBlank() &&
                                 (combinedError.contains("SHA-1", ignoreCase = true) || combinedError.contains("28444"))
                             ) {
                                 OutlinedButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         if (cm != null) {
-                                            cm.setPrimaryClip(ClipData.newPlainText("App SHA-1", appSha1))
+                                            cm.setPrimaryClip(ClipData.newPlainText("App SHA-1", sha1ForError))
                                             Toast.makeText(context, "SHA-1 copied!", Toast.LENGTH_SHORT).show()
                                         }
                                     },
@@ -435,6 +442,39 @@ fun AdminAuthDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val dialogSha1 = appSha1
+                if (!dialogSha1.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            if (cm != null) {
+                                cm.setPrimaryClip(ClipData.newPlainText("App SHA-1", dialogSha1))
+                                Toast.makeText(context, "SHA-1 copied: $dialogSha1", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, subColor.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("copy_app_sha1_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy App SHA-1",
+                            tint = subColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isUrdu) "لاگ ان مسئلہ؟ ایپ SHA-1 کاپی کریں" else "Login issue? Copy App SHA-1",
+                            fontSize = 11.sp,
+                            color = subColor,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
     }

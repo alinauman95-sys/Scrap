@@ -14,42 +14,71 @@ import java.util.Locale
 object VoiceAnnouncer {
 
     private const val TAG = "VoiceAnnouncer"
+    private val initLock = Any()
+    @Volatile
     private var tts: TextToSpeech? = null
+    @Volatile
     private var isInitialized = false
-    private var pendingText: String? = null
-    private var pendingPreferUrdu: Boolean = false
+    @Volatile
+    private var pendingAction: (() -> Unit)? = null
+
+    private fun runWhenReady(context: Context, action: () -> Unit, onFailure: (() -> Unit)? = null) {
+        val appContext = context.applicationContext ?: context
+        val alreadyReady = synchronized(initLock) {
+            when {
+                isInitialized && tts != null -> true
+                tts != null -> {
+                    pendingAction = action
+                    false
+                }
+                else -> {
+                    pendingAction = action
+                    try {
+                        tts = TextToSpeech(appContext) { status ->
+                            val queued = synchronized(initLock) {
+                                if (status == TextToSpeech.SUCCESS) {
+                                    isInitialized = true
+                                    pendingAction.also { pendingAction = null }
+                                } else {
+                                    isInitialized = false
+                                    pendingAction = null
+                                    null
+                                }
+                            }
+                            if (status == TextToSpeech.SUCCESS) {
+                                queued?.invoke()
+                            } else {
+                                Log.w(TAG, "TextToSpeech init failed with status=$status")
+                                onFailure?.invoke()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        isInitialized = false
+                        tts = null
+                        pendingAction = null
+                        Log.w(TAG, "TextToSpeech creation failed: ${e.message}")
+                        onFailure?.invoke()
+                    }
+                    false
+                }
+            }
+        }
+        if (alreadyReady) {
+            action()
+        }
+    }
 
     fun speak(context: Context, text: String, preferUrdu: Boolean = false) {
         if (text.isBlank()) return
-        val appContext = context.applicationContext
-
-        if (tts == null) {
-            pendingText = text
-            pendingPreferUrdu = preferUrdu
-            tts = TextToSpeech(appContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    isInitialized = true
-                    val queued = pendingText
-                    val ur = pendingPreferUrdu
-                    pendingText = null
-                    if (!queued.isNullOrBlank()) {
-                        speakInternal(queued, ur)
-                    }
-                } else {
-                    Log.w(TAG, "TextToSpeech init failed with status=$status")
-                }
-            }
-        } else if (isInitialized) {
+        runWhenReady(context = context, action = {
             speakInternal(text, preferUrdu)
-        } else {
-            pendingText = text
-            pendingPreferUrdu = preferUrdu
-        }
+        })
     }
 
     private fun speakInternal(text: String, preferUrdu: Boolean) {
         val engine = tts ?: return
         try {
+            engine.setOnUtteranceProgressListener(null)
             val targetLocale = if (preferUrdu) Locale.forLanguageTag("ur-PK") else Locale.US
             val availability = engine.isLanguageAvailable(targetLocale)
             if (availability >= TextToSpeech.LANG_AVAILABLE) {
@@ -118,7 +147,6 @@ object VoiceAnnouncer {
             onDone?.invoke()
             return
         }
-        val appContext = context.applicationContext
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val utteranceId = "malik_earbud_${System.currentTimeMillis()}"
 
@@ -165,28 +193,29 @@ object VoiceAnnouncer {
             }
         }
 
-        if (tts == null) {
-            tts = TextToSpeech(appContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    isInitialized = true
-                    executeSpeak()
-                } else {
-                    Log.w(TAG, "TextToSpeech init failed with status=$status")
-                    mainHandler.post { onDone?.invoke() }
-                }
-            }
-        } else if (isInitialized) {
-            executeSpeak()
-        } else {
-            pendingText = text
-            pendingPreferUrdu = preferUrdu
-            mainHandler.postDelayed({ executeSpeak() }, 250L)
-        }
+        runWhenReady(
+            context = context,
+            action = executeSpeak,
+            onFailure = { mainHandler.post { onDone?.invoke() } }
+        )
     }
 
     fun stop() {
         try {
+            pendingAction = null
             tts?.stop()
+        } catch (_: Exception) {}
+    }
+
+    fun shutdown() {
+        val engine = synchronized(initLock) {
+            pendingAction = null
+            isInitialized = false
+            tts.also { tts = null }
+        }
+        try {
+            engine?.stop()
+            engine?.shutdown()
         } catch (_: Exception) {}
     }
 }
