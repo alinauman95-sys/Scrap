@@ -111,12 +111,16 @@ class ReleaseAndCustomerFeaturesTest {
         }
         composeTestRule.waitForIdle()
 
+        // Expand "More" tools in Simple Customer View to verify all advanced tools remain reachable
+        composeTestRule.onNodeWithTag("rates_more_tools_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
         // Persistent Mandi Bulletin CTA + dismiss button visible
         composeTestRule.onNodeWithTag("broadcast_announcement_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("bulletin_whatsapp_cta").assertIsDisplayed()
 
         // Open Seller Photo + Instant Quote dialog from quick chip
-        composeTestRule.onNodeWithTag("open_seller_photo_quote_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("open_seller_photo_quote_button").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("seller_quote_pick_photo_box").assertIsDisplayed()

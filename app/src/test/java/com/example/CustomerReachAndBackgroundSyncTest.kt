@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -183,7 +184,9 @@ class CustomerReachAndBackgroundSyncTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("open_rate_poster_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rates_more_tools_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_rate_poster_button").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("poster_format_status_chip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("poster_notice_preset_1").assertIsDisplayed().performClick()
@@ -248,7 +251,9 @@ class CustomerReachAndBackgroundSyncTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("open_share_app_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rates_more_tools_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_share_app_button").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("copy_app_invite_link_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("share_app_whatsapp_button").assertIsDisplayed()

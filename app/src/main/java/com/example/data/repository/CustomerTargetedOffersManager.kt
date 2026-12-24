@@ -20,6 +20,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -156,16 +157,20 @@ object CustomerTargetedOffersManager {
     @Volatile
     private var lastNotifiedSentAt: Long = 0L
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _activeCustomerOffer = MutableStateFlow<CustomerTargetedOffer?>(null)
     val activeCustomerOffer: StateFlow<CustomerTargetedOffer?> = _activeCustomerOffer.asStateFlow()
 
     private fun getFirestore(context: Context): FirebaseFirestore {
         firestoreInstance?.let { return it }
-        val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
+        val appCtx = context.applicationContext ?: context
+        val databaseId = appCtx.getString(R.string.firestore_database_id)
         require(databaseId.isNotBlank() && databaseId != "(default)") {
             "firestore_database_id must not be blank or (default)"
+        }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            FirebaseApp.initializeApp(appCtx)
         }
         val app = FirebaseApp.getInstance()
         val instance = FirebaseFirestore.getInstance(app, databaseId)

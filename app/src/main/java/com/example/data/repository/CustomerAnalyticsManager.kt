@@ -22,6 +22,7 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -194,7 +195,7 @@ object CustomerAnalyticsManager {
     @Volatile
     private var lastPresenceSignature: String = ""
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _analyticsData = MutableStateFlow(CustomerAnalyticsData(isLoading = true))
     val analyticsData: StateFlow<CustomerAnalyticsData> = _analyticsData.asStateFlow()
@@ -332,9 +333,13 @@ object CustomerAnalyticsManager {
 
     private fun getFirestore(context: Context): FirebaseFirestore {
         firestoreInstance?.let { return it }
-        val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
+        val appCtx = context.applicationContext ?: context
+        val databaseId = appCtx.getString(R.string.firestore_database_id)
         require(databaseId.isNotBlank() && databaseId != "(default)") {
             "firestore_database_id must not be blank or (default)"
+        }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            FirebaseApp.initializeApp(appCtx)
         }
         val app = FirebaseApp.getInstance()
         val instance = FirebaseFirestore.getInstance(app, databaseId)

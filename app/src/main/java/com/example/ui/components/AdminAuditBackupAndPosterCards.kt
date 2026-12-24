@@ -44,7 +44,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -213,18 +217,25 @@ fun JsonBackupRestoreCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val json = viewModel.buildFullBackupJson()
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(json.toByteArray(Charsets.UTF_8))
-            } ?: error("Cannot open destination file")
-            Toast.makeText(context, "Full JSON backup saved!", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = viewModel.buildFullBackupJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open destination file")
+                }
+            }
+            result.onSuccess {
+                Toast.makeText(context, "Full JSON backup saved!", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -232,25 +243,33 @@ fun JsonBackupRestoreCard(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val maxBytes = 5 * 1024 * 1024
-            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-                val buffer = ByteArray(8192)
-                val out = java.io.ByteArrayOutputStream()
-                var total = 0
-                while (true) {
-                    val read = stream.read(buffer)
-                    if (read <= 0) break
-                    total += read
-                    if (total > maxBytes) error("Backup file exceeds 5 MB limit")
-                    out.write(buffer, 0, read)
+        scope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val maxBytes = 2_500_000
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val buffer = ByteArray(8192)
+                        val out = java.io.ByteArrayOutputStream()
+                        var total = 0
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read <= 0) break
+                            total += read
+                            if (total > maxBytes) error("Backup file exceeds 2.5 MB limit")
+                            out.write(buffer, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    } ?: error("Cannot read backup file")
                 }
-                out.toString(Charsets.UTF_8.name())
-            } ?: error("Cannot read backup file")
-            val resultMsg = viewModel.restoreFullBackupJson(context, raw)
-            Toast.makeText(context, resultMsg, Toast.LENGTH_LONG).show()
-        }.onFailure {
-            Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+            readResult.onSuccess { raw ->
+                val resultMsg = runCatching {
+                    viewModel.restoreFullBackupJson(context, raw)
+                }.getOrElse { "Restore failed: ${it.message}" }
+                Toast.makeText(context, resultMsg, Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 

@@ -21,6 +21,7 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +63,7 @@ object FirestoreRateSyncManager {
     private val _lastSyncTime = MutableStateFlow("")
     val lastSyncTime: StateFlow<String> = _lastSyncTime.asStateFlow()
 
-    private val syncScope = CoroutineScope(Dispatchers.IO)
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val isMigratingCatalog = AtomicBoolean(false)
 
     @Volatile
@@ -293,6 +294,7 @@ object FirestoreRateSyncManager {
             val message = snapshot.getString("updateMessage") ?: ""
             val url = snapshot.getString("updateDownloadUrl") ?: ""
             val force = snapshot.getBoolean("isForceUpdate") ?: false
+            val hideIcRatesForCustomers = snapshot.getBoolean("hideIcSearchRatesForCustomers") ?: true
 
             ScrapRepository.mergeRemoteReleaseConfig(
                 context = context,
@@ -301,7 +303,8 @@ object FirestoreRateSyncManager {
                     latestVersionName = name,
                     updateMessage = message,
                     updateDownloadUrl = url,
-                    isForceUpdate = force
+                    isForceUpdate = force,
+                    hideIcSearchRatesForCustomers = hideIcRatesForCustomers
                 )
             )
         } else {
@@ -659,6 +662,7 @@ object FirestoreRateSyncManager {
             "updateMessage" to safeMessage,
             "updateDownloadUrl" to safeUrl,
             "isForceUpdate" to config.isForceUpdate,
+            "hideIcSearchRatesForCustomers" to config.hideIcSearchRatesForCustomers,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         syncScope.launch {
@@ -681,6 +685,18 @@ object FirestoreRateSyncManager {
                 onComplete?.invoke(false, e.localizedMessage ?: "Failed to publish update notice.")
             }
         }
+    }
+
+    /**
+     * Called by Admin to toggle whether PKR rates are hidden in IC Search across all customer devices.
+     */
+    fun updateCustomerIcRatesHiddenInCloud(
+        hide: Boolean,
+        onComplete: ((Boolean, String?) -> Unit)? = null
+    ) {
+        val current = ScrapRepository.remoteReleaseConfig.value
+        val updated = current.copy(hideIcSearchRatesForCustomers = hide)
+        pushAppReleaseConfigToCloud(updated, onComplete)
     }
 
     /**

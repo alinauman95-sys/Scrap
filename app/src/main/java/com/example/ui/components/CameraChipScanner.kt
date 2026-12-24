@@ -189,6 +189,7 @@ fun CameraChipScannerDialog(
     onDismiss: () -> Unit,
     onChipScanned: (String) -> Unit,
     isUrdu: Boolean = false,
+    showRates: Boolean = true,
     onMultiChipsAddToLot: (List<DecodedIcChip>) -> Unit = {},
     onSendBoardWhatsApp: (String) -> Unit = {},
     onSearchOnline: ((String) -> Unit)? = null
@@ -319,6 +320,7 @@ fun CameraChipScannerDialog(
             if (hasCameraPermission) {
                 CameraViewfinderView(
                     isUrdu = isUrdu,
+                    showRates = showRates,
                     safePadding = safePadding,
                     onDismiss = onDismiss,
                     onChipScanned = onChipScanned,
@@ -350,6 +352,7 @@ fun CameraChipScannerDialog(
 @Composable
 private fun CameraViewfinderView(
     isUrdu: Boolean,
+    showRates: Boolean,
     safePadding: PaddingValues,
     onDismiss: () -> Unit,
     onChipScanned: (String) -> Unit,
@@ -611,43 +614,55 @@ private fun CameraViewfinderView(
                                 liveScanInFlight.compareAndSet(false, true)
                             ) {
                                 lastLiveAnalysisMs = nowMs
+                                var rawBitmap: Bitmap? = null
+                                var uprightBitmap: Bitmap? = null
                                 var croppedRoi: Bitmap? = null
+                                var proxyClosed = false
                                 try {
                                     val rot = imageProxy.imageInfo.rotationDegrees
-                                    val rawBitmap = imageProxy.toBitmap()
+                                    val initialRaw = imageProxy.toBitmap()
+                                    rawBitmap = initialRaw
                                     imageProxy.close()
+                                    proxyClosed = true
 
-                                    val uprightBitmap = if (rot != 0) {
+                                    val upright: Bitmap = if (rot != 0) {
                                         val matrix = Matrix().apply { postRotate(rot.toFloat()) }
                                         Bitmap.createBitmap(
-                                            rawBitmap,
+                                            initialRaw,
                                             0,
                                             0,
-                                            rawBitmap.width,
-                                            rawBitmap.height,
+                                            initialRaw.width,
+                                            initialRaw.height,
                                             matrix,
                                             true
                                         ).also {
-                                            if (it !== rawBitmap) rawBitmap.recycle()
+                                            if (it !== initialRaw) {
+                                                initialRaw.recycle()
+                                            }
+                                            rawBitmap = null
                                         }
                                     } else {
-                                        rawBitmap
+                                        rawBitmap = null
+                                        initialRaw
                                     }
+                                    uprightBitmap = upright
 
-                                    croppedRoi = IcScannerEngine.cropBitmapToRoi(
-                                        uprightBitmap = uprightBitmap,
+                                    val roi = IcScannerEngine.cropBitmapToRoi(
+                                        uprightBitmap = upright,
                                         viewWidth = latestViewSize.width.toFloat(),
                                         viewHeight = latestViewSize.height.toFloat(),
                                         widthFraction = latestWidthFrac,
                                         heightFraction = latestHeightFrac,
                                         centerYFraction = latestCenterYFrac
                                     )
-                                    if (croppedRoi !== uprightBitmap) {
-                                        uprightBitmap.recycle()
+                                    croppedRoi = roi
+                                    if (roi !== upright) {
+                                        upright.recycle()
                                     }
+                                    uprightBitmap = null
 
                                     val passIndex = livePassCounter.getAndIncrement()
-                                    val roiToScan = croppedRoi
+                                    val roiToScan = roi
                                     croppedRoi = null
                                     scope.launch {
                                         try {
@@ -697,14 +712,16 @@ private fun CameraViewfinderView(
                                             liveScanInFlight.set(false)
                                         }
                                     }
-                                } catch (e: Exception) {
-                                    Log.d(TAG, "Live analyzer frame error: ${e.message}")
-                                    try {
-                                        imageProxy.close()
-                                    } catch (_: Exception) {}
-                                    if (croppedRoi != null && !croppedRoi.isRecycled) {
-                                        croppedRoi.recycle()
+                                } catch (t: Throwable) {
+                                    Log.d(TAG, "Live analyzer frame error: ${t.message}")
+                                    if (!proxyClosed) {
+                                        try {
+                                            imageProxy.close()
+                                        } catch (_: Exception) {}
                                     }
+                                    rawBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                    uprightBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                    croppedRoi?.let { if (!it.isRecycled) it.recycle() }
                                     liveScanInFlight.set(false)
                                 }
                             } else {
@@ -1061,7 +1078,11 @@ private fun CameraViewfinderView(
                                             )
                                             if (previewDecoded != null && previewDecoded.manufacturer != "Standard JEDEC / Mobile IC") {
                                                 Text(
-                                                    text = "${previewDecoded.manufacturer} • ${previewDecoded.romCapacity} • Rs.${previewDecoded.scrapValuePkr.toInt()}",
+                                                    text = if (showRates) {
+                                                        "${previewDecoded.manufacturer} • ${previewDecoded.romCapacity} • Rs.${previewDecoded.scrapValuePkr.toInt()}"
+                                                    } else {
+                                                        "${previewDecoded.manufacturer} • ${previewDecoded.romCapacity}"
+                                                    },
                                                     fontSize = 10.5.sp,
                                                     color = Color(0xFFA7F3D0),
                                                     maxLines = 1,
@@ -1590,54 +1611,79 @@ private fun CameraViewfinderView(
                                     cameraExecutor,
                                     object : ImageCapture.OnImageCapturedCallback() {
                                         override fun onCaptureSuccess(imageProxy: ImageProxy) {
+                                            var rawBitmap: Bitmap? = null
+                                            var uprightBitmap: Bitmap? = null
+                                            var cropped: Bitmap? = null
+                                            var proxyClosed = false
                                             try {
                                                 val rot = imageProxy.imageInfo.rotationDegrees
-                                                val rawBitmap = imageProxy.toBitmap()
+                                                val initialRaw = imageProxy.toBitmap()
+                                                rawBitmap = initialRaw
                                                 imageProxy.close()
+                                                proxyClosed = true
 
-                                                val uprightBitmap = if (rot != 0) {
+                                                val upright: Bitmap = if (rot != 0) {
                                                     val matrix = Matrix().apply { postRotate(rot.toFloat()) }
                                                     Bitmap.createBitmap(
-                                                        rawBitmap,
+                                                        initialRaw,
                                                         0,
                                                         0,
-                                                        rawBitmap.width,
-                                                        rawBitmap.height,
+                                                        initialRaw.width,
+                                                        initialRaw.height,
                                                         matrix,
                                                         true
                                                     ).also {
-                                                        if (it !== rawBitmap) rawBitmap.recycle()
+                                                        if (it !== initialRaw) {
+                                                            initialRaw.recycle()
+                                                        }
+                                                        rawBitmap = null
                                                     }
                                                 } else {
-                                                    rawBitmap
+                                                    rawBitmap = null
+                                                    initialRaw
                                                 }
+                                                uprightBitmap = upright
 
-                                                val cropped = IcScannerEngine.cropBitmapToRoi(
-                                                    uprightBitmap = uprightBitmap,
+                                                val roi = IcScannerEngine.cropBitmapToRoi(
+                                                    uprightBitmap = upright,
                                                     viewWidth = latestViewSize.width.toFloat(),
                                                     viewHeight = latestViewSize.height.toFloat(),
                                                     widthFraction = latestWidthFrac,
                                                     heightFraction = latestHeightFrac,
                                                     centerYFraction = latestCenterYFrac
                                                 )
-                                                if (cropped !== uprightBitmap) uprightBitmap.recycle()
+                                                cropped = roi
+                                                if (roi !== upright) upright.recycle()
+                                                uprightBitmap = null
 
-                                            scope.launch {
-                                                runHybridScanPipeline(
-                                                    cropBitmap = cropped,
-                                                    isBoard = latestMultiChipMode,
-                                                    memOnly = latestMemoryOnly,
-                                                    allowAutoAiFallback = latestAiVisionMode
-                                                )
+                                                val cropToScan = roi
+                                                cropped = null
+                                                scope.launch {
+                                                    try {
+                                                        runHybridScanPipeline(
+                                                            cropBitmap = cropToScan,
+                                                            isBoard = latestMultiChipMode,
+                                                            memOnly = latestMemoryOnly,
+                                                            allowAutoAiFallback = latestAiVisionMode
+                                                        )
+                                                    } finally {
+                                                        isAnalyzing = false
+                                                    }
+                                                }
+                                            } catch (t: Throwable) {
+                                                Log.e(TAG, "Error cropping capture: ${t.message}", t)
+                                                if (!proxyClosed) {
+                                                    try {
+                                                        imageProxy.close()
+                                                    } catch (_: Exception) {}
+                                                }
+                                                rawBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                                uprightBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                                cropped?.let { if (!it.isRecycled) it.recycle() }
                                                 isAnalyzing = false
+                                                scanResult = IcScanResult.Error("Failed to process image: ${t.localizedMessage ?: "unexpected error"}")
                                             }
-                                        } catch (e: Exception) {
-                                            Log.e(TAG, "Error cropping capture: ${e.message}", e)
-                                            imageProxy.close()
-                                            isAnalyzing = false
-                                            scanResult = IcScanResult.Error("Failed to process image: ${e.localizedMessage}")
                                         }
-                                    }
 
                                     override fun onError(exception: ImageCaptureException) {
                                         Log.e(TAG, "Image capture failed", exception)
@@ -1860,6 +1906,7 @@ private fun CameraViewfinderView(
                             is IcScanResult.Verified -> {
                                 VerifiedChipResultView(
                                     result = result,
+                                    showRates = showRates,
                                     onConfirm = {
                                         onChipScanned(result.partNumber)
                                         onDismiss()
@@ -1986,6 +2033,7 @@ private fun CameraViewfinderView(
 @Composable
 private fun VerifiedChipResultView(
     result: IcScanResult.Verified,
+    showRates: Boolean = true,
     onConfirm: () -> Unit,
     onRescan: () -> Unit
 ) {
@@ -2088,24 +2136,26 @@ private fun VerifiedChipResultView(
             }
 
             val isDiscreteRam = IcDecoderEngine.isDiscreteRamChip(chip)
-            Surface(
-                color = Color(0xFF1E293B),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text("MARKET SCRAP RATE", fontSize = 9.sp, color = Color(0xFF94A3B8))
-                    Text(
-                        text = if (isDiscreteRam) "Rs. 0" else "Rs. ${chip.scrapValuePkr.toInt()} PKR",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isDiscreteRam) Color(0xFF94A3B8) else Color(0xFF10B981)
-                    )
-                    Text(
-                        text = if (isDiscreteRam) "RAM Only · Storage Rate" else chip.scrapGrade,
-                        fontSize = 10.sp,
-                        color = Color(0xFFF59E0B)
-                    )
+            if (showRates) {
+                Surface(
+                    color = Color(0xFF1E293B),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("MARKET SCRAP RATE", fontSize = 9.sp, color = Color(0xFF94A3B8))
+                        Text(
+                            text = if (isDiscreteRam) "Rs. 0" else "Rs. ${chip.scrapValuePkr.toInt()} PKR",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isDiscreteRam) Color(0xFF94A3B8) else Color(0xFF10B981)
+                        )
+                        Text(
+                            text = if (isDiscreteRam) "RAM Only · Storage Rate" else chip.scrapGrade,
+                            fontSize = 10.sp,
+                            color = Color(0xFFF59E0B)
+                        )
+                    }
                 }
             }
         }

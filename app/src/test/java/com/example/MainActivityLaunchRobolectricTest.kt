@@ -74,6 +74,14 @@ class MainActivityLaunchRobolectricTest {
         composeTestRule.onNodeWithTag("nav_malik_ic").performClick()
         composeTestRule.waitForIdle()
 
+        // Turn off Simple View in Settings to verify Full Mode header shortcuts remain accessible
+        composeTestRule.onNodeWithTag("header_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_switch_simple_mode").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_close_button").performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("header_cloud_rates_button").performClick()
         composeTestRule.waitForIdle()
 

@@ -2507,4 +2507,14 @@ class ExampleUnitTest {
         )
         assertEquals(false, blurry.found)
     }
+
+    @Test
+    fun testAuthorizedAdminEmails_includesOwnerAndAliShan() {
+        assertTrue(ScrapRepository.isAuthorizedAdminEmail("aminashan052@gmail.com"))
+        assertTrue(ScrapRepository.isAuthorizedAdminEmail("malikman3706@gmail.com"))
+        assertTrue(ScrapRepository.isAuthorizedAdminEmail("  Malikman3706@Gmail.com  "))
+        assertEquals(false, ScrapRepository.isAuthorizedAdminEmail("random@gmail.com"))
+        assertEquals(false, ScrapRepository.isAuthorizedAdminEmail(""))
+        assertEquals(false, ScrapRepository.isAuthorizedAdminEmail(null))
+    }
 }

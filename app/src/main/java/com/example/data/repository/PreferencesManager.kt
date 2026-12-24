@@ -648,6 +648,8 @@ object PreferencesManager {
     private const val KEY_SHOW_URDU_SUBTITLES = "show_urdu_subtitles"
     private const val KEY_SHOW_PRICE_SPREAD = "show_price_spread"
     private const val KEY_COMPACT_NUMBERS = "compact_rate_numbers"
+    private const val KEY_HIDE_IC_SEARCH_RATES = "hide_ic_search_rates"
+    private const val KEY_SIMPLE_CUSTOMER_MODE = "simple_customer_mode"
     private const val KEY_PREFERRED_DEALER = "preferred_dealer_contact"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
     private const val KEY_PRICE_ALERTS = "price_alerts_enabled"
@@ -700,6 +702,22 @@ object PreferencesManager {
 
     fun setCompactNumbers(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_COMPACT_NUMBERS, enabled).apply()
+    }
+
+    fun isHideIcSearchRates(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_HIDE_IC_SEARCH_RATES, false)
+    }
+
+    fun setHideIcSearchRates(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_HIDE_IC_SEARCH_RATES, enabled).apply()
+    }
+
+    fun isSimpleCustomerMode(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_SIMPLE_CUSTOMER_MODE, true)
+    }
+
+    fun setSimpleCustomerMode(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SIMPLE_CUSTOMER_MODE, enabled).apply()
     }
 
     fun getPreferredDealer(context: Context): String {
@@ -1135,7 +1153,16 @@ object PreferencesManager {
     private const val KEY_REMOTE_UPDATE_MESSAGE = "remote_update_message"
     private const val KEY_REMOTE_UPDATE_URL = "remote_update_download_url"
     private const val KEY_REMOTE_FORCE_UPDATE = "remote_is_force_update"
+    private const val KEY_REMOTE_HIDE_IC_SEARCH_RATES_FOR_CUSTOMERS = "remote_hide_ic_search_rates_for_customers"
     private const val KEY_DISMISSED_REMOTE_VERSION_CODE = "dismissed_remote_version_code"
+
+    fun isHideIcSearchRatesForCustomers(context: Context): Boolean {
+        return safeGetBoolean(context, KEY_REMOTE_HIDE_IC_SEARCH_RATES_FOR_CUSTOMERS, true)
+    }
+
+    fun setHideIcSearchRatesForCustomers(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_REMOTE_HIDE_IC_SEARCH_RATES_FOR_CUSTOMERS, enabled).apply()
+    }
 
     fun saveRemoteReleaseConfig(
         context: Context,
@@ -1147,15 +1174,19 @@ object PreferencesManager {
             .putString(KEY_REMOTE_UPDATE_MESSAGE, config.updateMessage)
             .putString(KEY_REMOTE_UPDATE_URL, com.example.data.model.AppReleaseCatalog.sanitizeHttpsUpdateUrl(config.updateDownloadUrl))
             .putBoolean(KEY_REMOTE_FORCE_UPDATE, config.isForceUpdate)
+            .putBoolean(KEY_REMOTE_HIDE_IC_SEARCH_RATES_FOR_CUSTOMERS, config.hideIcSearchRatesForCustomers)
             .apply()
     }
 
     fun loadRemoteReleaseConfig(context: Context): com.example.data.model.RemoteAppReleaseConfig {
+        val hideIcForCustomers = isHideIcSearchRatesForCustomers(context)
         val code = safeGetInt(context, KEY_REMOTE_LATEST_VERSION_CODE, com.example.BuildConfig.VERSION_CODE)
             .coerceAtLeast(1)
         if (code <= com.example.BuildConfig.VERSION_CODE) {
             clearRemoteReleaseConfig(context)
-            return com.example.data.model.RemoteAppReleaseConfig()
+            return com.example.data.model.RemoteAppReleaseConfig(
+                hideIcSearchRatesForCustomers = hideIcForCustomers
+            )
         }
         val name = safeGetString(context, KEY_REMOTE_LATEST_VERSION_NAME, com.example.BuildConfig.VERSION_NAME)
             ?.ifBlank { com.example.BuildConfig.VERSION_NAME }
@@ -1170,7 +1201,8 @@ object PreferencesManager {
             latestVersionName = name,
             updateMessage = msg,
             updateDownloadUrl = url,
-            isForceUpdate = force
+            isForceUpdate = force,
+            hideIcSearchRatesForCustomers = hideIcForCustomers
         )
     }
 

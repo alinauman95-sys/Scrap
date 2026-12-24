@@ -101,7 +101,7 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
         setContent {
             val hasOverlay by hasOverlayState
             val projectionManager = remember {
-                getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
             }
 
             val captureLauncher = rememberLauncherForActivityResult(
@@ -138,14 +138,23 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
             ) {
                 hasOverlayState.value = WhatsAppOverlayHelper.canDrawOverlaysCompat(this)
                 if (hasOverlayState.value) {
-                    runCatching {
-                        captureLauncher.launch(projectionManager.createScreenCaptureIntent())
-                    }.onFailure {
+                    val manager = projectionManager
+                    if (manager == null) {
                         Toast.makeText(
                             this,
-                            if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                            if (isUrdu) "اسکرین کیپچر سروس دستیاب نہیں ہے" else "Screen capture service is unavailable on this device",
                             Toast.LENGTH_SHORT
                         ).show()
+                    } else {
+                        runCatching {
+                            captureLauncher.launch(manager.createScreenCaptureIntent())
+                        }.onFailure {
+                            Toast.makeText(
+                                this,
+                                if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
             }
@@ -229,14 +238,23 @@ class WhatsAppScanPermissionActivity : ComponentActivity() {
                                                 ).show()
                                             }
                                         } else {
-                                            runCatching {
-                                                captureLauncher.launch(projectionManager.createScreenCaptureIntent())
-                                            }.onFailure {
+                                            val manager = projectionManager
+                                            if (manager == null) {
                                                 Toast.makeText(
                                                     this@WhatsAppScanPermissionActivity,
-                                                    if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                                                    if (isUrdu) "اسکرین کیپچر سروس دستیاب نہیں ہے" else "Screen capture service is unavailable on this device",
                                                     Toast.LENGTH_SHORT
                                                 ).show()
+                                            } else {
+                                                runCatching {
+                                                    captureLauncher.launch(manager.createScreenCaptureIntent())
+                                                }.onFailure {
+                                                    Toast.makeText(
+                                                        this@WhatsAppScanPermissionActivity,
+                                                        if (isUrdu) "اسکرین کیپچر اجازت اسکرین نہیں کھل سکی" else "Could not open screen capture prompt",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
                                             }
                                         }
                                     },

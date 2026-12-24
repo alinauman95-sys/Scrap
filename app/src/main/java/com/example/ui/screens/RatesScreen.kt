@@ -174,6 +174,8 @@ fun RatesScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val onlyFavorites by viewModel.onlyFavorites.collectAsStateWithLifecycle()
     val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val simpleCustomerMode by viewModel.simpleCustomerMode.collectAsStateWithLifecycle()
+    val isSimpleView = !isAdminMode && simpleCustomerMode
     val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
     val showUrduSubtitles by viewModel.showUrduSubtitles.collectAsStateWithLifecycle()
     val showPriceSpread by viewModel.showPriceSpread.collectAsStateWithLifecycle()
@@ -215,6 +217,8 @@ fun RatesScreen(
     var itemForAlert by remember { mutableStateOf<ScrapRateItem?>(null) }
     var activeRateLockToken by remember { mutableStateOf<RateLockToken?>(null) }
     var showSavedBundlesDialog by remember { mutableStateOf(false) }
+    var showMoreTools by remember { mutableStateOf(false) }
+    val showExpandedCustomerTools = !isSimpleView || showMoreTools
 
     // Persistent Live Mandi Bulletin Strip (stays visible until user dismisses)
     var isBroadcastVisible by remember(announcementText, isAnnouncementEnabled) {
@@ -400,9 +404,9 @@ fun RatesScreen(
                         }
                     }
 
-                    // In-App Update & Automated Changelog Banner (Feature #7)
+                    // In-App Update & Automated Changelog Banner (Feature #7) — shown in Full/Admin or when More Tools expanded
                     AnimatedVisibility(
-                        visible = showWhatsNewBanner,
+                        visible = showWhatsNewBanner && showExpandedCustomerTools,
                         enter = FastMotion.fastFadeScaleIn(),
                         exit = FastMotion.fastFadeScaleOut()
                     ) {
@@ -564,9 +568,9 @@ fun RatesScreen(
                         }
                     }
 
-                    // Persistent Live Mandi Bulletin & Urgent Buying Strip
+                    // Persistent Live Mandi Bulletin & Urgent Buying Strip — shown in Full/Admin or when More Tools expanded
                     AnimatedVisibility(
-                        visible = isBroadcastVisible && announcementText.isNotBlank(),
+                        visible = isBroadcastVisible && announcementText.isNotBlank() && showExpandedCustomerTools,
                         enter = FastMotion.fastFadeScaleIn(),
                         exit = FastMotion.fastFadeScaleOut()
                     ) {
@@ -701,9 +705,10 @@ fun RatesScreen(
                 }
             }
 
-            // Compact Live Mandi Pulse Strip
-            item(key = "mandi_pulse_strip", span = { GridItemSpan(maxLineSpan) }) {
-                val (upCount, downCount, hotCount) = pulseStats
+            // Compact Live Mandi Pulse Strip (tucked in Simple Customer View until More Tools is tapped)
+            if (showExpandedCustomerTools) {
+                item(key = "mandi_pulse_strip", span = { GridItemSpan(maxLineSpan) }) {
+                    val (upCount, downCount, hotCount) = pulseStats
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -844,6 +849,7 @@ fun RatesScreen(
                         }
                     }
                 }
+            }
             }
 
             // Search Bar + Favorites + Admin Quick Button + Sort
@@ -1091,7 +1097,8 @@ fun RatesScreen(
                         }
                     }
 
-                    // Live Firestore Cloud Rates Chip
+                    // Live Firestore Cloud Rates Chip & Extra Tools (collapsed behind "More" in Simple Customer View)
+                    if (showExpandedCustomerTools) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF0F172A),
@@ -1246,6 +1253,7 @@ fun RatesScreen(
                             )
                         }
                     }
+                    }
 
                     // Admin-Only Feature 6: Saved Scrap Bundles (Quick Re-Quote) Chip
                     if (isAdminMode) {
@@ -1324,6 +1332,49 @@ fun RatesScreen(
                             }
                         }
                     }
+
+                    // Simple Customer View: single clean toggle to expand/collapse extra tools (Poster, Share, Alerts, Sell Photo, Cloud)
+                    if (isSimpleView) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (showMoreTools) EmeraldPrimary.copy(alpha = 0.2f) else GlassCardBg,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (showMoreTools) EmeraldPrimary else GlassCardBorder
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { showMoreTools = !showMoreTools }
+                                .testTag("rates_more_tools_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (showMoreTools) Icons.Default.Close else Icons.Default.Tune,
+                                    contentDescription = if (showMoreTools) "Hide extra tools" else "More tools",
+                                    tint = if (showMoreTools) EmeraldPrimary else CyberCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        showMoreTools && isUrdu -> "کم کریں"
+                                        showMoreTools -> "Less"
+                                        isUrdu -> "مزید"
+                                        else -> "More"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = if (showMoreTools) EmeraldPrimary else PureWhite
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1351,10 +1402,11 @@ fun RatesScreen(
                         displayPricePkr = effectivePrice,
                         isStealthActive = isAdminMode && isStealthModeEnabled,
                         isAdminMode = isAdminMode,
+                        isSimpleMode = isSimpleView,
                         isFavorite = favorites.contains(item.id),
                         hasActiveAlert = activeAlertItemIds.contains(item.id),
                         showUrduSubtitles = showUrduSubtitles,
-                        showPriceSpread = showPriceSpread,
+                        showPriceSpread = showPriceSpread && !isSimpleView,
                         compactNumbers = compactNumbers,
                         hapticFeedbackEnabled = hapticFeedbackEnabled,
                         onToggleFavorite = { viewModel.toggleFavorite(item.id) },
@@ -1758,6 +1810,7 @@ fun RateItemCard(
     item: ScrapRateItem,
     isAdminMode: Boolean,
     isFavorite: Boolean,
+    isSimpleMode: Boolean = false,
     displayPricePkr: Double = item.pricePkr,
     isStealthActive: Boolean = false,
     hasActiveAlert: Boolean = false,
@@ -1879,37 +1932,39 @@ fun RateItemCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            triggerHaptic()
-                            onSetAlert()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("set_alert_btn_${item.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (hasActiveAlert) Icons.Default.NotificationsActive else Icons.Default.Notifications,
-                            contentDescription = "Set Target Rate Alert",
-                            tint = alertTint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            triggerHaptic()
-                            onSpeakRate()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("speak_rate_btn_${item.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Announce Rate Aloud",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    if (!isSimpleMode) {
+                        IconButton(
+                            onClick = {
+                                triggerHaptic()
+                                onSetAlert()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("set_alert_btn_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (hasActiveAlert) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                                contentDescription = "Set Target Rate Alert",
+                                tint = alertTint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                triggerHaptic()
+                                onSpeakRate()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("speak_rate_btn_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Announce Rate Aloud",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -1963,86 +2018,90 @@ fun RateItemCard(
                 ) {
                     TrendBadge(changePkr = item.changePkr)
 
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                triggerHaptic()
-                                onViewTrend()
-                            }
-                            .testTag("card_trend_btn_${item.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    if (!isSimpleMode) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    triggerHaptic()
+                                    onViewTrend()
+                                }
+                                .testTag("card_trend_btn_${item.id}")
                         ) {
-                            Text("📈", fontSize = 10.sp)
-                            Text(
-                                text = "30D",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("📈", fontSize = 10.sp)
+                                Text(
+                                    text = "30D",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            if (!isSimpleMode) {
+                Spacer(modifier = Modifier.height(4.dp))
 
-            // Range and Grade details (Clean minimal row)
-            val stealthRatio = if (isStealthActive && item.pricePkr > 0.0) {
-                (displayPricePkr / item.pricePkr).coerceIn(0.4, 1.0)
-            } else {
-                1.0
-            }
-            val displayLowRange = item.lowRangePkr * stealthRatio
-            val displayHighRange = item.highRangePkr * stealthRatio
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (showPriceSpread) Arrangement.SpaceBetween else Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showPriceSpread) {
-                    Text(
-                        text = "Range: Rs. ${formatRateValue(displayLowRange, compactNumbers)} - ${formatRateValue(displayHighRange, compactNumbers)}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // Range and Grade details (Clean minimal row)
+                val stealthRatio = if (isStealthActive && item.pricePkr > 0.0) {
+                    (displayPricePkr / item.pricePkr).coerceIn(0.4, 1.0)
+                } else {
+                    1.0
                 }
+                val displayLowRange = item.lowRangePkr * stealthRatio
+                val displayHighRange = item.highRangePkr * stealthRatio
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (showPriceSpread) Arrangement.SpaceBetween else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
+                    if (showPriceSpread) {
                         Text(
-                            text = "${item.category.iconEmoji} ${item.category.displayName}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = "Range: Rs. ${formatRateValue(displayLowRange, compactNumbers)} - ${formatRateValue(displayHighRange, compactNumbers)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = item.purityOrGrade,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "${item.category.iconEmoji} ${item.category.displayName}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = item.purityOrGrade,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -649,8 +649,12 @@ fun TrendsScreen(
                             onClick = {
                                 val safePhone = com.example.util.InputSanitizer.sanitizeDialPhone(dealerPhone1)
                                 if (safePhone.isNotBlank()) {
-                                    val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safePhone, null))
-                                    context.startActivity(intent)
+                                    try {
+                                        val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safePhone, null))
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "Phone: $safePhone", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             modifier = Modifier

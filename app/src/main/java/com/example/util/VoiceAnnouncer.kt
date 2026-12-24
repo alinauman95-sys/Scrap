@@ -111,19 +111,23 @@ object VoiceAnnouncer {
         speak(context, msg, preferUrdu = isUrdu)
     }
 
-    fun speakDecodedIc(context: Context, chip: DecodedIcChip, isUrdu: Boolean) {
+    fun speakDecodedIc(context: Context, chip: DecodedIcChip, isUrdu: Boolean, includeRate: Boolean = true) {
         val capLabel = com.example.data.repository.IcDecoderEngine.getDisplayCapacityLabel(chip)
-        val isRamOnly = com.example.data.repository.IcDecoderEngine.isDiscreteRamChip(chip) || chip.scrapValuePkr <= 0.0
+        val isRamOnly = com.example.data.repository.IcDecoderEngine.isDiscreteRamChip(chip) || chip.scrapValuePkr <= 0.01
         val capTypeLabel = if (isRamOnly) "ریم" else "اسٹوریج"
         val msg = if (isUrdu) {
             if (isRamOnly) {
                 "آئی سی نمبر ${chip.partNumber}، کمپنی ${chip.manufacturer}، $capTypeLabel $capLabel ہے۔ موبائل بورڈ صرف اسٹوریج کے حساب سے بکتا ہے، ریم کی الگ قیمت نہیں۔"
+            } else if (!includeRate) {
+                "آئی سی نمبر ${chip.partNumber}، کمپنی ${chip.manufacturer}، $capTypeLabel $capLabel ہے۔"
             } else {
                 "آئی سی نمبر ${chip.partNumber}، کمپنی ${chip.manufacturer}، $capTypeLabel $capLabel، اسکریپ ریٹ ${chip.scrapValuePkr.toInt()} روپے ہے۔"
             }
         } else {
             if (isRamOnly) {
                 "Part number ${chip.partNumber}, ${chip.manufacturer}, $capLabel RAM. Mobile boards sell by storage only, no separate price for RAM."
+            } else if (!includeRate) {
+                "Part number ${chip.partNumber}, ${chip.manufacturer}, $capLabel ${chip.chipType}."
             } else {
                 "Part number ${chip.partNumber}, ${chip.manufacturer}, $capLabel ${chip.chipType}, scrap value ${chip.scrapValuePkr.toInt()} rupees."
             }

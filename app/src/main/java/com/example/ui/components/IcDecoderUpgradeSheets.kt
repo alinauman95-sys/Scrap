@@ -259,6 +259,7 @@ fun IcTopCandidatesStrip(
     primaryPartNumber: String,
     isAdminMode: Boolean,
     isUrdu: Boolean,
+    showRates: Boolean = true,
     onSelectCandidate: (IcCandidateMatch) -> Unit,
     onSaveOcrFix: (misread: String, canonical: String) -> Unit,
     modifier: Modifier = Modifier
@@ -313,7 +314,7 @@ fun IcTopCandidatesStrip(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "$cap • Rs. ${cand.chip.scrapValuePkr.toInt()}",
+                                text = if (showRates) "$cap • Rs. ${cand.chip.scrapValuePkr.toInt()}" else cap,
                                 fontSize = 9.5.sp,
                                 color = EmeraldPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -345,6 +346,7 @@ fun IcCompareAndCrossRefDialog(
     crossRefs: List<DecodedIcChip>,
     allChips: List<DecodedIcChip>,
     isUrdu: Boolean,
+    showRates: Boolean = true,
     onDismiss: () -> Unit,
     onSelectChipForLookup: (String) -> Unit
 ) {
@@ -430,13 +432,15 @@ fun IcCompareAndCrossRefDialog(
                         CompareRow("RAM", baseChip.ramCapacity.take(14), selectedChipB.ramCapacity.take(14))
                         CompareRow("Package", baseChip.bgaPackage, selectedChipB.bgaPackage)
                         CompareRow("Family", baseChip.chipType.take(14), selectedChipB.chipType.take(14))
-                        CompareRow(
-                            "Live Rate",
-                            "Rs. ${baseChip.scrapValuePkr.toInt()}",
-                            "Rs. ${selectedChipB.scrapValuePkr.toInt()}",
-                            bold = true,
-                            highlightColor = EmeraldPrimary
-                        )
+                        if (showRates) {
+                            CompareRow(
+                                "Live Rate",
+                                "Rs. ${baseChip.scrapValuePkr.toInt()}",
+                                "Rs. ${selectedChipB.scrapValuePkr.toInt()}",
+                                bold = true,
+                                highlightColor = EmeraldPrimary
+                            )
+                        }
                     }
                 }
 
@@ -535,12 +539,14 @@ fun IcCompareAndCrossRefDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "Rs. ${option.scrapValuePkr.toInt()}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldPrimary
-                            )
+                            if (showRates) {
+                                Text(
+                                    text = "Rs. ${option.scrapValuePkr.toInt()}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldPrimary
+                                )
+                            }
                         }
                     }
                 }

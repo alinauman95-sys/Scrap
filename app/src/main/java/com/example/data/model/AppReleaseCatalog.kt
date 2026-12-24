@@ -17,7 +17,8 @@ data class RemoteAppReleaseConfig(
     val latestVersionName: String = BuildConfig.VERSION_NAME,
     val updateMessage: String = "",
     val updateDownloadUrl: String = "",
-    val isForceUpdate: Boolean = false
+    val isForceUpdate: Boolean = false,
+    val hideIcSearchRatesForCustomers: Boolean = true
 ) {
     fun isUpdateAvailable(currentVersionCode: Int = BuildConfig.VERSION_CODE): Boolean =
         latestVersionCode > currentVersionCode

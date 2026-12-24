@@ -123,6 +123,8 @@ fun SettingsBottomSheet(
     val showUrduSubtitles by viewModel.showUrduSubtitles.collectAsState()
     val showPriceSpread by viewModel.showPriceSpread.collectAsState()
     val compactNumbers by viewModel.compactNumbers.collectAsState()
+    val hideIcSearchRates by viewModel.hideIcSearchRates.collectAsState()
+    val simpleCustomerMode by viewModel.simpleCustomerMode.collectAsState()
     val preferredDealer by viewModel.preferredDealer.collectAsState()
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val priceAlertsEnabled by viewModel.priceAlertsEnabled.collectAsState()
@@ -1009,6 +1011,18 @@ fun SettingsBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // Switch 0: Simple View (Easy AP Scrap Style Layout)
+            if (!isAdminMode) {
+                SettingsSwitchRow(
+                    title = if (isUrdu) "سادہ ویو (آسان موڈ)" else "Simple View (Easy Mode)",
+                    subtitle = if (isUrdu) "صاف اور آسان اسکرین، کم بٹنوں کے ساتھ" else "Clean easy-to-use layout with fewer options",
+                    checked = simpleCustomerMode,
+                    isDarkMode = isDarkMode,
+                    onCheckedChange = { viewModel.setSimpleCustomerMode(it, context) },
+                    tag = "settings_switch_simple_mode"
+                )
+            }
+
             // Switch 1: Dual Urdu/English Subtitles
             SettingsSwitchRow(
                 title = AppStrings.dualNames(isUrdu),
@@ -1038,6 +1052,39 @@ fun SettingsBottomSheet(
                 onCheckedChange = { viewModel.setCompactNumbers(it, context) },
                 tag = "settings_switch_compact_numbers"
             )
+
+            // Switch 3b: Hide Rates in IC Search (local for admin/customer; reflects Admin global lock for customers)
+            val isCustomerRatesLockedByAdmin = !isAdminMode && remoteReleaseConfig.hideIcSearchRatesForCustomers
+            SettingsSwitchRow(
+                title = if (isUrdu) "آئی سی سرچ میں ریٹس چھپائیں" else "Hide Rates in IC Search",
+                subtitle = when {
+                    isCustomerRatesLockedByAdmin && isUrdu -> "ایڈمن کی طرف سے تمام کسٹمرز کیلئے عارضی طور پر بند ہے"
+                    isCustomerRatesLockedByAdmin -> "Currently hidden by Admin for all customers"
+                    isUrdu -> "آئی سی سرچ، کارڈز اور کوئیک پاپ اپ میں ریٹ چھپائیں"
+                    else -> "Hide PKR rates in IC Search, detail cards & quick popup"
+                },
+                checked = if (isCustomerRatesLockedByAdmin) true else hideIcSearchRates,
+                enabled = !isCustomerRatesLockedByAdmin,
+                isDarkMode = isDarkMode,
+                onCheckedChange = { viewModel.setHideIcSearchRates(it, context) },
+                tag = "settings_switch_hide_ic_search_rates"
+            )
+
+            // Switch 3c (Admin only): Live cloud control for ALL customers
+            if (isAdminMode) {
+                SettingsSwitchRow(
+                    title = if (isUrdu) "تمام کسٹمرز کیلئے آئی سی ریٹس چھپائیں (لائیو)" else "Hide IC Rates for All Customers (Live)",
+                    subtitle = if (isUrdu) "آن کرنے پر سبھی کسٹمرز کی ایپ میں آئی سی سرچ ریٹس فوراً چھپ جائیں گے" else "Remotely hides or shows IC Search PKR rates on every customer phone",
+                    checked = remoteReleaseConfig.hideIcSearchRatesForCustomers,
+                    isDarkMode = isDarkMode,
+                    onCheckedChange = { hide ->
+                        viewModel.setHideIcSearchRatesForAllCustomers(context, hide) { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    tag = "settings_switch_admin_hide_customer_ic_rates"
+                )
+            }
 
             // Switch 4: Open App directly on Billing POS / Lot Hisab
             SettingsSwitchRow(
@@ -2454,6 +2501,7 @@ private fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     isDarkMode: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
     tag: String
@@ -2480,6 +2528,7 @@ private fun SettingsSwitchRow(
         }
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,

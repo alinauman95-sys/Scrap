@@ -86,7 +86,7 @@ function createHinglishPdf() {
     doc.fontSize(9).font('Helvetica-Bold').fillColor(emeraldPrimary)
        .text('App Version & Features: ', 50, boxY + 28, { continued: true })
        .font('Helvetica').fillColor(darkSlate)
-       .text('v2.5 - 1,432 ICs Database, Live Mandi Rates, AI Camera Scanner, Lot Calculator & Receipts');
+       .text('v3.1 (Build 9) - 1,776 ICs Database, Live Mandi Rates, AI Camera Scanner, Lot Calculator & Receipts');
 
     doc.y = boxY + 45;
     doc.moveDown(0.8);
@@ -267,14 +267,14 @@ function createHinglishPdf() {
     drawFooter(pageNum++);
 
     // ==========================================
-    // PAGE 4: 1,432 IC DATABASE & CAMERA SCANNER
+    // PAGE 4: 1,776 IC DATABASE & CAMERA SCANNER
     // ==========================================
     doc.addPage();
     drawHeader();
     doc.moveDown(1);
 
     doc.fontSize(14).font('Helvetica-Bold').fillColor(emeraldPrimary)
-       .text('5. 1,432 Mobile IC Database Aur Camera Scanner (IC Checker)');
+       .text('5. 1,776 Mobile IC Database Aur Camera Scanner (IC Checker)');
     doc.moveDown(0.3);
 
     doc.fontSize(9).font('Helvetica').fillColor(darkSlate)
@@ -286,12 +286,12 @@ function createHinglishPdf() {
 
     doc.moveDown(0.4);
     doc.fontSize(10.5).font('Helvetica-Bold').fillColor(accentGold)
-       .text('A. 1,432 ICs Ki Offline Database (mobileicchecker.com):');
+       .text('A. 1,776 ICs Ki Offline Database (mobileicchecker.com + Built-in):');
     doc.moveDown(0.2);
     doc.fontSize(9).font('Helvetica').fillColor(darkSlate)
        .text(
-           'Duniya ki sab se bari memory catalog (mobileicchecker.com) se tamam 1,432 ICs nikaal kar app k andar pack ki gai hain:\n' +
-           '• 15 Mashhoor Brands: Samsung, SK Hynix, Micron, SanDisk, Toshiba/Kioxia, Kingston, Foresee, YMTC, Biwin, CXMT, Longsys, Rayson, SCY, Apple Silicon.\n' +
+           'App me 1,776 distinct ICs pack ki gai hain (1,673 mobile_ic_checker_database.json + 8 ic_shards + built-in entries):\n' +
+           '• 15+ Mashhoor Brands: Samsung, SK Hynix, Micron, SanDisk, Toshiba/Kioxia, Kingston, Foresee, YMTC, Biwin, CXMT, Longsys, Rayson, SCY, Apple Silicon.\n' +
            '• Mukammal GB Capacity: 128MB, 512MB, 1GB se le kar 16GB, 32GB, 64GB, 128GB, 256GB, 512GB, 1TB aur 2TB UFS 4.0 tak bilkul exact capacity.\n' +
            '• BGA Pin Package: BGA-153, BGA-162, BGA-221, BGA-254 (uMCP combo with RAM), BGA-110 (Apple NVMe), BGA-499 (Laptop SSD).\n' +
            '• Scrap Rate: Chip k gold wire aur flash generation k mutabiq Pakistani Rupay (PKR) me verified rate.',
@@ -307,7 +307,7 @@ function createHinglishPdf() {
            'IC Checker ya Rates tab par mojood Camera icon par click karein:\n' +
            '1. Camera Chip Par Rakhein: Camera IC k oper likhe laser number ko automatic detect karta hai.\n' +
            '2. ML Kit OCR Scanner: On-device scan kar k KM..., KL..., H9..., MT... jaise part numbers nikalta hai.\n' +
-           '3. Gemini 3.8 Flash AI Engine: Agar chip gandi ho, flux laga ho ya number aadha mita ho, to server-side AI chip ki shape aur bachay hue hissay ko pehchan kar sahi model nikalta hai.\n' +
+           '3. Gemini 4 Hydrogen / 3.5 Flash-Lite AI Engine: Agar chip gandi ho, flux laga ho ya number aadha mita ho, to server-side AI chip ki shape aur bachay hue hissay ko pehchan kar sahi model nikalta hai.\n' +
            '4. Zero False-Positive Filter: Motherboard par likhe aam alfaaz (maslan "MAIN PCB", "MADE IN CHINA", "REV 1.0") ko scanner reject kar deta hai taakay ghalat result na aaye.\n' +
            '5. Foran Result: Chip detect hote hi screen par chip ki company, exact GB, RAM, aur scrap rate saamne aa jata hai.',
            { lineGap: 2.2 }
@@ -355,8 +355,8 @@ function createHinglishPdf() {
     doc.moveDown(0.2);
     doc.fontSize(9).font('Helvetica').fillColor(darkSlate)
        .text(
-           'Admin panel sirf authorized dealers k liye hai aur 4-digit PIN se mehfooz hai:\n' +
-           '• Default PIN: 1234, ya 4342 (Ali Malik), ya 7774 (Ali Shan).\n' +
+           'Admin panel sirf authorized dealers k liye hai aur verified Google Sign-In (Firebase Authentication & server allowlist) se mehfooz hai:\n' +
+           '• Koi static PIN nahi hai — sirf authorized Admin Google account se login hota hai. Customers ko login ki zaroorat nahi.\n' +
            '• Rate Tabdeel Karein: Kisi b item ka base price, low range, high range aur change (+/-) edit karein.\n' +
            '• Mandi Announcement: Screen par aane wala ailan (Broadcast message) edit karein (maslan "Aaj 5G boards ka special rate hai!").\n' +
            '• Naya Item Add Karein: Naye scrap parts aur unka rate add karein.',

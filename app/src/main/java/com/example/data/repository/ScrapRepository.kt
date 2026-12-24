@@ -260,7 +260,14 @@ object ScrapRepository {
         config: com.example.data.model.RemoteAppReleaseConfig?
     ) {
         if (config == null) {
-            val defaultConfig = com.example.data.model.RemoteAppReleaseConfig()
+            val preservedHide = if (context != null) {
+                PreferencesManager.isHideIcSearchRatesForCustomers(context)
+            } else {
+                remoteReleaseConfig.value.hideIcSearchRatesForCustomers
+            }
+            val defaultConfig = com.example.data.model.RemoteAppReleaseConfig(
+                hideIcSearchRatesForCustomers = preservedHide
+            )
             remoteReleaseConfig.value = defaultConfig
             if (context != null) {
                 PreferencesManager.clearRemoteReleaseConfig(context)
@@ -618,7 +625,6 @@ object ScrapRepository {
     }
 
     fun isAuthorizedAdminEmail(email: String?): Boolean {
-        val clean = email?.trim().orEmpty()
-        return clean.isNotEmpty() && clean.equals(UserDataRepository.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        return UserDataRepository.isBootstrappedAdminEmail(email)
     }
 }

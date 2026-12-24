@@ -15,6 +15,7 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,7 +44,7 @@ object FirestoreIcRepository {
     private const val COLLECTION_IC_SPECS = "ic_specifications"
 
     private var firestore: FirebaseFirestore? = null
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _searchResult = MutableStateFlow<IcFirestoreSearchResult>(IcFirestoreSearchResult.Idle)
     val searchResult: StateFlow<IcFirestoreSearchResult> = _searchResult.asStateFlow()

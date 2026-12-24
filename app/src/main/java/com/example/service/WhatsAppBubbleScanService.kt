@@ -141,7 +141,12 @@ class WhatsAppBubbleScanService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        if (wm == null) {
+            stopSelf()
+            return
+        }
+        windowManager = wm
         runCatching { ScrapRepository.initLocal(applicationContext) }
         runCatching {
             IcDecoderEngine.initFromAssets(applicationContext)
@@ -151,6 +156,10 @@ class WhatsAppBubbleScanService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!::windowManager.isInitialized) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val action = intent?.action
         if (action == ACTION_STOP) {
             cleanupAndStop()

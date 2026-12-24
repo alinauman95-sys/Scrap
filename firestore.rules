@@ -20,9 +20,18 @@ service cloud.firestore {
              request.auth.token.email == 'aminashan052@gmail.com';
     }
 
+    function isAuthorizedPartnerAdminEmail() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'malikman3706@gmail.com';
+    }
+
     function isAdmin() {
       return isSignedIn() && (
         isBootstrappedAdmin() ||
+        isAuthorizedPartnerAdminEmail() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -260,6 +269,7 @@ service cloud.firestore {
              (!('updateMessage' in data) || data.updateMessage == null || (data.updateMessage is string && data.updateMessage.size() <= 600)) &&
              (!('updateDownloadUrl' in data) || data.updateDownloadUrl == null || (data.updateDownloadUrl is string && data.updateDownloadUrl.size() <= 500 && (data.updateDownloadUrl.size() == 0 || data.updateDownloadUrl.matches('^https://[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?([/?#][^\\s]*)?$')))) &&
              data.isForceUpdate is bool &&
+             (!('hideIcSearchRatesForCustomers' in data) || data.hideIcSearchRatesForCustomers is bool) &&
              isValidTimestampField(data.updatedAt);
     }
 
@@ -702,7 +712,8 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'latestVersionCode', 'latestVersionName', 'updateMessage',
-                         'updateDownloadUrl', 'isForceUpdate', 'updatedAt'
+                         'updateDownloadUrl', 'isForceUpdate', 'hideIcSearchRatesForCustomers',
+                         'updatedAt'
                        ]) &&
                        isValidAppReleaseConfig(incoming());
 
@@ -711,7 +722,8 @@ service cloud.firestore {
                        isValidAppReleaseConfig(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'latestVersionCode', 'latestVersionName', 'updateMessage',
-                         'updateDownloadUrl', 'isForceUpdate', 'updatedAt'
+                         'updateDownloadUrl', 'isForceUpdate', 'hideIcSearchRatesForCustomers',
+                         'updatedAt'
                        ]);
 
       allow delete: if isAdmin() && isValidId(configId);

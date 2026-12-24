@@ -137,7 +137,7 @@ fun GuideScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "تمام فیچرز، 1,432 آئی سی ڈیٹا بیس اور مکمل استعمال کی پی ڈی ایف گائیڈ کھولیں یا شیئر کریں",
+                        text = "تمام فیچرز، 1,776 آئی سی ڈیٹا بیس اور مکمل استعمال کی پی ڈی ایف گائیڈ کھولیں یا شیئر کریں",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         fontSize = 11.sp

@@ -77,12 +77,14 @@ class BackgroundRateCheckWorker(
                     val msg = doc.getString("updateMessage") ?: ""
                     val url = doc.getString("updateDownloadUrl") ?: ""
                     val force = doc.getBoolean("isForceUpdate") ?: false
+                    val hideIcForCustomers = doc.getBoolean("hideIcSearchRatesForCustomers") ?: true
                     val config = RemoteAppReleaseConfig(
                         latestVersionCode = code,
                         latestVersionName = name,
                         updateMessage = msg,
                         updateDownloadUrl = url,
-                        isForceUpdate = force
+                        isForceUpdate = force,
+                        hideIcSearchRatesForCustomers = hideIcForCustomers
                     )
                     ScrapRepository.mergeRemoteReleaseConfig(ctx, config)
                     notifyAppUpdateIfNew(ctx, config)

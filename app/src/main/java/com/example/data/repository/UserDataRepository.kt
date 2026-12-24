@@ -538,12 +538,12 @@ class UserDataRepository(private val db: FirebaseFirestore) {
         email: String?,
         isEmailVerified: Boolean
     ): AdminCheckResult {
-        if (email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)) {
+        if (isBootstrappedAdminEmail(email)) {
             return if (isEmailVerified) {
                 AdminCheckResult.Authorized
             } else {
                 AdminCheckResult.Error(
-                    "Owner email ($email) verified nahi hai. Baraye meherbani verified Google account se sign in karein."
+                    "Admin email ($email) verified nahi hai. Baraye meherbani verified Google account se sign in karein."
                 )
             }
         }
@@ -848,5 +848,15 @@ class UserDataRepository(private val db: FirebaseFirestore) {
 
     companion object {
         const val BOOTSTRAPPED_ADMIN_EMAIL = "aminashan052@gmail.com"
+        const val ALI_SHAN_ADMIN_EMAIL = "malikman3706@gmail.com"
+        val AUTHORIZED_ADMIN_EMAILS: Set<String> = setOf(
+            BOOTSTRAPPED_ADMIN_EMAIL,
+            ALI_SHAN_ADMIN_EMAIL
+        )
+
+        fun isBootstrappedAdminEmail(email: String?): Boolean {
+            val clean = email?.trim()?.lowercase().orEmpty()
+            return clean.isNotEmpty() && clean in AUTHORIZED_ADMIN_EMAILS
+        }
     }
 }

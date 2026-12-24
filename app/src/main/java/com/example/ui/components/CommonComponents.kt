@@ -96,6 +96,8 @@ fun AppHeader(
     val isUrdu by viewModel.isUrdu.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val simpleCustomerMode by viewModel.simpleCustomerMode.collectAsStateWithLifecycle()
+    val isSimpleView = !isAdminMode && simpleCustomerMode
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
 
     val surfaceColor by animateColorAsState(
@@ -251,39 +253,41 @@ fun AppHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // 0. 1-Tap Instant Billing POS Toggle
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = posQuickBg,
-                    border = BorderStroke(1.dp, posQuickBorder),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { viewModel.toggleQuickBillingScreen() }
-                        .testTag("header_pos_quick_toggle")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                // 0. 1-Tap Instant Billing POS Toggle (hidden in Simple Customer View; bottom nav already has Calc)
+                if (!isSimpleView) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = posQuickBg,
+                        border = BorderStroke(1.dp, posQuickBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { viewModel.toggleQuickBillingScreen() }
+                            .testTag("header_pos_quick_toggle")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ReceiptLong,
-                            contentDescription = if (isAdminMode) "Quick Billing POS" else "Quick Lot Calculator",
-                            tint = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (isAdminMode) {
-                                if (isUrdu) "بلنگ" else "POS"
-                            } else {
-                                if (isUrdu) "حساب" else "Hisab"
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Black,
-                            color = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ReceiptLong,
+                                contentDescription = if (isAdminMode) "Quick Billing POS" else "Quick Lot Calculator",
+                                tint = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isAdminMode) {
+                                    if (isUrdu) "بلنگ" else "POS"
+                                } else {
+                                    if (isUrdu) "حساب" else "Hisab"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (currentTab == AppTab.CALCULATOR) Color.White else EmeraldPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 
@@ -335,25 +339,27 @@ fun AppHeader(
                     )
                 }
 
-                // 3. Live Firestore Cloud Rates Shortcut
-                IconButton(
-                    onClick = {
-                        if (currentTab == AppTab.FIRESTORE_RATES) {
-                            viewModel.setTab(AppTab.RATES)
-                        } else {
-                            viewModel.setTab(AppTab.FIRESTORE_RATES)
-                        }
-                    },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("header_cloud_rates_button")
-                ) {
-                    Icon(
-                        imageVector = if (currentTab == AppTab.FIRESTORE_RATES) Icons.Default.CloudDone else Icons.Default.Cloud,
-                        contentDescription = "Firestore Cloud Scrap Rates",
-                        tint = cloudTint,
-                        modifier = Modifier.size(19.dp)
-                    )
+                // 3. Live Firestore Cloud Rates Shortcut (hidden in Simple Customer View)
+                if (!isSimpleView) {
+                    IconButton(
+                        onClick = {
+                            if (currentTab == AppTab.FIRESTORE_RATES) {
+                                viewModel.setTab(AppTab.RATES)
+                            } else {
+                                viewModel.setTab(AppTab.FIRESTORE_RATES)
+                            }
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .testTag("header_cloud_rates_button")
+                    ) {
+                        Icon(
+                            imageVector = if (currentTab == AppTab.FIRESTORE_RATES) Icons.Default.CloudDone else Icons.Default.Cloud,
+                            contentDescription = "Firestore Cloud Scrap Rates",
+                            tint = cloudTint,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
 
                 // 4. Settings & Customization Button (Opens Settings Modal)

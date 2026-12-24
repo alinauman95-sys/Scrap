@@ -51,7 +51,9 @@ class LaptopModelLookupTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. Switch to the Laptop DB sub-tab inside IC Checker
+        // 1. Expand Filters & More in Simple Customer View, then switch to the Laptop DB sub-tab
+        composeTestRule.onNodeWithTag("ic_simple_filters_toggle").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("ic_subtab_laptop_lookup").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("laptop_model_lookup_panel").assertIsDisplayed()

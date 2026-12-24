@@ -527,7 +527,8 @@ class ScrapViewModel : ViewModel() {
             latestVersionName = cleanName,
             updateMessage = message.trim().take(600),
             updateDownloadUrl = safeUrl,
-            isForceUpdate = isForceUpdate
+            isForceUpdate = isForceUpdate,
+            hideIcSearchRatesForCustomers = ScrapRepository.remoteReleaseConfig.value.hideIcSearchRatesForCustomers
         )
         FirestoreRateSyncManager.pushAppReleaseConfigToCloud(config) { success, err ->
             viewModelScope.launch {
@@ -611,6 +612,54 @@ class ScrapViewModel : ViewModel() {
     fun setCompactNumbers(compact: Boolean, context: Context) {
         _compactNumbers.value = compact
         PreferencesManager.setCompactNumbers(context, compact)
+    }
+
+    private val _hideIcSearchRates = MutableStateFlow(false)
+    val hideIcSearchRates: StateFlow<Boolean> = _hideIcSearchRates.asStateFlow()
+
+    fun setHideIcSearchRates(hide: Boolean, context: Context) {
+        _hideIcSearchRates.value = hide
+        PreferencesManager.setHideIcSearchRates(context, hide)
+    }
+
+    private val _simpleCustomerMode = MutableStateFlow(true)
+    val simpleCustomerMode: StateFlow<Boolean> = _simpleCustomerMode.asStateFlow()
+
+    fun setSimpleCustomerMode(enabled: Boolean, context: Context) {
+        _simpleCustomerMode.value = enabled
+        PreferencesManager.setSimpleCustomerMode(context, enabled)
+    }
+
+    fun setHideIcSearchRatesForAllCustomers(
+        context: Context,
+        hide: Boolean,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        if (!_isAdminMode.value) {
+            onComplete(false, "Verified Admin login required.")
+            return
+        }
+        val appCtx = context.applicationContext ?: context
+        FirestoreRateSyncManager.updateCustomerIcRatesHiddenInCloud(hide) { success, err ->
+            viewModelScope.launch {
+                if (success) {
+                    val updated = ScrapRepository.remoteReleaseConfig.value.copy(
+                        hideIcSearchRatesForCustomers = hide
+                    )
+                    ScrapRepository.mergeRemoteReleaseConfig(appCtx, updated)
+                    val msg = if (hide) {
+                        if (_isUrdu.value) "تمام کسٹمرز کیلئے آئی سی سرچ ریٹس چھپا دیے گئے"
+                        else "IC Search rates hidden for all customers."
+                    } else {
+                        if (_isUrdu.value) "تمام کسٹمرز کیلئے آئی سی سرچ ریٹس دکھا دیے گئے"
+                        else "IC Search rates are now visible for all customers."
+                    }
+                    onComplete(true, msg)
+                } else {
+                    onComplete(false, err ?: "Failed to sync customer IC rate setting to cloud.")
+                }
+            }
+        }
     }
 
     private val _preferredDealer = MutableStateFlow(PreferredDealer.MALIK_RIZWAN)
@@ -1442,6 +1491,8 @@ class ScrapViewModel : ViewModel() {
         _showUrduSubtitles.value = PreferencesManager.isShowUrduSubtitles(appContext)
         _showPriceSpread.value = PreferencesManager.isShowPriceSpread(appContext)
         _compactNumbers.value = PreferencesManager.isCompactNumbers(appContext)
+        _hideIcSearchRates.value = PreferencesManager.isHideIcSearchRates(appContext)
+        _simpleCustomerMode.value = PreferencesManager.isSimpleCustomerMode(appContext)
         _hapticFeedbackEnabled.value = PreferencesManager.isHapticFeedbackEnabled(appContext)
         _priceAlertsEnabled.value = PreferencesManager.isPriceAlertsEnabled(appContext)
         _textScaleFactor.value = PreferencesManager.getTextScaleFactor(appContext)
@@ -1585,11 +1636,7 @@ class ScrapViewModel : ViewModel() {
                 .catch { /* logged inside repository */ }
                 .collect { cloudList ->
                     val mapped = cloudList.map { it.toCustomer() }
-                    _customers.value = mapped
-                    PreferencesManager.saveCustomers(appContext, mapped)
-                    if (_isAdminMode.value && _selectedCustomer.value == null && mapped.isNotEmpty()) {
-                        _selectedCustomer.value = mapped.firstOrNull()
-                    }
+                    applySyncedCustomers(appContext, mapped)
                 }
         }
 
@@ -2521,8 +2568,7 @@ class ScrapViewModel : ViewModel() {
             ScrapRepository.updateCityMultiplier(context, city, mult)
         }
         if (parsed.customers.isNotEmpty()) {
-            _customers.value = parsed.customers
-            PreferencesManager.saveCustomers(context, parsed.customers)
+            applySyncedCustomers(context, parsed.customers)
         }
         if (parsed.invoices.isNotEmpty()) {
             _posInvoices.value = parsed.invoices
@@ -2806,12 +2852,22 @@ class ScrapViewModel : ViewModel() {
         PreferencesManager.saveCustomerLastRates(context.applicationContext, trimmed)
     }
 
+    internal fun applySyncedCustomers(context: Context, syncedList: List<Customer>) {
+        _customers.value = syncedList
+        PreferencesManager.saveCustomers(context, syncedList)
+        val selectedId = _selectedCustomer.value?.id
+        if (selectedId != null) {
+            _selectedCustomer.value = syncedList.firstOrNull { it.id == selectedId }
+        }
+    }
+
     fun loadCustomers(context: Context) {
         if (_isAdminMode.value) {
             val loaded = PreferencesManager.loadCustomers(context)
             _customers.value = loaded
-            if (_selectedCustomer.value == null && loaded.isNotEmpty()) {
-                _selectedCustomer.value = loaded.firstOrNull()
+            val selectedId = _selectedCustomer.value?.id
+            if (selectedId != null) {
+                _selectedCustomer.value = loaded.firstOrNull { it.id == selectedId }
             }
             _posInvoices.value = PreferencesManager.loadInvoices(context)
             _customerLastRates.value = PreferencesManager.loadCustomerLastRates(context)
@@ -2841,7 +2897,9 @@ class ScrapViewModel : ViewModel() {
             current.add(0, customer)
         }
         _customers.value = current
-        _selectedCustomer.value = customer
+        if (_selectedCustomer.value?.id == customer.id) {
+            _selectedCustomer.value = customer
+        }
         PreferencesManager.saveCustomers(context, current)
 
         val repo = userDataRepository
@@ -2858,7 +2916,7 @@ class ScrapViewModel : ViewModel() {
         current.removeAll { it.id == id }
         _customers.value = current
         if (_selectedCustomer.value?.id == id) {
-            _selectedCustomer.value = current.firstOrNull()
+            _selectedCustomer.value = null
         }
         PreferencesManager.saveCustomers(context, current)
 

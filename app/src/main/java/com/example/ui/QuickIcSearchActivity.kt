@@ -115,6 +115,24 @@ class QuickIcSearchActivity : ComponentActivity() {
 
     private var initialQueryState = mutableStateOf("")
     private var sharedImageUrisState = mutableStateOf<List<Uri>>(emptyList())
+    private var hideIcSearchRatesState = mutableStateOf(false)
+
+    private fun resolveHideIcRates(): Boolean {
+        val localHide = PreferencesManager.isHideIcSearchRates(applicationContext)
+        val isAdminActive = runCatching {
+            ScrapRepository.isAuthorizedAdminEmail(Firebase.auth.currentUser?.email)
+        }.getOrDefault(false)
+        return if (isAdminActive) {
+            localHide
+        } else {
+            localHide || PreferencesManager.isHideIcSearchRatesForCustomers(applicationContext)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideIcSearchRatesState.value = resolveHideIcRates()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,6 +146,7 @@ class QuickIcSearchActivity : ComponentActivity() {
 
         sharedImageUrisState.value = extractSharedImageUris(intent)
         initialQueryState.value = extractInitialQuery(intent)
+        hideIcSearchRatesState.value = resolveHideIcRates()
 
         val isDarkMode = PreferencesManager.isDarkMode(applicationContext)
         val isUrdu = PreferencesManager.getAppLanguage(applicationContext) == "ur"
@@ -138,6 +157,7 @@ class QuickIcSearchActivity : ComponentActivity() {
                     initialQuery = initialQueryState.value,
                     sharedImageUris = sharedImageUrisState.value,
                     isUrdu = isUrdu,
+                    hideRates = hideIcSearchRatesState.value,
                     onOpenFullApp = { code, openScanner ->
                         openMainApp(code = code, openScanner = openScanner)
                     },
@@ -254,6 +274,7 @@ private fun QuickIcPopupContent(
     initialQuery: String,
     sharedImageUris: List<Uri> = emptyList(),
     isUrdu: Boolean,
+    hideRates: Boolean = false,
     onOpenFullApp: (code: String, openScanner: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -628,7 +649,11 @@ private fun QuickIcPopupContent(
                     val summaryCopy = batchScanItems.joinToString("\n") { item ->
                         val tag = "Photo #${item.index}: "
                         if (item.display.found) {
-                            "$tag${item.display.capacityHeadline} | ${item.display.chipCodeLine} | ${item.display.priceLine}"
+                            if (hideRates) {
+                                "$tag${item.display.capacityHeadline} | ${item.display.chipCodeLine}"
+                            } else {
+                                "$tag${item.display.capacityHeadline} | ${item.display.chipCodeLine} | ${item.display.priceLine}"
+                            }
                         } else {
                             "${tag}No IC found"
                         }
@@ -667,7 +692,7 @@ private fun QuickIcPopupContent(
                                     fontWeight = FontWeight.Black,
                                     color = EmeraldPrimary
                                 )
-                                if (totalEstPkr > 0.0) {
+                                if (!hideRates && totalEstPkr > 0.0) {
                                     Text(
                                         text = QuickAccessContract.formatPkrRateShort(totalEstPkr),
                                         fontSize = 12.sp,
@@ -715,7 +740,7 @@ private fun QuickIcPopupContent(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (item.display.priceLine.isNotBlank()) {
+                                        if (!hideRates && item.display.priceLine.isNotBlank()) {
                                             Text(
                                                 text = item.display.priceLine,
                                                 fontSize = 10.5.sp,
@@ -776,7 +801,7 @@ private fun QuickIcPopupContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (!photoRes.stealthOfferLine.isNullOrBlank()) {
+                                if (!hideRates && !photoRes.stealthOfferLine.isNullOrBlank()) {
                                     Text(
                                         text = photoRes.stealthOfferLine,
                                         fontSize = 11.5.sp,
@@ -789,7 +814,14 @@ private fun QuickIcPopupContent(
                                         onClick = { VoiceAnnouncer.speak(context, photoRes.speechText, preferUrdu = isUrdu) },
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Text(if (isUrdu) "🔊 آواز میں سنیں" else "🔊 Speak GB & Rate", fontSize = 11.sp)
+                                        Text(
+                                            text = if (hideRates) {
+                                                if (isUrdu) "🔊 آواز میں سنیں" else "🔊 Speak Result"
+                                            } else {
+                                                if (isUrdu) "🔊 آواز میں سنیں" else "🔊 Speak GB & Rate"
+                                            },
+                                            fontSize = 11.sp
+                                        )
                                     }
                                 }
                             }
@@ -839,18 +871,20 @@ private fun QuickIcPopupContent(
                                     )
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = EmeraldPrimary.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
-                                ) {
-                                    Text(
-                                        text = QuickAccessContract.formatPkrRateShort(decodedChip.scrapValuePkr),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = EmeraldPrimary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
+                                if (!hideRates) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = EmeraldPrimary.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
+                                    ) {
+                                        Text(
+                                            text = QuickAccessContract.formatPkrRateShort(decodedChip.scrapValuePkr),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
 

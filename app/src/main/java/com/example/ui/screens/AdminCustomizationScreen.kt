@@ -2187,6 +2187,7 @@ private fun AdminSettingsSection(
     val showUrduSubtitles by viewModel.showUrduSubtitles.collectAsState()
     val showPriceSpread by viewModel.showPriceSpread.collectAsState()
     val compactNumbers by viewModel.compactNumbers.collectAsState()
+    val hideIcSearchRates by viewModel.hideIcSearchRates.collectAsState()
     val preferredDealer by viewModel.preferredDealer.collectAsState()
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val priceAlertsEnabled by viewModel.priceAlertsEnabled.collectAsState()
@@ -2839,6 +2840,34 @@ private fun AdminSettingsSection(
                         Switch(
                             checked = compactNumbers,
                             onCheckedChange = { viewModel.setCompactNumbers(it, context) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Hide Rates in IC Search", fontSize = 12.5.sp)
+                        Switch(
+                            checked = hideIcSearchRates,
+                            onCheckedChange = { viewModel.setHideIcSearchRates(it, context) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Hide IC Rates for All Customers (Live)", fontSize = 12.5.sp)
+                        Switch(
+                            checked = remoteRelease.hideIcSearchRatesForCustomers,
+                            onCheckedChange = { hide ->
+                                viewModel.setHideIcSearchRatesForAllCustomers(context, hide) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         )
                     }
 

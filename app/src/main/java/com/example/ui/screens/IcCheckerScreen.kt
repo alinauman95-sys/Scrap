@@ -137,9 +137,18 @@ fun IcCheckerScreen(
     val onlineSearchState by viewModel.onlineIcSearchState.collectAsStateWithLifecycle()
     val learnedChipsVersion by viewModel.learnedChipsRevision.collectAsStateWithLifecycle()
     val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val simpleCustomerMode by viewModel.simpleCustomerMode.collectAsStateWithLifecycle()
+    val isSimpleView = !isAdminMode && simpleCustomerMode
     val cloudSavedChipCodes by viewModel.cloudSavedChipCodes.collectAsStateWithLifecycle()
     val cloudSavingChipCode by viewModel.cloudSavingChipCode.collectAsStateWithLifecycle()
     val isWhatsAppBubbleRunning by WhatsAppOverlayHelper.isBubbleRunning.collectAsStateWithLifecycle()
+    val hideIcSearchRates by viewModel.hideIcSearchRates.collectAsStateWithLifecycle()
+    val remoteReleaseConfig by viewModel.remoteReleaseConfig.collectAsStateWithLifecycle()
+    val showIcSearchRates = if (isAdminMode) {
+        !hideIcSearchRates
+    } else {
+        !hideIcSearchRates && !remoteReleaseConfig.hideIcSearchRatesForCustomers
+    }
 
     val normalizedQuery = remember(query) {
         IcDecoderIntelligence.cleanLaserMarkingText(query).cleanedPartNumber
@@ -168,6 +177,8 @@ fun IcCheckerScreen(
     }
 
     var icSubTab by remember { mutableStateOf(0) } // 0: IC Decoder & Scan, 1: Mobile -> IC, 2: Laptop Intel/Non-Intel DB
+    var showSimpleFilters by remember { mutableStateOf(false) }
+    val showExpandedIcControls = !isSimpleView || showSimpleFilters
     var showScannerDialog by remember { mutableStateOf(false) }
     val pendingScannerLaunch by viewModel.pendingScannerLaunch.collectAsStateWithLifecycle()
     LaunchedEffect(pendingScannerLaunch) {
@@ -327,6 +338,8 @@ fun IcCheckerScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         // Top Sub-Tab Switcher: IC Decoder & Scan | Phone Model -> IC | Laptop Intel/Non-Intel DB
+        // Collapsed in Simple Customer View until "Filters & More" is tapped
+        if (showExpandedIcControls || icSubTab != 0) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 1.dp,
@@ -413,6 +426,7 @@ fun IcCheckerScreen(
                     }
                 }
             }
+        }
         }
 
         if (icSubTab == 1) {
@@ -572,6 +586,78 @@ fun IcCheckerScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                if (isSimpleView) {
+                    val activeFilterCount = listOf(
+                        selectedFamilyFilter != "ALL",
+                        selectedBrandFilter != "All Brands",
+                        selectedCapacityFilter != "ALL"
+                    ).count { it }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showSimpleFilters = !showSimpleFilters }
+                                .testTag("ic_simple_filters_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoFixHigh,
+                                    contentDescription = if (showSimpleFilters) "Hide filters" else "Show filters and more",
+                                    tint = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        showSimpleFilters && isUrdu -> "فلٹرز چھپائیں"
+                                        showSimpleFilters -> "Hide Filters & DBs"
+                                        isUrdu && activeFilterCount > 0 -> "فلٹرز و مزید ($activeFilterCount)"
+                                        isUrdu -> "فلٹرز و مزید (موبائل/لیپ ٹاپ)"
+                                        activeFilterCount > 0 -> "Filters & More ($activeFilterCount)"
+                                        else -> "Filters & More (Mobile/Laptop DB)"
+                                    },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        if (activeFilterCount > 0) {
+                            TextButton(
+                                onClick = {
+                                    selectedFamilyFilter = "ALL"
+                                    selectedBrandFilter = "All Brands"
+                                    selectedCapacityFilter = "ALL"
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(if (isUrdu) "ری سیٹ" else "Reset", fontSize = 11.5.sp, color = EmeraldPrimary)
+                            }
+                        }
+                    }
+                    if (showSimpleFilters) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+
+                // Category, Brand & Capacity Filter Chip Rows (hidden in Simple View until expanded)
+                if (showExpandedIcControls) {
                 // Category Filter Chips (LazyRow for instant tab open)
                 val familyTabs = remember(isUrdu) {
                     listOf(
@@ -682,6 +768,7 @@ fun IcCheckerScreen(
                             )
                         }
                     }
+                }
                 }
 
                 if (isAdminMode) {
@@ -1145,24 +1232,26 @@ fun IcCheckerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = if (isDiscreteRam || isUnverified) "Rs. 0" else "Rs. ${"%,.0f".format(liveDecoded.scrapValuePkr)}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = if (isDiscreteRam || isUnverified) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
-                                )
-                                Text(
-                                    text = if (isUnverified) "Verify / Search" else if (isDiscreteRam) "RAM Only (Storage Rate)" else "/ chip",
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            if (showIcSearchRates) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = if (isDiscreteRam || isUnverified) "Rs. 0" else "Rs. ${"%,.0f".format(liveDecoded.scrapValuePkr)}",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (isDiscreteRam || isUnverified) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
+                                    )
+                                    Text(
+                                        text = if (isUnverified) "Verify / Search" else if (isDiscreteRam) "RAM Only (Storage Rate)" else "/ chip",
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
 
                             if (!isUnverified) {
                                 // Voice announcement
                                 IconButton(
-                                    onClick = { VoiceAnnouncer.speakDecodedIc(context, liveDecoded, isUrdu) },
+                                    onClick = { VoiceAnnouncer.speakDecodedIc(context, liveDecoded, isUrdu, includeRate = showIcSearchRates) },
                                     modifier = Modifier
                                         .size(48.dp)
                                         .testTag("speak_decoded_ic_button")
@@ -1213,7 +1302,8 @@ fun IcCheckerScreen(
                                 IconButton(
                                     onClick = {
                                         val capText = IcDecoderEngine.getDisplayCapacityLabel(liveDecoded)
-                                        val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${liveDecoded.partNumber}* (${liveDecoded.manufacturer} $capText ${liveDecoded.chipType} ${liveDecoded.bgaPackage}). Valued at Rs. ${liveDecoded.scrapValuePkr.toInt()} each. Please quote your purchase rate."
+                                        val valuePart = if (showIcSearchRates) " Valued at Rs. ${liveDecoded.scrapValuePkr.toInt()} each." else ""
+                                        val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${liveDecoded.partNumber}* (${liveDecoded.manufacturer} $capText ${liveDecoded.chipType} ${liveDecoded.bgaPackage}).$valuePart Please quote your purchase rate."
                                         viewModel.contactAliMalikWhatsApp(context, msg)
                                     },
                                     modifier = Modifier
@@ -1324,6 +1414,7 @@ fun IcCheckerScreen(
                                 primaryPartNumber = liveDecoded.partNumber,
                                 isAdminMode = isAdminMode,
                                 isUrdu = isUrdu,
+                                showRates = showIcSearchRates,
                                 onSelectCandidate = { cand ->
                                     viewModel.performIcSearch(cand.chip.partNumber)
                                 },
@@ -1597,6 +1688,7 @@ fun IcCheckerScreen(
                     CompactIcRowItem(
                         chip = chip,
                         isUrdu = isUrdu,
+                        showRates = showIcSearchRates,
                         onClick = { detailedChipToShow = chip },
                         onAddToLot = {
                             viewModel.addDecodedIcToLot(chip, 1.0)
@@ -1604,7 +1696,8 @@ fun IcCheckerScreen(
                         },
                         onWhatsApp = {
                             val capText = IcDecoderEngine.getDisplayCapacityLabel(chip)
-                            val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${chip.partNumber}* (${chip.manufacturer} $capText ${chip.chipType} ${chip.bgaPackage}). Valued at Rs. ${chip.scrapValuePkr.toInt()} each. Please quote rate."
+                            val valuePart = if (showIcSearchRates) " Valued at Rs. ${chip.scrapValuePkr.toInt()} each." else ""
+                            val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${chip.partNumber}* (${chip.manufacturer} $capText ${chip.chipType} ${chip.bgaPackage}).$valuePart Please quote rate."
                             viewModel.contactAliMalikWhatsApp(context, msg)
                         }
                     )
@@ -1648,7 +1741,7 @@ fun IcCheckerScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = { VoiceAnnouncer.speakDecodedIc(context, chip, isUrdu) },
+                            onClick = { VoiceAnnouncer.speakDecodedIc(context, chip, isUrdu, includeRate = showIcSearchRates) },
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
@@ -1658,21 +1751,23 @@ fun IcCheckerScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        val isDetailRam = IcDecoderEngine.isDiscreteRamChip(chip)
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = if (isDetailRam) "Rs. 0" else "Rs. ${chip.scrapValuePkr.toInt()}",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black,
-                                color = if (isDetailRam) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
-                            )
-                            if (isDetailRam) {
+                        if (showIcSearchRates) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            val isDetailRam = IcDecoderEngine.isDiscreteRamChip(chip)
+                            Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "RAM Only · Storage Rate",
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = if (isDetailRam) "Rs. 0" else "Rs. ${chip.scrapValuePkr.toInt()}",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (isDetailRam) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
                                 )
+                                if (isDetailRam) {
+                                    Text(
+                                        text = "RAM Only · Storage Rate",
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -1713,12 +1808,14 @@ fun IcCheckerScreen(
                         Text("Mandi Rate Tier:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(chip.scrapGrade, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Wholesale Lot Range:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(chip.scrapRangePkr, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                    if (showIcSearchRates) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Wholesale Lot Range:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(chip.scrapRangePkr, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                        }
                     }
 
                     if (chip.typicalPhones.isNotBlank()) {
@@ -1781,7 +1878,8 @@ fun IcCheckerScreen(
                 Button(
                     onClick = {
                         val capText = IcDecoderEngine.getDisplayCapacityLabel(chip)
-                        val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${chip.partNumber}* (${chip.manufacturer} $capText ${chip.chipType} ${chip.bgaPackage}). Valued at Rs. ${chip.scrapValuePkr.toInt()} each. Please quote rate."
+                        val valuePart = if (showIcSearchRates) " Valued at Rs. ${chip.scrapValuePkr.toInt()} each." else ""
+                        val msg = "Salam Ali Malik bhai,\n\nI have IC chips to sell: *${chip.partNumber}* (${chip.manufacturer} $capText ${chip.chipType} ${chip.bgaPackage}).$valuePart Please quote rate."
                         viewModel.contactAliMalikWhatsApp(context, msg)
                         detailedChipToShow = null
                     },
@@ -1817,6 +1915,7 @@ fun IcCheckerScreen(
                 showScannerDialog = false
             },
             isUrdu = isUrdu,
+            showRates = showIcSearchRates,
             onMultiChipsAddToLot = { storageChips ->
                 viewModel.addMultiChipsToLot(storageChips)
                 showScannerDialog = false
@@ -1875,6 +1974,7 @@ fun IcCheckerScreen(
             crossRefs = crossRefs,
             allChips = allCachedChips,
             isUrdu = isUrdu,
+            showRates = showIcSearchRates,
             onDismiss = { compareBaseChip = null },
             onSelectChipForLookup = { code -> viewModel.performIcSearch(code) }
         )
@@ -1902,6 +2002,7 @@ fun IcCheckerScreen(
 private fun CompactIcRowItem(
     chip: DecodedIcChip,
     isUrdu: Boolean,
+    showRates: Boolean = true,
     onClick: () -> Unit,
     onAddToLot: () -> Unit,
     onWhatsApp: () -> Unit
@@ -2000,21 +2101,23 @@ private fun CompactIcRowItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 2.dp)) {
-                    Text(
-                        text = if (isDiscreteRam) "Rs. 0" else "Rs. ${"%,.0f".format(chip.scrapValuePkr)}",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = if (isDiscreteRam) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
-                    )
-                    Text(
-                        text = if (isDiscreteRam) "RAM (No Extra)" else "/ chip",
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (showRates) {
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 2.dp)) {
+                        Text(
+                            text = if (isDiscreteRam) "Rs. 0" else "Rs. ${"%,.0f".format(chip.scrapValuePkr)}",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (isDiscreteRam) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
+                        )
+                        Text(
+                            text = if (isDiscreteRam) "RAM (No Extra)" else "/ chip",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 // Add to lot button

@@ -86,7 +86,7 @@ function createPdfGuide() {
     doc.fontSize(9.5).font('Helvetica-Bold').fillColor(emeraldPrimary)
        .text('App Edition & Version: ', 55, boxY + 32, { continued: true })
        .font('Helvetica').fillColor(darkSlate)
-       .text('v2.5 Enterprise Edition (Multi-Mandi, AI Chip Scanner, 1,432 ICs Database, Firestore Sync)');
+       .text('v3.1 (Build 9) (Multi-Mandi, AI Chip Scanner, 1,776 ICs Database, Firestore Sync)');
 
     doc.y = boxY + 52;
     doc.moveDown(1);
@@ -114,9 +114,9 @@ function createPdfGuide() {
         { name: 'Rates Tab (ریٹس بورڈ):', desc: 'Real-time scrap prices across 6 major categories with live Mandi city multiplier, daily fluctuation range, and instant WhatsApp inquiry.' },
         { name: '30D Trends Tab (قیمتوں کے رجحانات):', desc: 'Interactive 7, 15, and 30-day historical chart analysis for Mobile, Laptop, CPU, RAM, and Metal scrap with high/low bands.' },
         { name: 'Lot Calc Tab (لاٹ کیلکولیٹر):', desc: 'Dynamic POS purchase calculator with automatic dirt/shield deduction, ledger/khata balance, and printable 58mm/80mm thermal receipts.' },
-        { name: 'IC Decoder Tab (آئی سی چیکر):', desc: 'Instant identification of 1,432 mobile & laptop chips (Samsung, Hynix, Micron, etc.) with exact GB size, RAM specs, and scrap value.' },
+        { name: 'IC Decoder Tab (آئی سی چیکر):', desc: 'Instant identification of 1,776 mobile & laptop chips (Samsung, Hynix, Micron, etc.) with exact GB size, RAM specs, and scrap value.' },
         { name: 'Malik IC Tab (ملک آئی سی ڈیلرز):', desc: 'Direct access to dealer profiles, Pakpattan Mandi live rates, shop location, WhatsApp deal locking, and phone hotlines.' },
-        { name: 'Admin Panel (ایڈمن کنٹرول سنٹر):', desc: 'Protected by PIN code (1234, 4342, 7774) allowing dealers to update daily rates, city multipliers, and live Mandi announcements.' }
+        { name: 'Admin Panel (ایڈمن کنٹرول سنٹر):', desc: 'Protected by verified Admin Google Sign-In (Firebase Authentication & server allowlist) allowing dealers to update daily rates, city multipliers, and live Mandi announcements.' }
     ];
 
     tabs.forEach(t => {
@@ -322,23 +322,23 @@ function createPdfGuide() {
     drawFooter(currentPage++);
 
     // ==========================================
-    // PAGE 5: 1,432 IC DATABASE & CAMERA SCANNER
+    // PAGE 5: 1,776 IC DATABASE & CAMERA SCANNER
     // ==========================================
     doc.addPage();
     drawHeader();
     doc.moveDown(1);
 
     doc.fontSize(15).font('Helvetica-Bold').fillColor(emeraldPrimary)
-       .text('6. Mobile IC Database (1,432 Chips) & AI Camera Scanner (آئی سی چیکر)');
+       .text('6. Mobile IC Database (1,776 Chips) & AI Camera Scanner (آئی سی چیکر)');
     doc.moveDown(0.4);
 
     doc.fontSize(11).font('Helvetica-Bold').fillColor(accentGold)
-       .text('A. Complete 1,432 IC Offline Database:');
+       .text('A. Complete 1,776 IC Offline Database:');
     doc.moveDown(0.2);
     doc.fontSize(9.5).font('Helvetica').fillColor(darkSlate)
        .text(
            'The app includes the complete memory specification catalog extracted from mobileicchecker.com/ic/ bundled directly ' +
-           'inside the app assets (mobile_ic_checker_database.json). It covers 1,432 verified part numbers across 15 manufacturers:\n\n' +
+           'inside the app assets (1,673 entries in mobile_ic_checker_database.json, 8 in ic_shards, plus built-in entries for 1,776 distinct chips across 15+ manufacturers):\n\n' +
            '• Brands Included: Samsung, SK Hynix, Micron/SpecTek, SanDisk/WD, Toshiba/Kioxia, Kingston, Foresee, YMTC, Biwin, CXMT, Longsys, Rayson, SCY, Hosin Global, Apple Custom Silicon.\n' +
            '• Storage Capacities: From legacy 128MB/512MB/1GB up to modern 16GB, 32GB, 64GB, 128GB, 256GB, 512GB, 1TB, and 2TB UFS 4.0.\n' +
            '• Package Footprints: BGA-153 (eMMC/UFS), BGA-162, BGA-221 (eMCP), BGA-254 (uMCP combo with LPDDR), BGA-110 (Apple NVMe), BGA-499 (Laptop SSD).\n' +
@@ -354,7 +354,7 @@ function createPdfGuide() {
        .text(
            'Located on both the Rates screen and IC Checker screen, the camera scanner allows instant part number recognition:\n\n' +
            '1. On-Device ML Kit OCR: Reads laser-etched micro-text on the top surface of the IC chip in real time.\n' +
-           '2. Dual AI Fallback (Gemini 3.8 Flash): When chips have solder flux, thermal paste residue, or partial scratches, ' +
+           '2. Dual AI Fallback (Gemini 4 Hydrogen / 3.5 Flash-Lite): When chips have solder flux, thermal paste residue, or partial scratches, ' +
            'the multimodal engine analyzes the visual chip shape, pin arrangement, and legible text fragments.\n' +
            '3. Zero False-Positive Noise Filter: Motherboard text (e.g. "MAIN PCB", "REV 1.0", "MADE IN CHINA", resistor codes) ' +
            'is strictly rejected. The scanner only accepts verified manufacturer part number structures (e.g. KM..., KL..., H9..., MT..., THG...).',
@@ -375,12 +375,11 @@ function createPdfGuide() {
     doc.moveDown(0.4);
 
     doc.fontSize(11).font('Helvetica-Bold').fillColor(accentGold)
-       .text('A. Admin Control Center & PIN Protection:');
+       .text('A. Admin Control Center & Google Sign-In Protection:');
     doc.moveDown(0.2);
     doc.fontSize(9.5).font('Helvetica').fillColor(darkSlate)
        .text(
-           '• Authorized Access: Admin panel is protected with a secure PIN. Default authorized PINs include 1234, 4342 (Ali Malik), ' +
-           '7774 (Ali Shan), or a custom PIN set by the owner.\n' +
+           '• Authorized Access: Admin panel is protected by verified Google Sign-In (Firebase Authentication & server-side admin allowlist). No static PINs are used. Customers use all live rates & IC tools without signing in.\n' +
            '• Live Price Editor: Update base rates, change PKR fluctuations, and edit high-low price spread bands.\n' +
            '• Broadcast Banner: Post live announcement messages to all app users (e.g. "Special high rates for 5G boards today!").\n' +
            '• Add Custom Scrap Items: Add newly emerging scrap products to the master catalog with custom names and grades.',

@@ -176,6 +176,7 @@ object RateAlertNotifier {
         title: String,
         body: String
     ) {
+        if (!hasNotificationPermission(context)) return
         try {
             ensureChannel(context)
             val intent = Intent(context, MainActivity::class.java).apply {

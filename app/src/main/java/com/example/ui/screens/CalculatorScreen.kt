@@ -168,6 +168,8 @@ fun CalculatorScreen(
     val savedQuotes by viewModel.savedQuotes.collectAsState()
     val selectedCity by viewModel.selectedCity.collectAsState()
     val isAdminMode by viewModel.isAdminMode.collectAsState()
+    val simpleCustomerMode by viewModel.simpleCustomerMode.collectAsStateWithLifecycle()
+    val isSimpleView = !isAdminMode && simpleCustomerMode
     val isUrdu by viewModel.isUrdu.collectAsState()
     val textScaleFactor by viewModel.textScaleFactor.collectAsState()
     val displayScaleFactor by viewModel.displayScaleFactor.collectAsState()
@@ -290,8 +292,8 @@ fun CalculatorScreen(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Sub-tabs & Summary/History Row (hidden in Focus POS mode for maximum workspace)
-                if (!isPosFocusMode) {
+                // Sub-tabs & Summary/History Row (hidden in Focus POS mode and Simple Customer View for clean workspace)
+                if (!isPosFocusMode && !isSimpleView) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,29 +387,39 @@ fun CalculatorScreen(
                             ) {
                                 IconButton(
                                     onClick = { showDailyMandiSummary = true },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(PureWhite.copy(alpha = 0.08f), CircleShape)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Assessment,
-                                        contentDescription = "Daily Mandi Summary",
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(PureWhite.copy(alpha = 0.08f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Assessment,
+                                            contentDescription = "Daily Mandi Summary",
+                                            tint = GoldAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = { showRecentInvoices = true },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(PureWhite.copy(alpha = 0.08f), CircleShape)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = "History",
-                                        tint = PureWhite,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(PureWhite.copy(alpha = 0.08f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.History,
+                                            contentDescription = "History",
+                                            tint = PureWhite,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -511,7 +523,8 @@ fun CalculatorScreen(
                             }
                         }
 
-                        // Inline Quick Font & Display Size Control (A- / D·F% / A+)
+                        // Inline Quick Font & Display Size Control + Focus Toggle (hidden in Simple Customer View)
+                        if (!isSimpleView) {
                         val displayPct = kotlin.math.round(displayScaleFactor * 100).toInt()
                         val fontPct = kotlin.math.round(textScaleFactor * 100).toInt()
                         Surface(
@@ -588,9 +601,10 @@ fun CalculatorScreen(
                                 maxLines = 1
                             )
                         }
+                        }
                     }
 
-                    AnimatedVisibility(visible = showDisplayAndFontStrip) {
+                    AnimatedVisibility(visible = showDisplayAndFontStrip && !isSimpleView) {
                         Surface(
                             color = PureWhite.copy(alpha = 0.05f),
                             shape = RoundedCornerShape(10.dp),
@@ -868,6 +882,11 @@ fun CalculatorScreen(
                                                     amountPaid = amountPaidValue
                                                 )
                                                 activeInvoiceForReceipt = inv
+                                                if (inv.isAdminVerified) {
+                                                    viewModel.clearLot()
+                                                    hasCustomPaidAmount = false
+                                                    amountPaidInput = ""
+                                                }
                                             }
                                         },
                                         shape = RoundedCornerShape(10.dp),
