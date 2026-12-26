@@ -371,6 +371,7 @@ fun AdminAuthDialog(
                         val previousUid = currentUser?.uid
                         isSigningIn = true
                         localError = null
+                        viewModel.clearAdminAuthError()
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,

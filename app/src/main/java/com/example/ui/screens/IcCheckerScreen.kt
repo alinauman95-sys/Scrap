@@ -586,12 +586,46 @@ fun IcCheckerScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // Brand / Company Quick Filter Pills (ALWAYS visible right under search bar, even in Simple View)
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ic_brand_filter_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(allBrands, key = { it }) { brand ->
+                        val isSelected = selectedBrandFilter == brand
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedBrandFilter = brand },
+                            label = { Text(brand, fontSize = 11.sp, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                selectedLabelColor = EmeraldPrimary,
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.testTag(
+                                "ic_brand_pill_${brand.lowercase(Locale.ROOT).replace(" ", "_")}"
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
                 if (isSimpleView) {
-                    val activeFilterCount = listOf(
+                    val collapsedFilterCount = listOf(
                         selectedFamilyFilter != "ALL",
-                        selectedBrandFilter != "All Brands",
                         selectedCapacityFilter != "ALL"
                     ).count { it }
+                    val hasAnyFilter = collapsedFilterCount > 0 || selectedBrandFilter != "All Brands"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -599,11 +633,12 @@ fun IcCheckerScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary.copy(alpha = 0.14f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            color = if (showSimpleFilters || collapsedFilterCount > 0) EmeraldPrimary.copy(alpha = 0.12f)
+                            else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.dp,
-                                if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                                if (showSimpleFilters || collapsedFilterCount > 0) EmeraldPrimary
+                                else EmeraldPrimary.copy(alpha = 0.35f)
                             ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -619,26 +654,26 @@ fun IcCheckerScreen(
                                 Icon(
                                     imageVector = Icons.Default.AutoFixHigh,
                                     contentDescription = if (showSimpleFilters) "Hide filters" else "Show filters and more",
-                                    tint = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = EmeraldPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = when {
                                         showSimpleFilters && isUrdu -> "فلٹرز چھپائیں"
                                         showSimpleFilters -> "Hide Filters & DBs"
-                                        isUrdu && activeFilterCount > 0 -> "فلٹرز و مزید ($activeFilterCount)"
-                                        isUrdu -> "فلٹرز و مزید (موبائل/لیپ ٹاپ)"
-                                        activeFilterCount > 0 -> "Filters & More ($activeFilterCount)"
+                                        isUrdu && collapsedFilterCount > 0 -> "مزید فلٹرز ($collapsedFilterCount)"
+                                        isUrdu -> "مزید فلٹرز (موبائل/لیپ ٹاپ)"
+                                        collapsedFilterCount > 0 -> "More Filters ($collapsedFilterCount) • DBs"
                                         else -> "Filters & More (Mobile/Laptop DB)"
                                     },
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (showSimpleFilters || activeFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
+                                    color = if (showSimpleFilters || collapsedFilterCount > 0) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
 
-                        if (activeFilterCount > 0) {
+                        if (hasAnyFilter) {
                             TextButton(
                                 onClick = {
                                     selectedFamilyFilter = "ALL"
@@ -656,7 +691,7 @@ fun IcCheckerScreen(
                     }
                 }
 
-                // Category, Brand & Capacity Filter Chip Rows (hidden in Simple View until expanded)
+                // Category & Capacity Filter Chip Rows (hidden in Simple View until expanded)
                 if (showExpandedIcControls) {
                 // Category Filter Chips (LazyRow for instant tab open)
                 val familyTabs = remember(isUrdu) {
@@ -694,35 +729,6 @@ fun IcCheckerScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Brand Quick Filter Pills (LazyRow avoids composing 23 FilterChips on initial frame)
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(allBrands, key = { it }) { brand ->
-                        val isSelected = selectedBrandFilter == brand
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { selectedBrandFilter = brand },
-                            label = { Text(brand, fontSize = 10.5.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
-                                selectedLabelColor = EmeraldPrimary,
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
                     }
                 }
 

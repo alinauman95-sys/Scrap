@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Malik Mobile IC — Live Scrap Rates &amp; IC Checker (Pakistan)</title>
+  <meta name="description" content="Malik Mobile IC (Pakpattan Mandi) — Simple, fast scrap motherboard &amp; eMMC/UFS rates, 1,776+ IC database lookup, Lot Calculator, and Android App v3.1." />
+  <meta name="theme-color" content="#059669" />
+  <meta property="og:title" content="Malik Mobile IC — Live Scrap Rates &amp; IC Checker" />
+  <meta property="og:description" content="Daily mobile board &amp; scrap rates from Eid Gah Road, Pakpattan. Free Android app v3.1 with camera IC scanner &amp; easy Lot Calculator." />
+  <meta property="og:image" content="assets/banner_malik_ic.jpg" />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Arabic:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Navigation Bar -->
+  <header class="navbar" id="top">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Malik Mobile IC Home">
+        <span class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6" rx="1"></rect>
+            <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong data-i18n="brandPrefix">MALIK</strong>
+          <span class="brand-accent" data-i18n="brandSuffix">IC</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#rates" data-i18n="navRates">Rates</a>
+        <a href="#ic-search" data-i18n="navIc">IC Search</a>
+        <a href="#calculator" data-i18n="navCalc">Calculator</a>
+        <a href="#app" data-i18n="navApp">App v3.1</a>
+        <a href="#contact" data-i18n="navContact">Contact</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle dark mode" title="Day / Night Mode">
+          <svg id="themeIconSun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" hidden>
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="langToggle" class="chip-btn" type="button" aria-label="Switch language">اردو</button>
+        <a href="#calculator" class="cart-pill" id="navCartLink" aria-label="Open Lot Calculator">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+            <path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h8"></path>
+          </svg>
+          <span id="navCartCount">0</span>
+        </a>
+        <button id="mobileMenuBtn" class="icon-btn mobile-only" type="button" aria-label="Open menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 6h18M3 12h18M3 18h18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobileDrawer" hidden>
+      <a href="#rates" data-i18n="navRates">Rates</a>
+      <a href="#ic-search" data-i18n="navIc">IC Search</a>
+      <a href="#calculator" data-i18n="navCalc">Calculator</a>
+      <a href="#app" data-i18n="navApp">App v3.1</a>
+      <a href="#contact" data-i18n="navContact">Contact</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <div class="status-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span data-i18n="heroBadge">Pakpattan Mandi · App v3.1 Now Available</span>
+          </div>
+          <h1 data-i18n="heroTitle">Simple, Honest Mobile Scrap Rates &amp; IC Checker</h1>
+          <p class="hero-subtitle" data-i18n="heroSubtitle">
+            Check daily mobile motherboard, eMCP, UFS &amp; laptop scrap rates, verify 1,400+ memory IC part numbers in seconds, and estimate your lot payout right from your phone.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#app" class="btn btn-primary" id="heroDownloadBtn">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"></path>
+              </svg>
+              <span data-i18n="heroDownload">Get Android App v3.1</span>
+            </a>
+            <a href="#rates" class="btn btn-outline" data-i18n="heroViewRates">Check Scrap Rates</a>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-box">
+              <strong id="statRateCount">82</strong>
+              <span data-i18n="statRates">Scrap Items</span>
+            </div>
+            <div class="stat-box">
+              <strong>1,776+</strong>
+              <span data-i18n="statIcs">ICs in App</span>
+            </div>
+            <div class="stat-box">
+              <strong>8</strong>
+              <span data-i18n="statCities">Mandi Cities</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-card">
+            <img src="assets/banner_malik_ic.jpg" alt="Malik Mobile IC Scrap Dealers Pakpattan" class="hero-img" />
+            <div class="hero-card-footer">
+              <div>
+                <strong data-i18n="shopFull">Malik Mobile IC Scrap Dealers</strong>
+                <p id="heroLocationText">Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan</p>
+              </div>
+              <a href="#contact" class="wa-mini-btn" id="heroWaBtn" target="_blank" rel="noopener noreferrer" data-i18n="heroWa">WhatsApp</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live-Style Scrap Rates Section -->
+    <section class="section" id="rates">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="ratesHeading">Scrap Rate List</h2>
+            <p class="muted" data-i18n="ratesNote">Reference rates from Pakpattan Mandi catalog. For today's live updated rates &amp; bulk deals, install the app or message on WhatsApp.</p>
+          </div>
+          <div class="city-wrap">
+            <label for="citySelect" class="sr-only">Select City</label>
+            <select id="citySelect" class="select-input" aria-label="Select Mandi City"></select>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <input id="rateSearch" type="search" placeholder="Search boards, eMCP, laptop, battery..." data-i18n-placeholder="rateSearchPlaceholder" autocomplete="off" />
+          </div>
+          <div class="chip-row" id="categoryChips" role="tablist" aria-label="Scrap Categories"></div>
+        </div>
+
+        <div class="rates-grid" id="ratesGrid"></div>
+        <div class="center-row" id="ratesEmpty" hidden>
+          <p class="muted" data-i18n="noRatesFound">No scrap items match your search.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- IC Lookup Section (NO PKR RATES EXPOSED — respects admin customer setting) -->
+    <section class="section section-alt" id="ic-search">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="icHeading">Quick IC Part Lookup</h2>
+            <p class="muted" data-i18n="icSub">Search 1,421 verified eMMC, eMCP, UFS &amp; uMCP part numbers to check specs, storage GB, RAM &amp; BGA package. Ask today's buying rate directly on WhatsApp.</p>
+          </div>
+          <span class="info-badge" data-i18n="icRateHiddenBadge">Rates confirmed on WhatsApp</span>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+              <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path>
+            </svg>
+            <input id="icSearchInput" type="search" placeholder="Type IC code (e.g. KMQE, KM8V, H9HQ, MT29, 128GB)..." data-i18n-placeholder="icSearchPlaceholder" autocomplete="off" />
+          </div>
+          <div class="ic-count-row">
+            <span id="icResultCount" class="muted"></span>
+          </div>
+        </div>
+
+        <div class="ic-grid" id="icGrid"></div>
+        <div class="center-row">
+          <button type="button" id="icLoadMoreBtn" class="btn btn-outline" data-i18n="loadMore">Show More ICs</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Easy Lot Calculator -->
+    <section class="section" id="calculator">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="calcHeading">Easy Lot Calculator</h2>
+            <p class="muted" data-i18n="calcSub">Tap "+ Add" on any rate above or add items manually below to get an instant PKR estimate and send it on WhatsApp.</p>
+          </div>
+          <button type="button" id="clearLotBtn" class="btn btn-ghost danger" data-i18n="clearLot">Clear Lot</button>
+        </div>
+
+        <div class="calc-layout">
+          <div class="calc-panel">
+            <div class="add-row">
+              <select id="calcItemSelect" class="select-input" aria-label="Choose scrap item"></select>
+              <input id="calcQtyInput" type="number" min="0.1" step="any" value="1" class="num-input" aria-label="Quantity" />
+              <button type="button" id="calcAddBtn" class="btn btn-primary" data-i18n="addBtn">+ Add</button>
+            </div>
+
+            <div id="lotList" class="lot-list"></div>
+            <div id="lotEmpty" class="empty-box" data-i18n="lotEmpty">Your lot is empty. Select an item above or tap "+ Add" on any scrap rate card.</div>
+          </div>
+
+          <aside class="calc-summary">
+            <div class="summary-label" data-i18n="estimatedTotal">Estimated Total</div>
+            <div class="summary-total" id="lotTotal">Rs. 0</div>
+            <p class="muted small" id="lotCityNote">Pakpattan Mandi Reference Estimate</p>
+            <hr />
+            <div class="summary-meta">
+              <span data-i18n="totalItems">Items</span>
+              <strong id="lotItemCount">0</strong>
+            </div>
+            <button type="button" id="sendLotWaBtn" class="btn btn-primary btn-block" data-i18n="sendLotWa">Send Estimate on WhatsApp</button>
+            <p class="muted xsmall" data-i18n="finalRateNote">Final payable amount is confirmed after physical board/IC inspection.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Android App v3.1 & Features -->
+    <section class="section section-alt" id="app">
+      <div class="container">
+        <div class="app-hero-grid">
+          <div>
+            <div class="status-pill" data-i18n="appBadge">Android App · v3.1 (Build 9)</div>
+            <h2 data-i18n="appHeading">Simple Like AP Scrap — Powerful Like a Pro Desk</h2>
+            <p class="muted" data-i18n="appSub">
+              Built especially for mobile repair shops and scrap dealers across Pakistan. Turn on <strong>Simple View</strong> for a calm, effortless rate list — or switch to full tools anytime.
+            </p>
+
+            <div class="feature-list">
+              <div class="feature-item">
+                <span class="feat-icon" aria-hidden="true">⚡</span>
+                <div>
+                  <strong data-i18n="feat1Title">Live Cloud Rates &amp; Alerts</strong>
+                  <p data-i18n="feat1Desc">Instant updates for Pakpattan, Lahore, Karachi, Multan &amp; more.</p>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="feat-icon" aria-hidden="true">📷</span>
+                <div>
+                  <strong data-i18n="feat2Title">Camera IC Scanner (1,776+ Chips)</strong>
+                  <p data-i18n="feat2Desc">Point your camera at laser-etched eMMC/UFS chips for offline decoding.</p>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="feat-icon" aria-hidden="true">🧾</span>
+                <div>
+                  <strong data-i18n="feat3Title">Simple Mode &amp; Easy Lot Hisab</strong>
+                  <p data-i18n="feat3Desc">Clean screen with zero clutter, bilingual Urdu &amp; English support.</p>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="feat-icon" aria-hidden="true">📈</span>
+                <div>
+                  <strong data-i18n="feat4Title">30-Day Trends &amp; Direct WhatsApp</strong>
+                  <p data-i18n="feat4Desc">Track price movement and send board photos directly to dealers.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-cta">
+              <a href="#" class="btn btn-primary" id="apkRequestWaBtn" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"></path>
+                </svg>
+                <span data-i18n="downloadApkBtn">Request Latest APK on WhatsApp</span>
+              </a>
+              <a href="https://github.com/alinauman95-sys" class="btn btn-outline" id="githubReleaseLink" target="_blank" rel="noopener noreferrer" data-i18n="githubBtn">GitHub Releases</a>
+            </div>
+          </div>
+
+          <div class="gallery-stack">
+            <img src="assets/img_real_bga_ic_closeup_1797300810218.jpg" alt="Close-up of mobile BGA memory IC chips" class="gallery-img" loading="lazy" />
+            <img src="assets/img_real_pcb_board_map_1797300809735.jpg" alt="Mobile smartphone PCB motherboard scrap map" class="gallery-img" loading="lazy" />
+          </div>
+        </div>
+
+        <!-- 3-Step Install Guide -->
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h3 data-i18n="step1Title">Get the APK</h3>
+            <p class="muted" data-i18n="step1Desc">Request the official Malik Mobile IC v3.1 APK on WhatsApp or download from GitHub Releases.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h3 data-i18n="step2Title">Allow Install</h3>
+            <p class="muted" data-i18n="step2Desc">Tap the downloaded file and allow "Install from this source" when Android asks.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h3 data-i18n="step3Title">Check Live Rates</h3>
+            <p class="muted" data-i18n="step3Desc">Open the app in clean Simple View — choose English or Urdu and start checking rates.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contact Dealers Section -->
+    <section class="section" id="contact">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="contactHeading">Contact Our Desk</h2>
+            <p class="muted" id="contactAddress">Near Bank Alfalah Islamic, Eid Gah Road, Pakpattan</p>
+          </div>
+        </div>
+        <div class="dealers-grid" id="dealersGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Malik Mobile IC</strong>
+        <p class="muted small" data-i18n="footerTagline">Wholesale Mobile Motherboard &amp; IC Scrap Dealers · Pakpattan, Pakistan</p>
+      </div>
+      <div class="footer-links">
+        <a href="#rates" data-i18n="navRates">Rates</a>
+        <a href="#ic-search" data-i18n="navIc">IC Search</a>
+        <a href="#calculator" data-i18n="navCalc">Calculator</a>
+        <button type="button" class="link-btn" id="openPrivacyBtn" data-i18n="privacyLink">Privacy Policy</button>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span class="muted xsmall">© <span id="yearSpan">2026</span> Malik Mobile IC. <span data-i18n="allRights">All rights reserved.</span></span>
+      <span class="muted xsmall">App v3.1 (Build 9)</span>
+    </div>
+  </footer>
+
+  <!-- Privacy Policy Modal -->
+  <div class="modal-backdrop" id="privacyModal" hidden role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="privacyTitle" data-i18n="privacyLink">Privacy Policy</h3>
+        <button type="button" class="icon-btn" id="closePrivacyBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body muted small">
+        <p><strong>Malik Mobile IC</strong> respects your privacy. This website runs locally in your browser without tracking cookies or third-party ads. Lot calculator items and theme/language choices are stored only in your own browser's local storage.</p>
+        <p>In the Android app (v3.1), camera permission is used strictly for on-device IC chip scanning, and photo selection uses the zero-permission Android Photo Picker. For any data or account deletion request, email <strong>aminashan052@gmail.com</strong>.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

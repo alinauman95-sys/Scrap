@@ -77,6 +77,8 @@ class SimpleCustomerModeTest {
         assertTrue(composeTestRule.onAllNodesWithTag("ic_subtab_laptop_lookup").fetchSemanticsNodes().isEmpty())
         assertTrue(composeTestRule.onAllNodesWithTag("ic_capacity_pill_128gb").fetchSemanticsNodes().isEmpty())
         composeTestRule.onNodeWithTag("ic_input_field").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ic_brand_filter_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ic_brand_pill_samsung").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("ic_simple_filters_toggle").performClick()
         composeTestRule.waitForIdle()

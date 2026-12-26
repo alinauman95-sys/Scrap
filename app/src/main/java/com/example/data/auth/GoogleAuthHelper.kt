@@ -256,9 +256,12 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             handleCredentialCancellation(context, e, onAuthError, onAuthCancelled)
         } catch (primaryFallbackError: Exception) {
-            val shouldFallback = primaryFallbackError is NoCredentialException ||
-                primaryFallbackError is GetCredentialUnsupportedException ||
-                primaryFallbackError is GetCredentialProviderConfigurationException
+            val primaryMsg = primaryFallbackError.localizedMessage ?: primaryFallbackError.message.orEmpty()
+            val shouldFallback = !isSha1ConfigError(primaryMsg) && (
+                primaryFallbackError is NoCredentialException ||
+                    primaryFallbackError is GetCredentialUnsupportedException ||
+                    primaryFallbackError is GetCredentialProviderConfigurationException
+                )
             if (!shouldFallback) {
                 Log.e(TAG, "Google Sign-In failed", primaryFallbackError)
                 onAuthError(formatSignInError(context, primaryFallbackError))

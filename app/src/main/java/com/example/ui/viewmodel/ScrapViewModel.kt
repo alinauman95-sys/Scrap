@@ -1368,6 +1368,10 @@ class ScrapViewModel : ViewModel() {
         pendingAdminAction = null
     }
 
+    fun clearAdminAuthError() {
+        _adminAuthError.value = null
+    }
+
     fun onAuthStateChanged(context: Context, user: FirebaseUser?) {
         val appContext = context.applicationContext ?: context
         adminCheckJob?.cancel()

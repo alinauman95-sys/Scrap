@@ -249,8 +249,8 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .height(64.dp)
-                            .padding(horizontal = 8.dp),
+                            .heightIn(min = 74.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -290,18 +290,18 @@ fun MainScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .offset(y = (-8).dp)
+                            .offset(y = (-2).dp)
                             .testTag("nav_calculator_fab")
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { viewModel.setTab(AppTab.CALCULATOR) }
+                                .clickable(onClick = { viewModel.setTab(AppTab.CALCULATOR) })
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(52.dp)
+                                    .size(46.dp)
                                     .graphicsLayer {
                                         scaleX = fabScale
                                         scaleY = fabScale
@@ -353,7 +353,9 @@ fun MainScreen(
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = fabLabelColor,
-                                modifier = Modifier.padding(top = 2.dp)
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(top = 3.dp)
                             )
                         }
                     }
